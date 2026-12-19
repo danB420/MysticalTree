@@ -310,6 +310,9 @@ local function engage(a: Agent, player: Player, fromAlert: boolean)
 			beginFlee(a, troot.Position)
 		end
 	else
+		if a.state ~= "Chase" and a.state ~= "Windup" and a.state ~= "Strike" and a.state ~= "Recover" then
+			Net.fireAll("CombatEvent", { t = "alert", target = a.model, player = player.UserId })
+		end
 		a.target = player
 		setState(a, "Chase")
 	end

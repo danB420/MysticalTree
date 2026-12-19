@@ -114,6 +114,8 @@ function CreatureAnimator.start()
 		for model, e in entries do
 			if not model.Parent then
 				entries[model] = nil
+			elseif ((model:GetAttribute("FreezeUntil") :: number?) or 0) > now then
+				continue -- hit-stop (Fx.hitStop): hold the current pose for a beat
 			elseif (e.root.Position - eye).Magnitude < MAX_DIST then
 				local p = pose(e, now + e.t0)
 				if p then

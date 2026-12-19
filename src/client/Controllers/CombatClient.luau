@@ -11,14 +11,24 @@ local UserInputService = game:GetService("UserInputService")
 local Shared = ReplicatedStorage.Shared
 local Net = require(Shared.Net.Net)
 local WeaponDefs = require(Shared.Content.Weapons)
+local FxConfig = require(Shared.Config.Fx)
+local Fx = require(script.Parent.Fx)
 local Input = require(script.Parent.Input)
 
 local player = Players.LocalPlayer :: Player
 local SWING_COLOR = Color3.fromRGB(190, 150, 255)
 
+-- The weapon a character holds (server sets attribute WeaponId), for colours and sounds.
+local function weaponOfChar(char: Instance?): any
+	local id = char and char:GetAttribute("WeaponId")
+	return WeaponDefs[id :: any] or WeaponDefs.w_sword_starter
+end
+
 local CombatClient = {}
 -- Other controllers (hint, hatchery crack mode) set these to take over a verb.
 CombatClient.blocked = { Attack = false, Signature = false } :: { [string]: boolean }
+-- Fires with each kill reward event (Hud tallies the trip summary from it).
+CombatClient.Rewarded = Instance.new("BindableEvent")
 
 local function rootOf(model: Instance?): BasePart?
 	if not model or not model:IsA("Model") then
@@ -32,18 +42,21 @@ local function swingFx(char: Model, combo: number)
 	if not root then
 		return
 	end
-	local weapon = WeaponDefs.w_sword_starter
+	local weapon = weaponOfChar(char)
+	local color: Color3 = weapon.fxColor or SWING_COLOR
+	local heavy = combo == 3
 	local len = weapon.basic.range
+	Fx.sound("swing", root.Position, if heavy then 1.3 else 1)
 	local pivot = Instance.new("Part")
 	pivot.Anchored = true
 	pivot.CanCollide = false
 	pivot.CanQuery = false
 	pivot.CanTouch = false
 	pivot.Material = Enum.Material.Neon
-	pivot.Color = SWING_COLOR
+	pivot.Color = color
 	pivot.Transparency = 0.35
 	pivot.CastShadow = false
-	pivot.Size = Vector3.new(0.15, if combo == 3 then 0.5 else 0.25, len)
+	pivot.Size = Vector3.new(0.15, if heavy then 0.5 else 0.25, len)
 	local half = math.rad((weapon.arcDegrees or 110) / 2)
 	local dir = if combo % 2 == 0 then -1 else 1
 	local base = root.CFrame * CFrame.new(0, 0.4, 0)
@@ -54,13 +67,29 @@ local function swingFx(char: Model, combo: number)
 	pivot.Parent = workspace
 	local value = Instance.new("NumberValue")
 	value.Value = half * dir
+	local lastGhost = 0
 	value.Changed:Connect(function(a)
 		local r = rootOf(char)
 		if r then
 			base = r.CFrame * CFrame.new(0, 0.4, 0)
 		end
 		pivot.CFrame = at(a)
+		-- afterimages along the sweep read as a crescent trail
+		local now = os.clock()
+		if now - lastGhost > 0.012 then
+			lastGhost = now
+			local g = pivot:Clone()
+			g.Transparency = 0.55
+			g.Size = Vector3.new(0.1, pivot.Size.Y * 0.8, len * 0.55)
+			g.CFrame = at(a) * CFrame.new(0, 0, -len * 0.2)
+			g.Parent = workspace
+			TweenService:Create(g, TweenInfo.new(0.14), { Transparency = 1 }):Play()
+			Debris:AddItem(g, 0.16)
+		end
 	end)
+	if heavy then
+		Fx.groundRing(root.Position - Vector3.new(0, 2.6, 0), len * 0.9, color, 0.35)
+	end
 	local info = TweenInfo.new(0.16, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
 	TweenService:Create(value, info, { Value = -half * dir }):Play()
 	TweenService:Create(pivot, TweenInfo.new(0.22), { Transparency = 1 }):Play()
@@ -77,37 +106,6 @@ local function flash(model: Instance, color: Color3, seconds: number)
 	h.DepthMode = Enum.HighlightDepthMode.Occluded
 	h.Parent = model
 	Debris:AddItem(h, seconds)
-end
-
-local function damageNumber(model: Instance, amount: number, big: boolean, hurtsMe: boolean)
-	local anchor = rootOf(model) or (model:IsA("Model") and model.PrimaryPart) or nil
-	if not anchor then
-		return
-	end
-	local gui = Instance.new("BillboardGui")
-	gui.Size = UDim2.fromOffset(120, 40)
-	gui.StudsOffsetWorldSpace = Vector3.new(math.random(-10, 10) / 10, 4, 0)
-	gui.AlwaysOnTop = true
-	gui.Adornee = anchor
-	local label = Instance.new("TextLabel")
-	label.BackgroundTransparency = 1
-	label.Size = UDim2.fromScale(1, 1)
-	label.Font = Enum.Font.GothamBold
-	label.TextScaled = true
-	label.Text = tostring(math.max(1, math.round(amount)))
-	label.TextColor3 = if hurtsMe
-		then Color3.fromRGB(255, 90, 90)
-		elseif big then Color3.fromRGB(255, 220, 120)
-		else Color3.fromRGB(235, 225, 255)
-	label.TextStrokeTransparency = 0.4
-	label.Parent = gui
-	gui.Parent = player:WaitForChild("PlayerGui")
-	TweenService:Create(gui, TweenInfo.new(0.8, Enum.EasingStyle.Quad), {
-		StudsOffsetWorldSpace = gui.StudsOffsetWorldSpace + Vector3.new(0, 3, 0),
-	}):Play()
-	TweenService:Create(label, TweenInfo.new(0.8), { TextTransparency = 1, TextStrokeTransparency = 1 })
-		:Play()
-	Debris:AddItem(gui, 0.85)
 end
 
 local function fadeOut(model: Instance)
@@ -161,13 +159,19 @@ local function flatPart(color: Color3, transparency: number, shape: Enum.PartTyp
 	return p
 end
 
-local function ringMarker(pos: Vector3, radius: number, duration: number)
+local function ringMarker(
+	pos: Vector3,
+	radius: number,
+	duration: number,
+	areaColor: Color3?,
+	fillColor: Color3?
+)
 	local y = groundY(pos) + 0.12
 	local base = CFrame.new(pos.X, y, pos.Z) * CFrame.Angles(0, 0, math.pi / 2)
-	local area = flatPart(TELL_COLOR, 0.7, Enum.PartType.Cylinder)
+	local area = flatPart(areaColor or TELL_COLOR, 0.55, Enum.PartType.Cylinder)
 	area.Size = Vector3.new(0.1, radius * 2, radius * 2)
 	area.CFrame = base
-	local fill = flatPart(TELL_FILL, 0.45, Enum.PartType.Cylinder)
+	local fill = flatPart(fillColor or TELL_FILL, 0.3, Enum.PartType.Cylinder)
 	fill.Size = Vector3.new(0.12, 0.2, 0.2)
 	fill.CFrame = base * CFrame.new(0.02, 0, 0)
 	TweenService:Create(fill, TweenInfo.new(duration, Enum.EasingStyle.Linear), {
@@ -180,10 +184,10 @@ end
 local function laneMarker(pos: Vector3, dir: Vector3, length: number, width: number, duration: number)
 	local y = groundY(pos) + 0.12
 	local origin = CFrame.lookAt(Vector3.new(pos.X, y, pos.Z), Vector3.new(pos.X + dir.X, y, pos.Z + dir.Z))
-	local area = flatPart(TELL_COLOR, 0.7)
+	local area = flatPart(TELL_COLOR, 0.55)
 	area.Size = Vector3.new(width, 0.1, length)
 	area.CFrame = origin * CFrame.new(0, 0, -length / 2)
-	local fill = flatPart(TELL_FILL, 0.45)
+	local fill = flatPart(TELL_FILL, 0.3)
 	fill.Size = Vector3.new(width, 0.12, 0.2)
 	fill.CFrame = origin * CFrame.new(0, 0.01, -0.1)
 	TweenService:Create(fill, TweenInfo.new(duration, Enum.EasingStyle.Linear), {
@@ -433,6 +437,85 @@ local function showMark(model: Instance)
 	markHighlight = h
 end
 
+-- Red edge flash when the local player is hurt.
+local hurtGui: ScreenGui? = nil
+local function hurtFlash(strength: number)
+	if not hurtGui or not hurtGui.Parent then
+		local g = Instance.new("ScreenGui")
+		g.Name = "HurtFlash"
+		g.IgnoreGuiInset = true
+		g.ResetOnSpawn = false
+		g.DisplayOrder = -1
+		g.Parent = player:WaitForChild("PlayerGui")
+		for i = 0, 3 do
+			local f = Instance.new("Frame")
+			f.Name = "Edge"
+			f.BorderSizePixel = 0
+			f.BackgroundColor3 = Color3.fromRGB(200, 20, 30)
+			f.BackgroundTransparency = 1
+			local horiz = i < 2
+			f.Size = if horiz then UDim2.new(1, 0, 0.22, 0) else UDim2.new(0.16, 0, 1, 0)
+			f.Position = if i == 0
+				then UDim2.fromScale(0, 0)
+				elseif i == 1 then UDim2.fromScale(0, 0.78)
+				elseif i == 2 then UDim2.fromScale(0, 0)
+				else UDim2.fromScale(0.84, 0)
+			local grad = Instance.new("UIGradient")
+			grad.Rotation = if i == 0 then 90 elseif i == 1 then -90 elseif i == 2 then 0 else 180
+			grad.Transparency = NumberSequence.new(0, 1)
+			grad.Parent = f
+			f.Parent = g
+		end
+		hurtGui = g
+	end
+	for _, f in (hurtGui :: ScreenGui):GetChildren() do
+		if f:IsA("Frame") then
+			f.BackgroundTransparency = 1 - math.clamp(strength, 0.25, 0.7)
+			TweenService:Create(f, TweenInfo.new(0.45), { BackgroundTransparency = 1 }):Play()
+		end
+	end
+end
+
+-- Little XP orbs that pop out of a fallen creature and fly into the player.
+local function xpOrbs(pos: Vector3, count: number)
+	for i = 1, count do
+		local orb = Instance.new("Part")
+		orb.Shape = Enum.PartType.Ball
+		orb.Size = Vector3.new(0.45, 0.45, 0.45)
+		orb.Anchored = true
+		orb.CanCollide = false
+		orb.CanQuery = false
+		orb.CanTouch = false
+		orb.CastShadow = false
+		orb.Material = Enum.Material.Neon
+		orb.Color = Color3.fromRGB(255, 215, 110)
+		orb.Transparency = 0.2
+		orb.Parent = workspace
+		local start = pos + Vector3.new(0, 1.5, 0)
+		local pop = start
+			+ Vector3.new(math.random(-30, 30) / 10, 2.5 + math.random() * 2, math.random(-30, 30) / 10)
+		local k = Instance.new("NumberValue")
+		k.Changed:Connect(function(a)
+			local r = rootOf(player.Character)
+			local goal = if r then r.Position else pop
+			-- first third: burst out; then home in on the player
+			local p = if a < 0.35
+				then start:Lerp(pop, math.sin(a / 0.35 * math.pi / 2))
+				else pop:Lerp(goal, ((a - 0.35) / 0.65) ^ 2)
+			orb.CFrame = CFrame.new(p)
+		end)
+		local life = 0.75 + i * 0.05
+		TweenService:Create(k, TweenInfo.new(life, Enum.EasingStyle.Linear), { Value = 1 }):Play()
+		task.delay(life, function()
+			orb:Destroy()
+			k:Destroy()
+			if i == count then
+				Fx.sound("xp")
+			end
+		end)
+	end
+end
+
 local MAGE = Color3.fromRGB(170, 120, 255)
 local ARROW = Color3.fromRGB(240, 230, 200)
 local NECRO = Color3.fromRGB(120, 255, 170)
@@ -476,10 +559,20 @@ function CombatClient.start()
 			streak(from, to, NECRO, 0.15, 0.15)
 			return
 		elseif t == "burst" and typeof(ev.pos) == "Vector3" then
+			-- the player's own area attack wears the weapon colour (gold stays reserved for enemy telegraphs)
 			local r, d = tonumber(ev.radius) or 8, tonumber(ev.duration) or 0.9
-			ringMarker(ev.pos, r, d)
-			task.delay(d, impactFx, ev.pos, r)
+			local c: Color3 = weaponOfChar(target).fxColor
+			ringMarker(ev.pos, r, d, c, c:Lerp(Color3.new(1, 1, 1), 0.4))
+			task.delay(d, function()
+				Fx.groundRing(ev.pos, r * 1.15, c, 0.4)
+				Fx.sparks(ev.pos + Vector3.new(0, 1, 0), c, 30, 30)
+				Fx.sound("arcane", ev.pos, 1.2)
+			end)
 			return
+		elseif t == "lunge" and from and to then
+			local c: Color3 = weaponOfChar(target).fxColor
+			streak(from - Vector3.new(0, 2.4, 0), to - Vector3.new(0, 2.4, 0), c, 1.2, 0.45)
+			Fx.sound("swing", from, 1.4)
 		end
 		if not target then
 			return
@@ -494,7 +587,47 @@ function CombatClient.start()
 				return
 			end
 			flash(target, if mine then Color3.fromRGB(255, 60, 60) else Color3.fromRGB(255, 255, 255), 0.12)
-			damageNumber(target, amount, ev.big == true or ev.combo == 3, mine)
+			if mine then
+				local hum = target:FindFirstChildOfClass("Humanoid")
+				local frac = amount / math.max(1, if hum then hum.MaxHealth else 100)
+				Fx.damageNumber(target, amount, "hurt")
+				Fx.shake(FxConfig.ShakeHurt * math.clamp(frac * 6, 0.4, 1.5), 0.25)
+				Fx.sound("hurt")
+				hurtFlash(frac * 4)
+				return
+			end
+			local def = WeaponDefs[ev.w :: any]
+			local color: Color3 = if def then def.fxColor else Color3.new(1, 1, 1)
+			local style = if ev.style == "heavy" then "heavy" elseif ev.style == "sig" then "sig" else "normal"
+			Fx.damageNumber(target, amount, style :: any, color)
+			local anchor = rootOf(target)
+			if anchor then
+				local hitPos = anchor.Position + Vector3.new(0, 1, 0)
+				if from then
+					local d = from - hitPos
+					if d.Magnitude > 0.1 then
+						hitPos += d.Unit * 1.2 -- on the side facing the attacker
+					end
+				end
+				Fx.sparks(hitPos, color, if style == "normal" then 10 else 22)
+				if ev.by == player.UserId then
+					Fx.sound(
+						if style == "heavy"
+								and def
+								and def.sfx == "blade"
+							then "heavy"
+							elseif def then def.sfx
+							else "blade",
+						hitPos
+					)
+				end
+			end
+			if ev.by == player.UserId then
+				Fx.hitStop(target, if style == "normal" then FxConfig.HitStop else FxConfig.HitStopHeavy)
+				if style ~= "normal" then
+					Fx.shake(FxConfig.ShakeHeavy, 0.18)
+				end
+			end
 		elseif t == "telegraph" then
 			onTelegraph(target, ev)
 		elseif t == "impact" and typeof(ev.pos) == "Vector3" then
@@ -514,10 +647,45 @@ function CombatClient.start()
 		elseif t == "rally" then
 			flash(target, NECRO, tonumber(ev.duration) or 6)
 			floatText(target, "Rally!", NECRO, 1)
+			local r = rootOf(target)
+			if r then
+				Fx.groundRing(r.Position - Vector3.new(0, 2.6, 0), 14, NECRO, 0.6)
+				Fx.sound("spirit", r.Position, 1.3)
+			end
 		elseif t == "levelup" then
 			floatText(target, `Level {ev.level}!`, Color3.fromRGB(255, 220, 120), 2)
+			local r = rootOf(target)
+			if r then
+				Fx.motes(r.Position, Color3.fromRGB(255, 220, 120), 40)
+				Fx.groundRing(r.Position - Vector3.new(0, 2.6, 0), 10, Color3.fromRGB(255, 220, 120), 0.8)
+			end
+			if target == player.Character then
+				Fx.sound("seed")
+			end
+		elseif t == "alert" then
+			Fx.alert(target)
+			if ev.player == player.UserId then
+				local r = rootOf(target)
+				Fx.sound("alert", if r then r.Position else nil)
+			end
+		elseif t == "reward" then
+			local pos = if typeof(ev.pos) == "Vector3" then ev.pos else nil
+			local xp = tonumber(ev.xp) or 0
+			if pos then
+				xpOrbs(pos, math.clamp(math.floor(xp / 4), 3, 8))
+				Fx.sound("kill", pos)
+			end
+			if xp > 0 then
+				Fx.feed("xp", "XP", Color3.fromRGB(255, 215, 110), xp)
+			end
+			CombatClient.Rewarded:Fire(ev)
 		elseif t == "death" then
 			fadeOut(target)
+			local r = rootOf(target)
+			if r then
+				Fx.motes(r.Position, Color3.fromRGB(190, 150, 255), 24)
+				Fx.groundRing(r.Position - Vector3.new(0, 2, 0), 6, Color3.fromRGB(190, 150, 255), 0.5)
+			end
 		end
 	end)
 end

@@ -67,12 +67,29 @@ local function flat(v: Vector3): Vector3
 end
 
 -- Deals weapon damage to a creature. Returns damage applied.
-local function hitCreature(player: Player, a: Agent, raw: number, ability: AbilityDef, from: Vector3): number
+-- `style` tells clients how loud to make the hit: "basic", "heavy" (charged/finisher) or "sig" (the E ability).
+local function hitCreature(
+	player: Player,
+	a: Agent,
+	raw: number,
+	ability: AbilityDef,
+	from: Vector3,
+	style: string?
+): number
 	local dmg = Damage.mitigate(raw, a.species.defense, CombatConfig.DefenseK)
 	local applied = Creatures.applyDamage(a, dmg, player)
 	if applied > 0 then
 		Character.markCombat(player)
-		Net.fireAll("CombatEvent", { t = "hit", target = a.model, amount = applied, big = raw >= 30 })
+		Net.fireAll("CombatEvent", {
+			t = "hit",
+			target = a.model,
+			amount = applied,
+			big = raw >= 30,
+			by = player.UserId,
+			w = Weapons.getEquipped(player).id,
+			style = style or "basic",
+			from = from,
+		})
 		local st = ability.status
 		if st and a.state ~= "Dead" then
 			Creatures.applyStatus(a, st.kind, st.duration, st.magnitude, a.root.Position - from)
@@ -144,7 +161,15 @@ local function doCombo(
 	end)
 	for i = 1, math.min(#hits, CombatConfig.MaxTargetsPerSwing) do
 		local a = hits[i].a
-		hitCreature(player, a, w.damage * mult * d.powerMult, ab, origin)
+		local finisher = heavy or s.combo == #mults
+		hitCreature(
+			player,
+			a,
+			w.damage * mult * d.powerMult,
+			ab,
+			origin,
+			if finisher then "heavy" else "basic"
+		)
 		if heavy and a.state == "Windup" then
 			Creatures.applyStatus(a, "Stun", 0.6, 0, nil) -- heavy hits always interrupt
 		end
@@ -158,7 +183,8 @@ local function projectile(
 	root: BasePart,
 	aim: Vector3,
 	scale: number,
-	kind: string
+	kind: string,
+	style: string?
 )
 	local origin = root.Position + Vector3.new(0, 1.5, 0)
 	local d = derived(player)
@@ -175,7 +201,7 @@ local function projectile(
 		local a = target.a
 		task.delay(travel, function()
 			if a.state ~= "Dead" then
-				hitCreature(player, a, w.damage * ab.damage * scale * d.powerMult, ab, origin)
+				hitCreature(player, a, w.damage * ab.damage * scale * d.powerMult, ab, origin, style)
 			end
 		end)
 	end
@@ -215,7 +241,7 @@ local function doBurst(
 	)
 	task.delay(delay, function()
 		for _, a in Creatures.query(center, ab.radius or 8) do
-			hitCreature(player, a, w.damage * ab.damage * d.powerMult, ab, center)
+			hitCreature(player, a, w.damage * ab.damage * d.powerMult, ab, center, "sig")
 		end
 	end)
 end
@@ -224,7 +250,7 @@ local function doPierce(player: Player, w: WeaponDef, ab: AbilityDef, root: Base
 	local origin = root.Position + Vector3.new(0, 1.5, 0)
 	local d = derived(player)
 	for _, h in Creatures.alongRay(origin, aim, ab.range, ab.radius or 3) do
-		hitCreature(player, h.a, w.damage * ab.damage * d.powerMult, ab, origin)
+		hitCreature(player, h.a, w.damage * ab.damage * d.powerMult, ab, origin, "sig")
 	end
 	Net.fireAll(
 		"CombatEvent",
@@ -237,13 +263,19 @@ local function doLunge(player: Player, w: WeaponDef, ab: AbilityDef, root: BaseP
 	local speed = ab.speed or 70
 	local seconds = ab.range / speed
 	dash(root, aim, speed, seconds)
-	Net.fireAll("CombatEvent", { t = "lunge", target = root.Parent, duration = seconds })
+	Net.fireAll("CombatEvent", {
+		t = "lunge",
+		target = root.Parent,
+		duration = seconds,
+		from = root.Position,
+		to = root.Position + aim * ab.range,
+	})
 	task.delay(seconds, function()
 		local origin = root.Position
 		Net.fireAll("CombatEvent", { t = "swing", target = root.Parent, combo = 3, heavy = true })
 		for _, a in Creatures.query(origin, ab.radius or 8) do
 			if Damage.inArc(origin, aim, a.root.Position, 160) then
-				hitCreature(player, a, w.damage * ab.damage * d.powerMult, ab, origin)
+				hitCreature(player, a, w.damage * ab.damage * d.powerMult, ab, origin, "sig")
 			end
 		end
 	end)
@@ -305,12 +337,21 @@ local function onUse(player: Player, slot: string, aimRaw: Vector3, extra: any)
 	if kind == "Combo" then
 		doCombo(player, w, ab, root, aim, hold)
 	elseif kind == "Bolt" then
-		projectile(player, w, ab, root, aim3, 1, "bolt")
+		projectile(player, w, ab, root, aim3, 1, "bolt", if slot == "basic" then "basic" else "sig")
 	elseif kind == "Arrow" then
 		-- draw time can't exceed the real time since the last arrow (no instant full-draw spam)
 		local draw = math.clamp(math.min(hold, now - s.lastBasic), 0, ab.duration or 1)
 		s.lastBasic = now
-		projectile(player, w, ab, root, aim3, 0.35 + 0.65 * draw / (ab.duration or 1), "arrow")
+		projectile(
+			player,
+			w,
+			ab,
+			root,
+			aim3,
+			0.35 + 0.65 * draw / (ab.duration or 1),
+			"arrow",
+			if draw >= (ab.duration or 1) * 0.95 then "heavy" else "basic"
+		)
 	elseif kind == "Mark" then
 		doMark(player, ab, root, aim3)
 	elseif kind == "Lunge" then

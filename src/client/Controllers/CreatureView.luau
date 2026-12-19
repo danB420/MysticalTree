@@ -1,0 +1,79 @@
+--!strict
+-- Turntable 3D preview of a creature (ReplicatedStorage.CreatureDisplays.<modelName>) in a ViewportFrame,
+-- tinted by its mutation. Used by the inventory's creature backpack.
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+
+local CreatureView = {}
+
+CreatureView.Mutations = { "Fire", "Ice", "Poison", "Electric" }
+CreatureView.MutationTint = {
+	Fire = Color3.fromRGB(255, 140, 90),
+	Ice = Color3.fromRGB(150, 210, 255),
+	Poison = Color3.fromRGB(150, 255, 120),
+	Electric = Color3.fromRGB(255, 240, 120),
+} :: { [string]: Color3 }
+
+local function tintModel(model: Instance, tint: Color3)
+	for _, d in model:GetDescendants() do
+		if d:IsA("SurfaceAppearance") then
+			(d :: any).Color = tint
+		elseif d:IsA("BasePart") and not d:FindFirstChildOfClass("SurfaceAppearance") then
+			d.Color = d.Color:Lerp(tint, 0.5)
+		end
+	end
+end
+
+function CreatureView.build(parent: GuiObject, modelName: string?, mutation: string?)
+	local vp = Instance.new("ViewportFrame")
+	vp.BackgroundTransparency = 1
+	vp.Size = UDim2.fromScale(1, 1)
+	vp.Ambient = Color3.fromRGB(170, 160, 200)
+	vp.LightColor = Color3.fromRGB(255, 245, 255)
+	vp.LightDirection = Vector3.new(-1, -1, -1)
+	vp.Parent = parent
+	local folder = ReplicatedStorage:FindFirstChild("CreatureDisplays")
+	local src = folder and modelName and folder:FindFirstChild(modelName)
+	if not (src and src:IsA("Model")) then
+		local t = Instance.new("TextLabel")
+		t.BackgroundTransparency = 1
+		t.Size = UDim2.fromScale(1, 1)
+		t.Text = "?"
+		t.TextSize = 64
+		t.Font = Enum.Font.FredokaOne
+		t.TextColor3 = Color3.fromRGB(190, 150, 255)
+		t.Parent = parent
+		return
+	end
+	local world = Instance.new("WorldModel")
+	world.Parent = vp
+	local m = src:Clone()
+	local tint = mutation and CreatureView.MutationTint[mutation]
+	if tint then
+		tintModel(m, tint)
+	end
+	m:PivotTo(CFrame.new())
+	m.Parent = world
+	local cf, size = m:GetBoundingBox()
+	local radius = size.Magnitude / 2
+	local cam = Instance.new("Camera")
+	cam.FieldOfView = 40
+	cam.Parent = vp
+	vp.CurrentCamera = cam
+	local center = cf.Position
+	local dist = radius / math.tan(math.rad(cam.FieldOfView / 2)) * 1.05
+	local start = os.clock()
+	local conn: RBXScriptConnection
+	conn = RunService.RenderStepped:Connect(function()
+		if not vp.Parent then
+			conn:Disconnect()
+			return
+		end
+		local a = (os.clock() - start) * 0.6 + math.pi * 0.25
+		cam.CFrame =
+			CFrame.lookAt(center + Vector3.new(math.cos(a) * dist, radius * 0.35, math.sin(a) * dist), center)
+	end)
+end
+
+return CreatureView

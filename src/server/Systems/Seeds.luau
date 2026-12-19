@@ -17,6 +17,7 @@ local Shared = ReplicatedStorage.Shared
 local SeedConfig = require(Shared.Config.SoulSeeds)
 local RarityConfig = require(Shared.Config.Rarity)
 local CreatureConfig = require(Shared.Config.Creature)
+local PlayerConfig = require(Shared.Config.Player)
 local SpeciesDefs = require(Shared.Content.Species)
 local Odds = require(Shared.Logic.Odds)
 local Net = require(Shared.Net.Net)
@@ -350,6 +351,24 @@ local function crack(player: Player, data: any, index: number): boolean
 	return false
 end
 
+-- Active team (creature backpack "Equip"): slots unlock with player level (Config.Player).
+local function teamSlots(data: any): number
+	local n = 0
+	for _, lvl in PlayerConfig.ActiveSlotUnlockLevels do
+		if (data.player.level or 1) >= lvl then
+			n += 1
+		end
+	end
+	return math.max(1, n)
+end
+
+local function removeFromTeam(data: any, id: string)
+	local i = table.find(data.team.activeIds, id)
+	if i then
+		table.remove(data.team.activeIds, i)
+	end
+end
+
 local function onHomeAction(player: Player, action: string, arg: any)
 	local data = PlayerData.get(player)
 	if not data then
@@ -369,6 +388,18 @@ local function onHomeAction(player: Player, action: string, arg: any)
 		end
 	elseif action == "release" and type(arg) == "string" then
 		data.creatures[arg] = nil -- deliberate release is the only way to lose a creature (GDD §7)
+		removeFromTeam(data, arg)
+	elseif action == "equip" and type(arg) == "string" then
+		if not data.creatures[arg] or table.find(data.team.activeIds, arg) then
+			return
+		end
+		if #data.team.activeIds >= teamSlots(data) then
+			event(player, { t = "teamfull" })
+			return
+		end
+		table.insert(data.team.activeIds, arg)
+	elseif action == "unequip" and type(arg) == "string" then
+		removeFromTeam(data, arg)
 	end
 	Sync.push(player)
 end
@@ -639,6 +670,7 @@ function Seeds.init()
 			banked = banked,
 			slots = slots,
 			creatures = creatures,
+			team = { active = table.clone(data.team.activeIds), slots = teamSlots(data) },
 			capacity = SeedConfig.CarryCapacity,
 			odds = RarityConfig.BiomeHatchOdds.EnchantedForest,
 			tiers = RarityConfig.Tiers,

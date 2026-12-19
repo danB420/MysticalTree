@@ -1,0 +1,390 @@
+--!strict
+-- Shared feedback toolkit (polish pass 2026-12-20): sounds, spark bursts, hit-stop, camera shake,
+-- damage numbers, the "!" alert pop and the pickup feed. Presentation only; other controllers call it.
+
+local Debris = game:GetService("Debris")
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local SoundService = game:GetService("SoundService")
+local TweenService = game:GetService("TweenService")
+
+local FxConfig = require(ReplicatedStorage.Shared.Config.Fx)
+
+local player = Players.LocalPlayer :: Player
+local rng = Random.new()
+
+local Fx = {}
+
+local function playerGui(): PlayerGui
+	return player:WaitForChild("PlayerGui") :: PlayerGui
+end
+
+-- Sounds -------------------------------------------------------------------------------------------------
+
+local soundFolder: Folder? = nil
+
+-- Plays a sound from FxConfig.Sounds. With a position it is 3D (heard near the spot), otherwise 2D.
+function Fx.sound(key: string, pos: Vector3?, volumeScale: number?)
+	local def = (FxConfig.Sounds :: any)[key]
+	if not def then
+		return
+	end
+	local s = Instance.new("Sound")
+	s.SoundId = `rbxassetid://{def.id}`
+	s.Volume = def.volume * (volumeScale or 1)
+	s.PlaybackSpeed = rng:NextNumber(def.pitch[1], def.pitch[2])
+	if pos then
+		local a = Instance.new("Attachment")
+		a.WorldPosition = pos
+		a.Parent = workspace.Terrain
+		s.RollOffMinDistance = 12
+		s.RollOffMaxDistance = 120
+		s.Parent = a
+		s:Play()
+		Debris:AddItem(a, 4)
+	else
+		if not soundFolder then
+			local f = Instance.new("Folder")
+			f.Name = "FxSounds"
+			f.Parent = SoundService
+			soundFolder = f
+		end
+		s.Parent = soundFolder
+		s:Play()
+		Debris:AddItem(s, 4)
+	end
+end
+
+-- Particles ----------------------------------------------------------------------------------------------
+
+local SPARK_TEX = "rbxasset://textures/particles/sparkles_main.dds"
+
+local function emitterAt(pos: Vector3, life: number): (Attachment, ParticleEmitter)
+	local a = Instance.new("Attachment")
+	a.WorldPosition = pos
+	a.Parent = workspace.Terrain
+	local e = Instance.new("ParticleEmitter")
+	e.Texture = SPARK_TEX
+	e.Enabled = false
+	e.LightEmission = 0.6
+	e.LightInfluence = 0
+	e.Parent = a
+	Debris:AddItem(a, life + 0.2)
+	return a, e
+end
+
+-- Radial burst of sparks in the weapon's colour.
+function Fx.sparks(pos: Vector3, color: Color3, count: number, speed: number?)
+	local _, e = emitterAt(pos, 0.6)
+	local sp = speed or 22
+	e.Color = ColorSequence.new(Color3.new(1, 1, 1), color)
+	e.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.7), NumberSequenceKeypoint.new(1, 0) })
+	e.Transparency = NumberSequence.new(0, 0.2)
+	e.Lifetime = NumberRange.new(0.18, 0.4)
+	e.Speed = NumberRange.new(sp * 0.5, sp)
+	e.SpreadAngle = Vector2.new(180, 180)
+	e.Drag = 6
+	e:Emit(count)
+end
+
+-- Soft rising motes (deaths, level ups, seed drops).
+function Fx.motes(pos: Vector3, color: Color3, count: number)
+	local _, e = emitterAt(pos, 1.6)
+	e.Color = ColorSequence.new(color)
+	e.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.5), NumberSequenceKeypoint.new(1, 0) })
+	e.Transparency = NumberSequence.new(0.1, 1)
+	e.Lifetime = NumberRange.new(0.8, 1.4)
+	e.Speed = NumberRange.new(3, 8)
+	e.SpreadAngle = Vector2.new(60, 60)
+	e.Acceleration = Vector3.new(0, 4, 0)
+	e.EmissionDirection = Enum.NormalId.Top
+	e:Emit(count)
+end
+
+-- Flat expanding ring on the ground (ability decals, impacts). Matte, not Neon (bloom washes it white).
+function Fx.groundRing(pos: Vector3, radius: number, color: Color3, life: number?)
+	local p = Instance.new("Part")
+	p.Anchored = true
+	p.CanCollide = false
+	p.CanQuery = false
+	p.CanTouch = false
+	p.CastShadow = false
+	p.Material = Enum.Material.SmoothPlastic
+	p.Shape = Enum.PartType.Cylinder
+	p.Color = color
+	p.Transparency = 0.25
+	p.Size = Vector3.new(0.12, 1, 1)
+	p.CFrame = CFrame.new(pos + Vector3.new(0, 0.15, 0)) * CFrame.Angles(0, 0, math.pi / 2)
+	p.Parent = workspace
+	local t = life or 0.45
+	TweenService:Create(p, TweenInfo.new(t, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), {
+		Size = Vector3.new(0.12, radius * 2, radius * 2),
+		Transparency = 1,
+	}):Play()
+	Debris:AddItem(p, t + 0.05)
+end
+
+-- Hit-stop -----------------------------------------------------------------------------------------------
+
+-- Freezes the local character's animations for a moment, and the struck creature's procedural pose
+-- (CreatureAnimator reads the local attribute FreezeUntil).
+function Fx.hitStop(target: Instance?, seconds: number)
+	local char = player.Character
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	local animator = hum and hum:FindFirstChildOfClass("Animator")
+	if animator then
+		local frozen = {}
+		for _, track in animator:GetPlayingAnimationTracks() do
+			table.insert(frozen, { track = track, speed = track.Speed })
+			track:AdjustSpeed(0)
+		end
+		task.delay(seconds, function()
+			for _, f in frozen do
+				if f.track.IsPlaying then
+					f.track:AdjustSpeed(f.speed)
+				end
+			end
+		end)
+	end
+	if target then
+		target:SetAttribute("FreezeUntil", os.clock() + seconds)
+		target:SetAttribute("FlinchAt", os.clock())
+	end
+end
+
+-- Camera shake -------------------------------------------------------------------------------------------
+
+local shakeAmp = 0
+local shakeUntil = 0
+local shakeLen = 0.0001
+
+function Fx.shake(degrees: number, seconds: number)
+	local now = os.clock()
+	if degrees >= shakeAmp * math.max(0, (shakeUntil - now) / shakeLen) then
+		shakeAmp = degrees
+		shakeUntil = now + seconds
+		shakeLen = seconds
+	end
+end
+
+-- Damage numbers -----------------------------------------------------------------------------------------
+
+local function anchorOf(model: Instance): BasePart?
+	if model:IsA("BasePart") then
+		return model
+	end
+	local root = model:FindFirstChild("HumanoidRootPart")
+	if root and root:IsA("BasePart") then
+		return root
+	end
+	return if model:IsA("Model") then model.PrimaryPart else nil
+end
+
+export type NumberStyle = "normal" | "heavy" | "sig" | "hurt"
+
+-- Bouncy number: pops in large, settles, drifts up and sideways, fades. Abilities use the weapon colour.
+function Fx.damageNumber(model: Instance, amount: number, style: NumberStyle, color: Color3?)
+	local anchor = anchorOf(model)
+	if not anchor then
+		return
+	end
+	local big = style == "heavy" or style == "sig"
+	local gui = Instance.new("BillboardGui")
+	gui.Size = UDim2.fromOffset(if big then 170 else 120, if big then 56 else 40)
+	local side = rng:NextNumber(-1.4, 1.4)
+	gui.StudsOffsetWorldSpace = Vector3.new(side, 3.6, 0)
+	gui.AlwaysOnTop = true
+	gui.LightInfluence = 0
+	gui.MaxDistance = 160
+	gui.Adornee = anchor
+	local label = Instance.new("TextLabel")
+	label.BackgroundTransparency = 1
+	label.AnchorPoint = Vector2.new(0.5, 0.5)
+	label.Position = UDim2.fromScale(0.5, 0.5)
+	label.Size = UDim2.fromScale(1, 1)
+	label.Font = Enum.Font.FredokaOne
+	label.TextScaled = true
+	local n = tostring(math.max(1, math.round(amount)))
+	label.Text = if style == "heavy" then `{n}!` elseif style == "hurt" then `-{n}` else n
+	label.TextColor3 = if style == "hurt"
+		then FxConfig.DamageColors.hurt
+		elseif style == "heavy" then FxConfig.DamageColors.heavy
+		elseif style == "sig" and color then color
+		else FxConfig.DamageColors.normal
+	local stroke = Instance.new("UIStroke")
+	stroke.Thickness = if big then 3 else 2
+	stroke.Color = Color3.fromRGB(25, 12, 40)
+	stroke.Parent = label
+	local scale = Instance.new("UIScale")
+	scale.Scale = if big then 1.9 else 1.5
+	scale.Parent = label
+	label.Parent = gui
+	gui.Parent = playerGui()
+	TweenService
+		:Create(scale, TweenInfo.new(0.18, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 })
+		:Play()
+	local life = if big then 1.0 else 0.75
+	TweenService:Create(gui, TweenInfo.new(life, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+		StudsOffsetWorldSpace = Vector3.new(side * 1.6, 6, 0),
+	}):Play()
+	task.delay(life * 0.55, function()
+		TweenService:Create(label, TweenInfo.new(life * 0.45), { TextTransparency = 1 }):Play()
+		TweenService:Create(stroke, TweenInfo.new(life * 0.45), { Transparency = 1 }):Play()
+	end)
+	Debris:AddItem(gui, life + 0.05)
+end
+
+-- "!" when a creature notices you.
+function Fx.alert(model: Instance)
+	local anchor = anchorOf(model)
+	if not anchor then
+		return
+	end
+	local gui = Instance.new("BillboardGui")
+	gui.Size = UDim2.fromOffset(40, 52)
+	gui.StudsOffsetWorldSpace = Vector3.new(0, 7.5, 0)
+	gui.AlwaysOnTop = true
+	gui.LightInfluence = 0
+	gui.MaxDistance = 140
+	gui.Adornee = anchor
+	local label = Instance.new("TextLabel")
+	label.BackgroundTransparency = 1
+	label.AnchorPoint = Vector2.new(0.5, 1)
+	label.Position = UDim2.fromScale(0.5, 1)
+	label.Size = UDim2.fromScale(1, 1)
+	label.Font = Enum.Font.FredokaOne
+	label.TextScaled = true
+	label.Text = "!"
+	label.TextColor3 = Color3.fromRGB(255, 210, 80)
+	local stroke = Instance.new("UIStroke")
+	stroke.Thickness = 3
+	stroke.Color = Color3.fromRGB(60, 20, 10)
+	stroke.Parent = label
+	local scale = Instance.new("UIScale")
+	scale.Scale = 0.2
+	scale.Parent = label
+	label.Parent = gui
+	gui.Parent = playerGui()
+	TweenService
+		:Create(scale, TweenInfo.new(0.22, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 })
+		:Play()
+	task.delay(0.8, function()
+		TweenService:Create(label, TweenInfo.new(0.25), { TextTransparency = 1 }):Play()
+		TweenService:Create(stroke, TweenInfo.new(0.25), { Transparency = 1 }):Play()
+	end)
+	Debris:AddItem(gui, 1.1)
+end
+
+-- Pickup feed --------------------------------------------------------------------------------------------
+-- Stacked lines right of centre: "XP ×5", "Star Deer Seed". Repeats within a few seconds merge.
+
+type FeedLine = { frame: Frame, label: TextLabel, count: number, amount: number, text: string, last: number }
+
+local feedFrame: Frame? = nil
+local feedLines: { [string]: FeedLine } = {}
+local FEED_LIFE = 3
+
+local function feedGui(): Frame
+	if feedFrame and feedFrame.Parent then
+		return feedFrame
+	end
+	local gui = Instance.new("ScreenGui")
+	gui.Name = "PickupFeed"
+	gui.ResetOnSpawn = false
+	gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+	gui.Parent = playerGui()
+	local f = Instance.new("Frame")
+	f.BackgroundTransparency = 1
+	f.AnchorPoint = Vector2.new(0, 0.5)
+	f.Position = UDim2.new(0.5, 90, 0.55, 0)
+	f.Size = UDim2.fromOffset(260, 200)
+	f.Parent = gui
+	local layout = Instance.new("UIListLayout")
+	layout.VerticalAlignment = Enum.VerticalAlignment.Bottom
+	layout.SortOrder = Enum.SortOrder.LayoutOrder
+	layout.Padding = UDim.new(0, 2)
+	layout.Parent = f
+	feedFrame = f
+	return f
+end
+
+local feedOrder = 0
+
+-- key merges lines; amount adds up (XP), otherwise the count does ("×3").
+function Fx.feed(key: string, text: string, color: Color3, amount: number?)
+	local now = os.clock()
+	local line = feedLines[key]
+	if line and line.frame.Parent then
+		line.count += 1
+		line.amount += amount or 0
+		line.last = now
+	else
+		local f = Instance.new("Frame")
+		f.BackgroundTransparency = 1
+		f.Size = UDim2.new(1, 0, 0, 24)
+		feedOrder += 1
+		f.LayoutOrder = feedOrder
+		local l = Instance.new("TextLabel")
+		l.BackgroundTransparency = 1
+		l.Size = UDim2.fromScale(1, 1)
+		l.Font = Enum.Font.FredokaOne
+		l.TextSize = 20
+		l.TextXAlignment = Enum.TextXAlignment.Left
+		l.TextColor3 = color
+		local stroke = Instance.new("UIStroke")
+		stroke.Thickness = 2
+		stroke.Color = Color3.fromRGB(20, 10, 35)
+		stroke.Parent = l
+		l.Parent = f
+		f.Parent = feedGui()
+		line = { frame = f, label = l, count = 1, amount = amount or 0, text = text, last = now }
+		feedLines[key] = line
+		l.Position = UDim2.fromOffset(-30, 0)
+		TweenService
+			:Create(l, TweenInfo.new(0.2, Enum.EasingStyle.Back), { Position = UDim2.fromOffset(0, 0) })
+			:Play()
+	end
+	local ln = line :: FeedLine
+	ln.label.Text = if amount
+		then `+{ln.amount} {ln.text}`
+		elseif ln.count > 1 then `{ln.text} ×{ln.count}`
+		else ln.text
+	ln.label.TextTransparency = 0
+	local pop = ln.label:FindFirstChildOfClass("UIScale") or Instance.new("UIScale")
+	pop.Scale = 1.25
+	pop.Parent = ln.label
+	TweenService:Create(pop, TweenInfo.new(0.15), { Scale = 1 }):Play()
+end
+
+function Fx.start()
+	RunService:BindToRenderStep("MysticalShake", Enum.RenderPriority.Camera.Value + 2, function()
+		local now = os.clock()
+		if now < shakeUntil then
+			local k = (shakeUntil - now) / shakeLen
+			local a = math.rad(shakeAmp * k)
+			local cam = workspace.CurrentCamera
+			cam.CFrame = cam.CFrame * CFrame.Angles(rng:NextNumber(-a, a), rng:NextNumber(-a, a), 0)
+		end
+	end)
+	task.spawn(function()
+		while true do
+			task.wait(0.25)
+			local now = os.clock()
+			for key, line in feedLines do
+				if now - line.last > FEED_LIFE then
+					feedLines[key] = nil
+					local l = line.label
+					TweenService:Create(l, TweenInfo.new(0.3), { TextTransparency = 1 }):Play()
+					local stroke = l:FindFirstChildOfClass("UIStroke")
+					if stroke then
+						TweenService:Create(stroke, TweenInfo.new(0.3), { Transparency = 1 }):Play()
+					end
+					Debris:AddItem(line.frame, 0.35)
+				end
+			end
+		end
+	end)
+end
+
+return Fx

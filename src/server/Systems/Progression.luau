@@ -2,6 +2,7 @@
 -- Class pick, player XP/levels, stat allocation and weapon equipping (GDD §10/§11).
 -- Class: chosen once at start; free changes from level 40 (and anytime in Studio for testing).
 
+local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
@@ -131,6 +132,29 @@ local function devCommand(player: Player, cmd: string, arg: any)
 		for _, slot in data.hatchery.slots do
 			slot.progress = slot.required -- Seeds' tick marks it done within a second
 		end
+	elseif cmd == "tpCreature" then
+		-- Studio test helper: stand ~20 studs from the nearest live creature
+		local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
+		if root then
+			local best: BasePart? = nil
+			local bestD = math.huge
+			for _, m in CollectionService:GetTagged("Creature") do
+				local r = (
+					m:FindFirstChild("HumanoidRootPart") or (m:IsA("Model") and m.PrimaryPart)
+				) :: BasePart?
+				if r and (tonumber(m:GetAttribute("HP")) or 0) > 0 then
+					local d = (r.Position - root.Position).Magnitude
+					if d < bestD then
+						best, bestD = r, d
+					end
+				end
+			end
+			if best then
+				local at = best.Position + Vector3.new(20, 4, 0)
+				local char = root.Parent :: Model
+				char:PivotTo(CFrame.lookAt(at, Vector3.new(best.Position.X, at.Y, best.Position.Z)))
+			end
+		end
 	end
 	Sync.push(player)
 end
@@ -186,7 +210,15 @@ function Progression.start()
 	end)
 	Creatures.Defeated:Connect(function(a, killer)
 		if killer then
-			Progression.addXp(killer, a.species.hp * XP_PER_HP)
+			local xp = a.species.hp * XP_PER_HP
+			Progression.addXp(killer, xp)
+			Net.fireClient("CombatEvent", killer, {
+				t = "reward",
+				target = a.model,
+				pos = a.root.Position,
+				xp = math.floor(xp + 0.5),
+				name = a.species.displayName,
+			})
 		end
 	end)
 end

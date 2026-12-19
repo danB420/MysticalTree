@@ -20,6 +20,8 @@ local Stats = require(Shared.Logic.Stats)
 local Input = require(script.Parent.Input)
 local State = require(script.Parent.State)
 local CombatClient = require(script.Parent.CombatClient)
+local Fx = require(script.Parent.Fx)
+local Inventory = require(script.Parent.Inventory)
 
 local player = Players.LocalPlayer :: Player
 
@@ -48,7 +50,6 @@ local panel: Frame
 local panelTitle: TextLabel
 local panelBody: ScrollingFrame
 local openPanel: string? = nil
-local tab = "Creatures"
 local customTitle = ""
 local customRender: ((ScrollingFrame) -> ())? = nil
 local classFrame: Frame
@@ -217,85 +218,6 @@ local function renderStats(snap: any)
 	end
 end
 
-local function renderInventory(snap: any)
-	local tabs = row(panelBody, 40)
-	tabs.BackgroundTransparency = 1
-	local list = Instance.new("UIListLayout")
-	list.FillDirection = Enum.FillDirection.Horizontal
-	list.Padding = UDim.new(0, 6)
-	list.VerticalAlignment = Enum.VerticalAlignment.Center
-	list.Parent = tabs
-	for _, name in { "Creatures", "Weapons", "Seeds" } do
-		button(tabs, name, function()
-			tab = name
-			Menus.refresh()
-		end, if tab == name then ACCENT else Color3.fromRGB(70, 60, 110))
-	end
-	local seeds = snap.seeds or {}
-	local p = snap.player or {}
-	if tab == "Creatures" then
-		local creatures = table.clone(seeds.creatures or {})
-		table.sort(creatures, function(a, b)
-			if a.r ~= b.r then
-				return a.r > b.r
-			end
-			return a.g > b.g
-		end)
-		if #creatures == 0 then
-			label(
-				panelBody,
-				"No creatures yet. Defeat one, pick up its Soul Seed, bank it and hatch it at the Home Tree.",
-				15,
-				DIM
-			)
-		end
-		for _, c in creatures do
-			local tier = TIERS[c.r] or "Common"
-			local mut = if c.m and c.m > 0
-				then `  ·  {({ "Fire", "Ice", "Poison", "Electric" })[c.m]}`
-				else ""
-			rowWithButton(
-				panelBody,
-				`{tier}  {speciesName(c.s)}   Lv {c.l}   ·   stats x{c.g}{mut}`,
-				RARITY_COLOR[tier]
-			)
-		end
-	elseif tab == "Weapons" then
-		for _, id in p.weapons or {} do
-			local w = WeaponDefs[id]
-			if w then
-				local equipped = p.equipped == id
-				local usable = w.class == p.class
-				rowWithButton(
-					panelBody,
-					`{w.displayName}  ({w.class}, {w.rarity})  ·  {w.basic.name} / {w.signature.name}`,
-					if equipped then ACCENT else nil,
-					if equipped or not usable then nil else "Equip",
-					function()
-						Net.fire("EquipWeapon", id)
-					end
-				)
-			end
-		end
-	else
-		label(panelBody, `Carried: {#(seeds.carried or {})} / {seeds.capacity or 3}`, 15, DIM, true)
-		for _, s in seeds.carried or {} do
-			rowWithButton(panelBody, `Soul Seed: {speciesName(s.speciesId)}`)
-		end
-		if seeds.reserved then
-			rowWithButton(
-				panelBody,
-				`Reserved seed: {speciesName(seeds.reserved.speciesId)} (bank one to free a slot)`,
-				DIM
-			)
-		end
-		label(panelBody, `Banked at the Seed Vault: {#(seeds.banked or {})}`, 15, DIM, true)
-		for _, s in seeds.banked or {} do
-			rowWithButton(panelBody, `Soul Seed: {speciesName(s.speciesId)}`)
-		end
-	end
-end
-
 local function renderVault(snap: any)
 	local seeds = snap.seeds or {}
 	label(panelBody, "Carried seeds are lost if you fall. Banked seeds are safe forever.", 14, DIM)
@@ -328,9 +250,6 @@ function Menus.refresh()
 	if openPanel == "stats" then
 		panelTitle.Text = "Stats"
 		renderStats(snap)
-	elseif openPanel == "inventory" then
-		panelTitle.Text = "Inventory"
-		renderInventory(snap)
 	elseif openPanel == "vault" then
 		panelTitle.Text = "Seed Vault"
 		renderVault(snap)
@@ -368,7 +287,7 @@ end
 
 -- True while a panel or the class picker needs the real mouse cursor (aim lock and crosshair step aside).
 function Menus.needsCursor(): boolean
-	return openPanel ~= nil or (classFrame ~= nil and classFrame.Visible)
+	return openPanel ~= nil or Inventory.isOpen() or (classFrame ~= nil and classFrame.Visible)
 end
 
 function Menus.rowWithButton(
@@ -485,7 +404,10 @@ end
 
 local levelText: TextLabel
 local xpFill: Frame
-local abilitySlots: { [string]: { name: TextLabel, shade: Frame } } = {}
+local abilitySlots: {
+	[string]: { name: TextLabel, shade: Frame, cd: TextLabel, ring: UIStroke, wasCooling: boolean },
+} =
+	{}
 local seedSlots: { Frame } = {}
 
 local function buildHud()
@@ -516,7 +438,7 @@ local function buildHud()
 	b1.Position = UDim2.fromOffset(10, 48)
 	b1.Size = UDim2.fromOffset(100, 34)
 	local b2 = button(top, "Bag [B]", function()
-		toggle("inventory")
+		Inventory.toggle()
 	end)
 	b2.Position = UDim2.fromOffset(118, 48)
 	b2.Size = UDim2.fromOffset(100, 34)
@@ -555,7 +477,16 @@ local function buildHud()
 		shade.Size = UDim2.fromScale(1, 0)
 		shade.BorderSizePixel = 0
 		shade.Parent = f
-		abilitySlots[slot] = { name = name, shade = shade }
+		local cdText = label(f, "", 20, TEXT, true)
+		cdText.Size = UDim2.fromScale(1, 1)
+		cdText.TextXAlignment = Enum.TextXAlignment.Center
+		cdText.ZIndex = 3
+		local ring = Instance.new("UIStroke")
+		ring.Color = ACCENT
+		ring.Thickness = 0
+		ring.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+		ring.Parent = f
+		abilitySlots[slot] = { name = name, shade = shade, cd = cdText, ring = ring, wasCooling = false }
 		-- touch: the slot itself is the button
 		local verb = if slot == "basic" then "Attack" else "Signature"
 		Input.bindTouchButton(f, verb :: any)
@@ -645,11 +576,49 @@ local function spawnDrop(ev: any)
 	light.Parent = p
 	local id: string = ev.id
 	p:SetAttribute("Label", `{ev.name or "Soul"} Seed`)
+	local rest = p.CFrame
+	p.CFrame = CFrame.new(ev.pos)
 	p.Parent = workspace
 	drops[id] = p
-	TweenService:Create(p, TweenInfo.new(1.2, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), {
-		CFrame = p.CFrame + Vector3.new(0, 0.8, 0),
-	}):Play()
+	-- pops out of the fallen creature in an arc, lands, then bobs. Same look for every rarity (veiled).
+	local k = Instance.new("NumberValue")
+	k.Changed:Connect(function(a)
+		p.CFrame = CFrame.new(ev.pos:Lerp(rest.Position, a) + Vector3.new(0, 6 * 4 * a * (1 - a), 0))
+			* CFrame.Angles(0, a * math.pi * 2, 0)
+	end)
+	TweenService:Create(k, TweenInfo.new(0.6, Enum.EasingStyle.Linear), { Value = 1 }):Play()
+	Fx.sound("seed", ev.pos)
+	task.delay(0.6, function()
+		k:Destroy()
+		if not p.Parent then
+			return
+		end
+		p.CFrame = rest
+		Fx.motes(rest.Position, Color3.fromRGB(220, 90, 255), 18)
+		local beam = Instance.new("Part")
+		beam.Anchored = true
+		beam.CanCollide = false
+		beam.CanQuery = false
+		beam.CanTouch = false
+		beam.CastShadow = false
+		beam.Material = Enum.Material.SmoothPlastic
+		beam.Shape = Enum.PartType.Cylinder
+		beam.Color = Color3.fromRGB(200, 110, 255)
+		beam.Transparency = 0.75
+		beam.Size = Vector3.new(14, 0.6, 0.6)
+		beam.CFrame = CFrame.new(rest.Position + Vector3.new(0, 6, 0)) * CFrame.Angles(0, 0, math.pi / 2)
+		beam.Parent = p
+		TweenService
+			:Create(beam, TweenInfo.new(1.2, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), {
+				Transparency = 0.9,
+			})
+			:Play()
+		TweenService
+			:Create(p, TweenInfo.new(1.2, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), {
+				CFrame = rest + Vector3.new(0, 0.8, 0),
+			})
+			:Play()
+	end)
 end
 
 local function removeDrop(id: any)
@@ -785,10 +754,18 @@ local function onSeedEvent(ev: any)
 	if t == "drop" then
 		spawnDrop(ev)
 	elseif t == "claimed" then
+		local p = drops[ev.id]
+		if p then
+			Fx.sparks(p.Position, Color3.fromRGB(220, 90, 255), 16)
+		end
 		removeDrop(ev.id)
+		Fx.sound("pickup")
+		Fx.feed("seed", "Soul Seed", Color3.fromRGB(220, 130, 255))
 		toast("Soul Seed claimed. Bank it at the Home Tree before you fall!", Color3.fromRGB(120, 255, 170))
 	elseif t == "expired" then
 		removeDrop(ev.id)
+	elseif t == "teamfull" then
+		toast("Your team is full. Unequip a creature first.", RARITY_COLOR.Legendary)
 	elseif t == "full" then
 		toast("Seed bag full. Bank your seeds at the Seed Vault.", RARITY_COLOR.Legendary)
 	elseif t == "lost" then
@@ -863,7 +840,7 @@ function Menus.start()
 	end)
 	Input.Pressed:Connect(function(verb)
 		if verb == "Inventory" then
-			toggle("inventory")
+			Inventory.toggle()
 		elseif verb == "Stats" then
 			toggle("stats")
 		elseif (verb == "Interact" or verb == "Signature") and hintAction and openPanel == nil then
@@ -882,6 +859,17 @@ function Menus.start()
 			local cd = CombatClient.Cooldown[slot]
 			local f = if cd and cd.duration > 0 then math.clamp((cd.untilT - now) / cd.duration, 0, 1) else 0
 			s.shade.Size = UDim2.fromScale(1, f)
+			local cooling = f > 0 and cd ~= nil and cd.duration > 1
+			s.cd.Text = if cooling and cd then string.format("%.0f", math.ceil(cd.untilT - now)) else ""
+			s.name.TextTransparency = if cooling then 0.6 else 0
+			if s.wasCooling and not cooling then
+				-- ready again: a bright ring pulse and a soft chime
+				s.ring.Thickness = 4
+				s.ring.Transparency = 0
+				TweenService:Create(s.ring, TweenInfo.new(0.5), { Thickness = 0, Transparency = 1 }):Play()
+				Fx.sound("ready")
+			end
+			s.wasCooling = cooling
 		end
 	end)
 	-- panels close on walking away from a station is handled by the server refusing; close on death
