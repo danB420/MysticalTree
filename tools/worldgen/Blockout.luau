@@ -1907,7 +1907,7 @@ function Blockout.mood(world: Instance)
 			local kind = moodKind(d)
 			-- species trees: vein-only masks (hue 265-330 deg, 2026-12-19) leave the blue leaves out
 			d.EmissiveStrength = if kind and NO_EMISSIVE[kind]
-				then 2
+				then 3
 				elseif d.EmissiveStrength > 0 then 1.2
 				else 0
 			d.EmissiveTint = Color3.fromRGB(170, 100, 255)

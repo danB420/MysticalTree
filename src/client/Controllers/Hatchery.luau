@@ -1,5 +1,5 @@
 --!strict
--- Soul Strands (client side): strand sway, seeds hanging on the strands, the attach picker, E to hatch,
+-- Soul Strands (client side): strand sway, seeds hanging on the strands, the attach picker, F to hatch,
 -- crack mode (LMB presses, count by rarity) and the reveal screen. Presentation only: the server owns
 -- attach, timers, the crack count and every stat roll. Strand geometry is PLACEHOLDER (Mother Tree later).
 
@@ -283,7 +283,7 @@ local function interact(pos: Vector3): (string?, (() -> ())?, number?, string?)
 	elseif slot.done then
 		return "Hatch", function()
 			Net.fire("HomeAction", "open", i)
-		end, bestD, "E"
+		end, bestD, "F"
 	end
 	return `Soul Seed hatching ({Menus.fmtTime(
 		math.max(0, (tonumber(slot.left) or 0) - (os.clock() - (State.current._at or os.clock())))

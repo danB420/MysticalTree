@@ -867,7 +867,7 @@ function Menus.start()
 		elseif verb == "Stats" then
 			toggle("stats")
 		elseif (verb == "Interact" or verb == "Signature") and hintAction and openPanel == nil then
-			-- F for stations/seeds, E for hatching: each hint names its own key
+			-- each hint names its own key (all F today; E stays possible for future sources)
 			if hintKey == (if verb == "Interact" then "F" else "E") then
 				hintAction()
 			end
