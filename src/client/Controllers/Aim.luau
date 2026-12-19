@@ -73,6 +73,12 @@ local function step()
 		gameSettings.RotationType = Enum.RotationType.MovementRelative
 	end
 	wasLocked = lock
+	-- after a respawn the engine leaves the camera Fixed at the death spot: hand it back to the new character
+	local cam = workspace.CurrentCamera
+	if hum and hum.Health > 0 and cam.CameraType == Enum.CameraType.Fixed then
+		cam.CameraType = Enum.CameraType.Custom
+		cam.CameraSubject = hum
+	end
 	if hum then
 		local target = if lock then SHOULDER else Vector3.zero
 		hum.CameraOffset = hum.CameraOffset:Lerp(target, 0.2)
