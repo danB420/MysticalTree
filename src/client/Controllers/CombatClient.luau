@@ -454,7 +454,7 @@ local function hurtFlash(strength: number)
 			f.BackgroundColor3 = Color3.fromRGB(200, 20, 30)
 			f.BackgroundTransparency = 1
 			local horiz = i < 2
-			f.Size = if horiz then UDim2.new(1, 0, 0.22, 0) else UDim2.new(0.16, 0, 1, 0)
+			f.Size = if horiz then UDim2.fromScale(1, 0.22) else UDim2.fromScale(0.16, 1)
 			f.Position = if i == 0
 				then UDim2.fromScale(0, 0)
 				elseif i == 1 then UDim2.fromScale(0, 0.78)

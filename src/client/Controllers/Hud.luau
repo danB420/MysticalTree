@@ -236,7 +236,11 @@ local function buildStatusChips(gui: ScreenGui)
 		chip.Parent = row
 		chips[kind] = chip
 		TweenService
-			:Create(timer, TweenInfo.new(duration, Enum.EasingStyle.Linear), { Size = UDim2.new(0, 0, 0, 3) })
+			:Create(
+				timer,
+				TweenInfo.new(duration, Enum.EasingStyle.Linear),
+				{ Size = UDim2.fromOffset(0, 3) }
+			)
 			:Play()
 		task.delay(duration, function()
 			if chips[kind] == chip then
