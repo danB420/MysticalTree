@@ -4,21 +4,25 @@
 
 local Fx = {}
 
--- Creator Store audio (free). Swap freely at the audio pass.
+-- Custom set generated for this game (ForgeGUI, 2026-12-20): three base sounds reused at different
+-- pitches. WHOOSH = airy blade swing, IMPACT = soft thump with sparkle, SPELL = moonlit shimmer burst.
+local WHOOSH = 120961183290362
+local IMPACT = 87363658537851
+local SPELL = 118267961923827
 Fx.Sounds = table.freeze({
-	swing = { id = 5789211405, volume = 0.35, pitch = { 0.95, 1.1 } },
-	blade = { id = 7171761940, volume = 0.5, pitch = { 0.9, 1.1 } },
-	heavy = { id = 138382448405483, volume = 0.6, pitch = { 0.85, 0.95 } },
-	arcane = { id = 107001835875685, volume = 0.45, pitch = { 0.95, 1.15 } },
-	arrow = { id = 114751690910911, volume = 0.5, pitch = { 0.95, 1.1 } },
-	spirit = { id = 107001835875685, volume = 0.35, pitch = { 1.3, 1.5 } },
-	hurt = { id = 138382448405483, volume = 0.5, pitch = { 0.7, 0.8 } },
-	alert = { id = 104620233396865, volume = 0.45, pitch = { 1, 1 } },
-	pickup = { id = 4612374209, volume = 0.4, pitch = { 0.95, 1.1 } },
-	xp = { id = 93529351909119, volume = 0.25, pitch = { 1.1, 1.3 } },
-	seed = { id = 79130903404606, volume = 0.55, pitch = { 1, 1 } },
-	kill = { id = 7171761940, volume = 0.55, pitch = { 0.6, 0.7 } },
-	ready = { id = 99102731755541, volume = 0.3, pitch = { 1.4, 1.4 } },
+	swing = { id = WHOOSH, volume = 0.4, pitch = { 0.95, 1.1 } },
+	blade = { id = IMPACT, volume = 0.55, pitch = { 0.95, 1.1 } },
+	heavy = { id = IMPACT, volume = 0.7, pitch = { 0.75, 0.85 } },
+	arcane = { id = SPELL, volume = 0.45, pitch = { 0.95, 1.1 } },
+	arrow = { id = WHOOSH, volume = 0.4, pitch = { 1.35, 1.5 } },
+	spirit = { id = SPELL, volume = 0.35, pitch = { 1.3, 1.45 } },
+	hurt = { id = IMPACT, volume = 0.55, pitch = { 0.6, 0.7 } },
+	alert = { id = SPELL, volume = 0.3, pitch = { 1.7, 1.7 } },
+	pickup = { id = SPELL, volume = 0.35, pitch = { 1.8, 1.9 } },
+	xp = { id = SPELL, volume = 0.2, pitch = { 2, 2.2 } },
+	seed = { id = SPELL, volume = 0.45, pitch = { 1.4, 1.4 } },
+	kill = { id = SPELL, volume = 0.5, pitch = { 0.75, 0.85 } },
+	ready = { id = SPELL, volume = 0.2, pitch = { 2.3, 2.3 } },
 })
 
 Fx.HitStop = 0.05 -- seconds the attacker's animation and the target freeze on a hit
