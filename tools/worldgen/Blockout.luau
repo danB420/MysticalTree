@@ -1558,34 +1558,7 @@ function Blockout.dress(world: Instance)
 		end
 	end
 
-	-- 4. Hanging glow pods under the crowns of ~55% of the trees
-	if has("GlowPod") then
-		local f = replaceFolder("GlowPods")
-		local podH = nominal("GlowPod")
-		for i, m in trees:GetChildren() do
-			local tc = m:FindFirstChild("TrunkCollider")
-			if m:IsA("Model") and tc and tc:IsA("BasePart") and RNG:NextNumber() < 0.55 then
-				local _, sz = m:GetBoundingBox()
-				local ground = tc.Position.Y - tc.Size.X / 2
-				local first: Model? = nil
-				for _ = 1, RNG:NextInteger(2, 3) do
-					local a = RNG:NextNumber(0, 6.28)
-					local r = sz.X * RNG:NextNumber(0.15, 0.35)
-					local sc = RNG:NextNumber(0.8, 1.4)
-					local top = ground + sz.Y * RNG:NextNumber(0.5, 0.62)
-					local p = tc.Position + Vector3.new(math.cos(a) * r, 0, math.sin(a) * r)
-					local pod = at("GlowPod", p, top - podH * sc, sc, f)
-					first = first or pod
-				end
-				if first then
-					lightIn(first, VIOLET, 24, 1.6)
-				end
-			end
-			if i % 40 == 0 then
-				task.wait()
-			end
-		end
-	end
+	-- 4. (removed 2026-12-19) Hanging glow pods: dan wants that pod look for the Soul Seeds only, not on trees.
 
 	-- 5. Rune standing stones replace the placeholder monoliths (same spots)
 	local stones = forest:FindFirstChild("RuneStones")
@@ -1932,8 +1905,9 @@ function Blockout.mood(world: Instance)
 	for i, d in world:GetDescendants() do
 		if d:IsA("SurfaceAppearance") then
 			local kind = moodKind(d)
+			-- species trees: vein-only masks (hue 265-330 deg, 2026-12-19) leave the blue leaves out
 			d.EmissiveStrength = if kind and NO_EMISSIVE[kind]
-				then 0.6
+				then 2
 				elseif d.EmissiveStrength > 0 then 1.2
 				else 0
 			d.EmissiveTint = Color3.fromRGB(170, 100, 255)

@@ -320,16 +320,16 @@ local function aimPoint(): Vector3?
 	return if hit then hit.Position else ray.Origin + ray.Direction * 120
 end
 
+-- Unit direction from the chest to the point under the cursor (3D: the server flattens it for melee).
 local function aimDir(): Vector3?
 	local root = rootOf(player.Character)
 	if not root then
 		return nil
 	end
+	local origin = root.Position + Vector3.new(0, 1.5, 0)
 	local point = aimPoint()
-	local dir = if point
-		then Vector3.new(point.X - root.Position.X, 0, point.Z - root.Position.Z)
-		else Vector3.zero
-	if dir.Magnitude < 1 then
+	local dir = if point then point - origin else Vector3.zero
+	if Vector3.new(dir.X, 0, dir.Z).Magnitude < 1 then
 		local look = workspace.CurrentCamera.CFrame.LookVector
 		dir = Vector3.new(look.X, 0, look.Z)
 	end

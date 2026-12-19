@@ -22,8 +22,8 @@ local player = Players.LocalPlayer :: Player
 
 local Hatchery = {}
 
-local SEED_COLOR = Color3.fromRGB(70, 40, 120)
 local GLOW = Color3.fromRGB(170, 130, 255)
+local POD_HEIGHT = 2.6
 local SFX = {
 	crack = { "rbxassetid://9113959343", "rbxassetid://9113959332", "rbxassetid://9113959071" },
 	burst = "rbxassetid://72362587639567",
@@ -51,7 +51,7 @@ type Strand = {
 	base: CFrame,
 	tip: BasePart,
 	phase: number,
-	orb: Part?,
+	orb: BasePart?,
 	light: PointLight?,
 	cracks: { Part },
 	board: BillboardGui?,
@@ -95,22 +95,14 @@ end
 
 -- Strand visuals ------------------------------------------------------------------------------------------
 
-local function ensureOrb(st: Strand): Part
+local function ensureOrb(st: Strand): BasePart
 	local orb = st.orb
 	if orb then
 		return orb
 	end
-	local o = Instance.new("Part")
+	local o = Menus.makeSeedPod(POD_HEIGHT)
 	o.Name = "SoulSeedOrb"
-	o.Shape = Enum.PartType.Ball
-	o.Size = Vector3.new(2, 2.4, 2)
-	o.Anchored = true
-	o.CanCollide = false
-	o.CanQuery = false
-	o.CanTouch = false
-	o.CastShadow = false
-	o.Material = Enum.Material.SmoothPlastic
-	o.Color = SEED_COLOR
+	o:SetAttribute("BaseSize", o.Size)
 	o.Parent = workspace
 	local light = Instance.new("PointLight")
 	light.Color = GLOW
@@ -200,12 +192,11 @@ local function render(dt: number)
 		if type(slot) == "table" then
 			local orb = ensureOrb(st)
 			local pulse = if slot.done then 0.5 + 0.5 * math.sin(now * 3) else 0.5 + 0.5 * math.sin(now * 1.2)
-			local hang = st.tip.CFrame * CFrame.new(0, -1.4, 0)
+			local hang = st.tip.CFrame * CFrame.new(0, -POD_HEIGHT / 2 - 0.2, 0)
 			local jitter = if cracking
 				then CFrame.Angles((math.random() - 0.5) * 0.12, 0, (math.random() - 0.5) * 0.12)
 				else CFrame.identity
 			orb.CFrame = hang * CFrame.Angles(0, now * 0.4, 0) * jitter
-			orb.Color = SEED_COLOR:Lerp(GLOW, if slot.done then 0.25 + 0.2 * pulse else 0.1 * pulse)
 			if st.light then
 				st.light.Brightness = if slot.done then 0.5 + 0.4 * pulse else 0.25 + 0.1 * pulse
 			end
@@ -214,7 +205,7 @@ local function render(dt: number)
 				local tilt = line:GetAttribute("Tilt") :: number
 				line.CFrame = orb.CFrame
 					* CFrame.Angles(0, yaw, 0)
-					* CFrame.new(0, 0, -0.98)
+					* CFrame.new(0, 0, -orb.Size.X * 0.45)
 					* CFrame.Angles(0, 0, tilt)
 			end
 			local text = ensureBoard(st)
@@ -340,11 +331,9 @@ local function crackFx(st: Strand, count: number)
 	playSound(list[(count - 1) % #list + 1], 0.7, 0.9 + count * 0.05)
 	local orb = st.orb
 	if orb then
-		local sz = orb.Size
+		local sz = (orb:GetAttribute("BaseSize") :: Vector3?) or orb.Size
 		orb.Size = sz * 1.12
-		TweenService
-			:Create(orb, TweenInfo.new(0.18, Enum.EasingStyle.Back), { Size = Vector3.new(2, 2.4, 2) })
-			:Play()
+		TweenService:Create(orb, TweenInfo.new(0.18, Enum.EasingStyle.Back), { Size = sz }):Play()
 		local spark = Instance.new("ParticleEmitter")
 		spark.Color = ColorSequence.new(GLOW)
 		spark.LightEmission = 0.4

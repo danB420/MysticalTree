@@ -10,7 +10,7 @@ local UserInputService = game:GetService("UserInputService")
 
 local Signal = require(game:GetService("ReplicatedStorage").Shared.Util.Signal)
 
-export type Verb = "Attack" | "Signature" | "Inventory" | "Stats" | "Interact"
+export type Verb = "Attack" | "Signature" | "Inventory" | "Stats" | "Interact" | "AimLock"
 
 local BINDINGS: { [Verb]: { Enum.KeyCode } } = {
 	Attack = { Enum.KeyCode.ButtonR2 },
@@ -18,6 +18,7 @@ local BINDINGS: { [Verb]: { Enum.KeyCode } } = {
 	Inventory = { Enum.KeyCode.B, Enum.KeyCode.DPadUp },
 	Stats = { Enum.KeyCode.C, Enum.KeyCode.DPadDown },
 	Interact = { Enum.KeyCode.F, Enum.KeyCode.ButtonX },
+	AimLock = { Enum.KeyCode.Q, Enum.KeyCode.ButtonL3 }, -- shift lock toggle (Shift itself is the engine sprint)
 }
 
 local Input = {}

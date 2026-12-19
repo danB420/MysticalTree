@@ -279,6 +279,10 @@ local function onUse(player: Player, slot: string, aimRaw: Vector3, extra: any)
 		return
 	end
 	aim = aim.Unit
+	-- shots follow the cursor in 3D (up at a perched owl, down a slope); pitch is capped at 60 degrees
+	local pitch = math.clamp(aimRaw.Unit.Y, -0.866, 0.866)
+	local aim3 = (aim * math.sqrt(1 - pitch * pitch) + Vector3.new(0, pitch, 0)).Unit
+	root.CFrame = CFrame.lookAt(root.Position, root.Position + aim) -- face the attack
 	local w = Weapons.getEquipped(player)
 	local ab: AbilityDef? = if slot == "basic" then w.basic else w.signature
 	if not ab then
@@ -301,14 +305,14 @@ local function onUse(player: Player, slot: string, aimRaw: Vector3, extra: any)
 	if kind == "Combo" then
 		doCombo(player, w, ab, root, aim, hold)
 	elseif kind == "Bolt" then
-		projectile(player, w, ab, root, aim, 1, "bolt")
+		projectile(player, w, ab, root, aim3, 1, "bolt")
 	elseif kind == "Arrow" then
 		-- draw time can't exceed the real time since the last arrow (no instant full-draw spam)
 		local draw = math.clamp(math.min(hold, now - s.lastBasic), 0, ab.duration or 1)
 		s.lastBasic = now
-		projectile(player, w, ab, root, aim, 0.35 + 0.65 * draw / (ab.duration or 1), "arrow")
+		projectile(player, w, ab, root, aim3, 0.35 + 0.65 * draw / (ab.duration or 1), "arrow")
 	elseif kind == "Mark" then
-		doMark(player, ab, root, aim)
+		doMark(player, ab, root, aim3)
 	elseif kind == "Lunge" then
 		doLunge(player, w, ab, root, aim)
 	elseif kind == "Burst" then
@@ -318,7 +322,7 @@ local function onUse(player: Player, slot: string, aimRaw: Vector3, extra: any)
 		end
 		doBurst(player, w, ab, char, root, point)
 	elseif kind == "Pierce" then
-		doPierce(player, w, ab, root, aim)
+		doPierce(player, w, ab, root, aim3)
 	elseif kind == "Rally" then
 		s.rallyUntil = now + (ab.duration or 6)
 		s.rallyAmount = (ab.amount or 0.25) * d.powerMult

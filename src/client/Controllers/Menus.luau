@@ -51,6 +51,7 @@ local openPanel: string? = nil
 local tab = "Creatures"
 local customTitle = ""
 local customRender: ((ScrollingFrame) -> ())? = nil
+local classFrame: Frame
 
 -- Small UI helpers --------------------------------------------------------------------------------------
 
@@ -365,6 +366,11 @@ function Menus.isOpen(): boolean
 	return openPanel ~= nil
 end
 
+-- True while a panel or the class picker needs the real mouse cursor (aim lock and crosshair step aside).
+function Menus.needsCursor(): boolean
+	return openPanel ~= nil or (classFrame ~= nil and classFrame.Visible)
+end
+
 function Menus.rowWithButton(
 	parent: Instance,
 	text: string,
@@ -398,9 +404,33 @@ function Menus.addInteractSource(fn: InteractSource)
 	table.insert(interactSources, fn)
 end
 
+-- Soul Seed look (dan 2026-12-19): the hanging glow pod, one pod cut from the GlowPod prop.
+local SEED_FALLBACK = Color3.fromRGB(200, 70, 220)
+function Menus.makeSeedPod(height: number): BasePart
+	local assets = ReplicatedStorage:FindFirstChild("Assets")
+	local template = assets and assets:FindFirstChild("SoulSeedPod")
+	local p: BasePart
+	if template and template:IsA("BasePart") then
+		p = template:Clone()
+		p.Size = template.Size * (height / template.Size.Y)
+	else
+		local ball = Instance.new("Part")
+		ball.Shape = Enum.PartType.Ball
+		ball.Material = Enum.Material.SmoothPlastic
+		ball.Color = SEED_FALLBACK
+		ball.Size = Vector3.new(height * 0.6, height, height * 0.6)
+		p = ball
+	end
+	p.Anchored = true
+	p.CanCollide = false
+	p.CanQuery = false
+	p.CanTouch = false
+	p.CastShadow = false
+	return p
+end
+
 -- Class picker -------------------------------------------------------------------------------------------
 
-local classFrame: Frame
 local function buildClassPicker()
 	classFrame = Instance.new("Frame")
 	classFrame.AnchorPoint = Vector2.new(0.5, 0.5)
@@ -605,20 +635,11 @@ local function spawnDrop(ev: any)
 	if typeof(ev.pos) ~= "Vector3" or type(ev.id) ~= "string" then
 		return
 	end
-	local p = Instance.new("Part")
+	local p = Menus.makeSeedPod(2.2)
 	p.Name = "SoulSeed"
-	p.Shape = Enum.PartType.Ball
-	p.Size = Vector3.new(1.6, 1.6, 1.6)
-	p.Material = Enum.Material.SmoothPlastic -- Neon blooms white at night
-	p.Transparency = 0.15
-	p.Color = Color3.fromRGB(120, 255, 170)
-	p.Anchored = true
-	p.CanCollide = false
-	p.CanQuery = false
-	p.CanTouch = false
-	p.CFrame = CFrame.new(ev.pos + Vector3.new(0, 1, 0))
+	p.CFrame = CFrame.new(ev.pos + Vector3.new(0, 1.4, 0))
 	local light = Instance.new("PointLight")
-	light.Color = p.Color
+	light.Color = Color3.fromRGB(220, 90, 255)
 	light.Range = 8
 	light.Brightness = 0.6
 	light.Parent = p
