@@ -154,7 +154,6 @@ local function devCommand(player: Player, cmd: string, arg: any)
 			if best then
 				local at = best.Position + Vector3.new(20, 4, 0)
 				local char = root.Parent :: Model
-				Character.allowMove(player, 2)
 				char:PivotTo(CFrame.lookAt(at, Vector3.new(best.Position.X, at.Y, best.Position.Z)))
 			end
 		end

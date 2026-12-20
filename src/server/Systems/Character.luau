@@ -18,20 +18,8 @@ local Character = {}
 
 local lastCombatAt: { [Player]: number } = {}
 
--- Movement sanity check. Characters are client-owned (Workspace.AuthorityMode = Automatic, dan 2026-12-20:
--- server authority made walking lag on live servers), so the server checks every half second that nobody
--- moves faster than sprint allows and puts them back if they do. Server moves and dashes open a short window.
-local MOVE_CHECK = 0.5
-local SPRINT_ALLOWANCE = 2.2 -- times WalkSpeed (sprint plus slack)
-local MOVE_SLACK = 8 -- studs, for jitter and slopes
-local BUDGET_SECONDS = 3 -- distance budget saved up while standing or while updates are late
--- A token bucket: legal speed fills the budget, movement spends it. A burst of late position updates
--- (network hiccup) that catches up at a legal average speed is therefore not snapped back.
-type MoveTrack = { root: BasePart, last: Vector3, lastT: number, budget: number, freeUntil: number }
-local moveTrack: { [Player]: MoveTrack } = {}
-
 -- Dash (dan 2026-12-20): the client dashes at once (it owns its character); the server checks the cooldown,
--- opens the movement check and gives a short dodge window, and shows the dash to everyone else.
+-- gives a short dodge window, and shows the dash to everyone else.
 local lastDash: { [Player]: number } = {}
 local dodgeUntil: { [Player]: number } = {}
 
@@ -44,50 +32,6 @@ function Character.dodged(player: Player)
 	local char = player.Character
 	if char then
 		Net.fireAll("CombatEvent", { t = "dodge", target = char })
-	end
-end
-
--- Lets a player move freely for a moment: server teleports, dashes, knockback.
-function Character.allowMove(player: Player, seconds: number)
-	local t = moveTrack[player]
-	if t then
-		t.freeUntil = math.max(t.freeUntil, os.clock() + seconds)
-	end
-end
-
-local function checkMovement()
-	local now = os.clock()
-	for _, player in Players:GetPlayers() do
-		local char = player.Character
-		local hum = char and char:FindFirstChildOfClass("Humanoid")
-		local root = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
-		if not hum or not root or hum.Health <= 0 then
-			moveTrack[player] = nil
-			continue
-		end
-		local t = moveTrack[player]
-		if not t or t.root ~= root then
-			moveTrack[player] =
-				{ root = root, last = root.Position, lastT = now, budget = 0, freeUntil = now + 2 }
-			continue
-		end
-		local pos = root.Position
-		local moved = Vector3.new(pos.X - t.last.X, 0, pos.Z - t.last.Z).Magnitude
-		local rate = math.max(hum.WalkSpeed, 16) * SPRINT_ALLOWANCE
-		local cap = rate * BUDGET_SECONDS + MOVE_SLACK
-		t.budget = math.min(cap, t.budget + rate * (now - t.lastT))
-		t.lastT = now
-		if now <= t.freeUntil then
-			t.budget = cap
-			t.last = pos
-		elseif moved > t.budget + MOVE_SLACK then
-			root.AssemblyLinearVelocity = Vector3.zero
-			char:PivotTo(CFrame.new(t.last) * root.CFrame.Rotation)
-			t.budget = 0
-		else
-			t.budget = math.max(0, t.budget - moved)
-			t.last = pos
-		end
 	end
 end
 
@@ -247,7 +191,6 @@ local function onDash(player: Player, dir: Vector3)
 		return
 	end
 	lastDash[player] = now
-	Character.allowMove(player, cfg.duration + 0.8)
 	dodgeUntil[player] = now + cfg.iframes
 	local flatDir = Vector3.new(dir.X, 0, dir.Z)
 	for _, other in Players:GetPlayers() do
@@ -283,15 +226,8 @@ function Character.start()
 	end)
 	Players.PlayerRemoving:Connect(function(player)
 		lastCombatAt[player] = nil
-		moveTrack[player] = nil
 		lastDash[player] = nil
 		dodgeUntil[player] = nil
-	end)
-	task.spawn(function()
-		while true do
-			task.wait(MOVE_CHECK)
-			checkMovement()
-		end
 	end)
 	-- Out-of-combat regen.
 	while true do

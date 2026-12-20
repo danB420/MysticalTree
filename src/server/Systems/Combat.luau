@@ -99,9 +99,8 @@ local function hitCreature(
 end
 
 -- Dashes the player's character. The client owns its character (Workspace.AuthorityMode Automatic), so the
--- owning client runs the push (CombatClient "dash"); the server opens the movement check for it.
+-- owning client runs the push (CombatClient "dash"); the server only tells it to.
 local function dash(player: Player, dir: Vector3, speed: number, seconds: number)
-	Character.allowMove(player, seconds + 0.6)
 	Net.fireClient("CombatEvent", player, { t = "dash", dir = dir, speed = speed, duration = seconds })
 end
 
