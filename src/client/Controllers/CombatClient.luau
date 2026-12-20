@@ -370,6 +370,12 @@ end
 local function use(slot: string, extra: any)
 	local dir = aimDir()
 	if dir and alive() then
+		-- face the attack (we own our character, so turning here is instant)
+		local root = rootOf(player.Character)
+		local flatDir = Vector3.new(dir.X, 0, dir.Z)
+		if root and flatDir.Magnitude > 0.1 then
+			root.CFrame = CFrame.lookAt(root.Position, root.Position + flatDir)
+		end
 		Net.fire("UseAbility", slot, dir, extra)
 	end
 end
@@ -592,7 +598,32 @@ function CombatClient.start()
 		local from: Vector3? = if typeof(ev.from) == "Vector3" then ev.from else nil
 		local to: Vector3? = if typeof(ev.to) == "Vector3" then ev.to else nil
 		local t = ev.t
-		if t == "cooldown" then
+		if t == "dash" or t == "push" then
+			-- our own character is client-owned: the server asks us to move it
+			local root = rootOf(player.Character)
+			if not root then
+				return
+			end
+			if t == "push" and typeof(ev.vel) == "Vector3" then
+				root.AssemblyLinearVelocity = ev.vel
+			elseif t == "dash" and typeof(ev.dir) == "Vector3" then
+				local att = Instance.new("Attachment")
+				att.Parent = root
+				local lv = Instance.new("LinearVelocity")
+				lv.Attachment0 = att
+				lv.VelocityConstraintMode = Enum.VelocityConstraintMode.Plane
+				lv.PrimaryTangentAxis = Vector3.xAxis
+				lv.SecondaryTangentAxis = Vector3.zAxis
+				lv.PlaneVelocity = Vector2.new(ev.dir.X, ev.dir.Z) * (tonumber(ev.speed) or 70)
+				lv.MaxForce = 1e6
+				lv.RelativeTo = Enum.ActuatorRelativeTo.World
+				lv.Parent = root
+				local seconds = math.clamp(tonumber(ev.duration) or 0.2, 0, 1)
+				Debris:AddItem(lv, seconds)
+				Debris:AddItem(att, seconds)
+			end
+			return
+		elseif t == "cooldown" then
 			local d = tonumber(ev.duration) or 0
 			cooldownUntil[ev.slot] = os.clock() + d
 			CombatClient.Cooldown[ev.slot] = { untilT = os.clock() + d, duration = d }

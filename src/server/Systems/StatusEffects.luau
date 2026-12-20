@@ -122,9 +122,11 @@ function StatusEffects.apply(
 		if flat.Magnitude < 1e-3 then
 			return false
 		end
-		-- a small hop keeps the humanoid airborne so ground friction does not eat the push
-		root.AssemblyLinearVelocity = flat.Unit * magnitude
-			+ Vector3.new(0, math.max(18, magnitude * 0.45), 0)
+		-- a small hop keeps the humanoid airborne so ground friction does not eat the push. The client owns
+		-- its character (AuthorityMode Automatic), so the owning client applies it (CombatClient "push").
+		local vel = flat.Unit * magnitude + Vector3.new(0, math.max(18, magnitude * 0.45), 0)
+		Character.allowMove(player, 1.2)
+		Net.fireClient("CombatEvent", player, { t = "push", vel = vel })
 		announce(player, kind, 0.4)
 		return true
 	end

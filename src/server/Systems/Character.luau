@@ -18,6 +18,50 @@ local Character = {}
 
 local lastCombatAt: { [Player]: number } = {}
 
+-- Movement sanity check. Characters are client-owned (Workspace.AuthorityMode = Automatic, dan 2026-12-20:
+-- server authority made walking lag on live servers), so the server checks every half second that nobody
+-- moves faster than sprint allows and puts them back if they do. Server moves and dashes open a short window.
+local MOVE_CHECK = 0.5
+local SPRINT_ALLOWANCE = 2.2 -- times WalkSpeed (engine sprint plus slack)
+local MOVE_SLACK = 8 -- studs per check, for jitter and slopes
+type MoveTrack = { root: BasePart, last: Vector3, freeUntil: number }
+local moveTrack: { [Player]: MoveTrack } = {}
+
+-- Lets a player move freely for a moment: server teleports, dashes, knockback.
+function Character.allowMove(player: Player, seconds: number)
+	local t = moveTrack[player]
+	if t then
+		t.freeUntil = math.max(t.freeUntil, os.clock() + seconds)
+	end
+end
+
+local function checkMovement()
+	local now = os.clock()
+	for _, player in Players:GetPlayers() do
+		local char = player.Character
+		local hum = char and char:FindFirstChildOfClass("Humanoid")
+		local root = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
+		if not hum or not root or hum.Health <= 0 then
+			moveTrack[player] = nil
+			continue
+		end
+		local t = moveTrack[player]
+		if not t or t.root ~= root then
+			moveTrack[player] = { root = root, last = root.Position, freeUntil = now + 2 }
+			continue
+		end
+		local pos = root.Position
+		local moved = Vector3.new(pos.X - t.last.X, 0, pos.Z - t.last.Z).Magnitude
+		local allowed = math.max(hum.WalkSpeed, 16) * SPRINT_ALLOWANCE * MOVE_CHECK + MOVE_SLACK
+		if moved > allowed and now > t.freeUntil then
+			root.AssemblyLinearVelocity = Vector3.zero
+			char:PivotTo(CFrame.new(t.last) * root.CFrame.Rotation)
+		else
+			t.last = pos
+		end
+	end
+end
+
 function Character.markCombat(player: Player)
 	lastCombatAt[player] = os.clock()
 end
@@ -185,6 +229,13 @@ function Character.start()
 	end)
 	Players.PlayerRemoving:Connect(function(player)
 		lastCombatAt[player] = nil
+		moveTrack[player] = nil
+	end)
+	task.spawn(function()
+		while true do
+			task.wait(MOVE_CHECK)
+			checkMovement()
+		end
 	end)
 	-- Out-of-combat regen.
 	while true do

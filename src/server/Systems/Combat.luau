@@ -98,23 +98,11 @@ local function hitCreature(
 	return applied
 end
 
--- Pushes the player's character with a short-lived LinearVelocity (dashes, rolls, lunges).
-local function dash(root: BasePart, dir: Vector3, speed: number, seconds: number)
-	local att = Instance.new("Attachment")
-	att.Parent = root
-	local lv = Instance.new("LinearVelocity")
-	lv.Attachment0 = att
-	lv.VelocityConstraintMode = Enum.VelocityConstraintMode.Plane
-	lv.PrimaryTangentAxis = Vector3.xAxis
-	lv.SecondaryTangentAxis = Vector3.zAxis
-	lv.PlaneVelocity = Vector2.new(dir.X, dir.Z) * speed
-	lv.MaxForce = 1e6
-	lv.RelativeTo = Enum.ActuatorRelativeTo.World
-	lv.Parent = root
-	task.delay(seconds, function()
-		lv:Destroy()
-		att:Destroy()
-	end)
+-- Dashes the player's character. The client owns its character (Workspace.AuthorityMode Automatic), so the
+-- owning client runs the push (CombatClient "dash"); the server opens the movement check for it.
+local function dash(player: Player, dir: Vector3, speed: number, seconds: number)
+	Character.allowMove(player, seconds + 0.6)
+	Net.fireClient("CombatEvent", player, { t = "dash", dir = dir, speed = speed, duration = seconds })
 end
 
 local function groundAt(pos: Vector3, ignore: { Instance }): Vector3
@@ -265,7 +253,7 @@ local function doLunge(player: Player, w: WeaponDef, ab: AbilityDef, root: BaseP
 	local d = derived(player)
 	local speed = ab.speed or 70
 	local seconds = ab.range / speed
-	dash(root, aim, speed, seconds)
+	dash(player, aim, speed, seconds)
 	Net.fireAll("CombatEvent", {
 		t = "lunge",
 		target = root.Parent,
@@ -317,7 +305,6 @@ local function onUse(player: Player, slot: string, aimRaw: Vector3, extra: any)
 	-- shots follow the cursor in 3D (up at a perched owl, down a slope); pitch is capped at 60 degrees
 	local pitch = math.clamp(aimRaw.Unit.Y, -0.866, 0.866)
 	local aim3 = (aim * math.sqrt(1 - pitch * pitch) + Vector3.new(0, pitch, 0)).Unit
-	root.CFrame = CFrame.lookAt(root.Position, root.Position + aim) -- face the attack
 	local w = Weapons.getEquipped(player)
 	local ab: AbilityDef? = if slot == "basic" then w.basic else w.signature
 	if not ab then
