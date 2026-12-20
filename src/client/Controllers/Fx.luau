@@ -10,6 +10,7 @@ local SoundService = game:GetService("SoundService")
 local TweenService = game:GetService("TweenService")
 
 local FxConfig = require(ReplicatedStorage.Shared.Config.Fx)
+local SoundPack = require(ReplicatedStorage.Shared.Config.SoundPack)
 
 local player = Players.LocalPlayer :: Player
 local rng = Random.new()
@@ -24,8 +25,62 @@ end
 
 local soundFolder: Folder? = nil
 
--- Plays a sound from FxConfig.Sounds. With a position it is 3D (heard near the spot), otherwise 2D.
-function Fx.sound(key: string, pos: Vector3?, volumeScale: number?)
+local function emit(s: Sound, pos: Vector3?, life: number)
+	if pos then
+		local a = Instance.new("Attachment")
+		a.WorldPosition = pos
+		a.Parent = workspace.Terrain
+		s.RollOffMinDistance = 12
+		s.RollOffMaxDistance = 120
+		s.Parent = a
+		s:Play()
+		Debris:AddItem(a, life)
+	else
+		if not soundFolder then
+			local f = Instance.new("Folder")
+			f.Name = "FxSounds"
+			f.Parent = SoundService
+			soundFolder = f
+		end
+		s.Parent = soundFolder
+		s:Play()
+		Debris:AddItem(s, life)
+	end
+end
+
+-- Plays one clip of our sound pack (an audio atlas region). Returns false while its atlas isn't uploaded.
+function Fx.clip(name: string, pos: Vector3?, volume: number?, pitch: number?): boolean
+	local c = SoundPack.Clips[name]
+	local atlas = c and (SoundPack.Atlases :: any)[c.atlas]
+	if not c or not atlas or atlas == 0 then
+		return false
+	end
+	local s = Instance.new("Sound")
+	s.SoundId = `rbxassetid://{atlas}`
+	s.PlaybackRegionsEnabled = true
+	s.PlaybackRegion = NumberRange.new(c.start, c.start + c.length)
+	s.Volume = volume or 0.5
+	s.PlaybackSpeed = pitch or 1
+	emit(s, pos, c.length / (pitch or 1) + 0.5)
+	return true
+end
+
+-- Plays a sound key: our sound pack first (SoundPack.Keys), else the older FxConfig.Sounds entry.
+-- `index` picks a clip in order (hatch cracks); otherwise a random clip of the key is used.
+function Fx.sound(key: string, pos: Vector3?, volumeScale: number?, index: number?)
+	local pk = SoundPack.Keys[key]
+	if pk then
+		local n = #pk.clips
+		local name = pk.clips[if index then (index - 1) % n + 1 else rng:NextInteger(1, n)]
+		local pitch = if pk.pitch then rng:NextNumber(pk.pitch[1], pk.pitch[2]) else 1
+		if Fx.clip(name, pos, pk.volume * (volumeScale or 1), pitch) then
+			return
+		end
+		if not pk.fallback then
+			return
+		end
+		key = pk.fallback
+	end
 	local def = (FxConfig.Sounds :: any)[key]
 	if not def then
 		return
@@ -40,26 +95,37 @@ function Fx.sound(key: string, pos: Vector3?, volumeScale: number?)
 			TweenService:Create(s, TweenInfo.new(0.12), { Volume = 0 }):Play()
 		end)
 	end
-	if pos then
-		local a = Instance.new("Attachment")
-		a.WorldPosition = pos
-		a.Parent = workspace.Terrain
-		s.RollOffMinDistance = 12
-		s.RollOffMaxDistance = 120
-		s.Parent = a
-		s:Play()
-		Debris:AddItem(a, 4)
-	else
-		if not soundFolder then
-			local f = Instance.new("Folder")
-			f.Name = "FxSounds"
-			f.Parent = SoundService
-			soundFolder = f
-		end
-		s.Parent = soundFolder
-		s:Play()
-		Debris:AddItem(s, 4)
+	emit(s, pos, 4)
+end
+
+-- Creature voice/attack sounds by species id (SoundPack.Creatures). part: "aggro" | "hurt" | "death" | "idle"
+-- | "land" | an attack's display name.
+local lastHurt: { [Instance]: number } = setmetatable({}, { __mode = "k" }) :: any
+function Fx.creature(model: Instance, part: string, pos: Vector3?)
+	local voice = SoundPack.Creatures[tostring(model:GetAttribute("SpeciesId"))]
+	if not voice then
+		return
 	end
+	local name: string?
+	if part == "hurt" then
+		local now = os.clock()
+		if now - (lastHurt[model] or 0) < 0.4 then
+			return
+		end
+		lastHurt[model] = now
+		name = voice.hurt[rng:NextInteger(1, #voice.hurt)]
+	elseif part == "aggro" or part == "death" or part == "idle" or part == "land" then
+		name = (voice :: any)[part]
+	else
+		name = voice.attacks[part]
+	end
+	if not name then
+		return
+	end
+	if not pos and model:IsA("Model") then
+		pos = model:GetPivot().Position
+	end
+	Fx.clip(name, pos, SoundPack.CreatureVolume, rng:NextNumber(0.96, 1.04))
 end
 
 -- Particles ----------------------------------------------------------------------------------------------

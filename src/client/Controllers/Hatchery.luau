@@ -17,6 +17,8 @@ local Input = require(script.Parent.Input)
 local State = require(script.Parent.State)
 local Menus = require(script.Parent.Menus)
 local CombatClient = require(script.Parent.CombatClient)
+local Fx = require(script.Parent.Fx)
+local SoundPack = require(Shared.Config.SoundPack)
 
 local player = Players.LocalPlayer :: Player
 
@@ -246,6 +248,7 @@ local function openPicker(index: number)
 				"Attach",
 				function()
 					Net.fire("HomeAction", "attach", `{s.id}|{index}`)
+					Fx.sound("hatch_attach")
 					Menus.close()
 				end
 			)
@@ -328,7 +331,10 @@ end
 local function crackFx(st: Strand, count: number)
 	addCrackLine(st)
 	local list = SFX.crack
-	playSound(list[(count - 1) % #list + 1], 0.7, 0.9 + count * 0.05)
+	-- our pack: three cracks of rising intensity, in order; old Store cracks until it is uploaded
+	if not Fx.clip(`hatch_crack_{math.min(count, 3)}`, nil, 0.65, 0.97 + count * 0.01) then
+		playSound(list[(count - 1) % #list + 1], 0.7, 0.9 + count * 0.05)
+	end
 	local orb = st.orb
 	if orb then
 		local sz = (orb:GetAttribute("BaseSize") :: Vector3?) or orb.Size
@@ -353,7 +359,9 @@ local function crackFx(st: Strand, count: number)
 end
 
 local function burstFx(st: Strand?)
-	playSound(SFX.burst, 0.8)
+	if not Fx.clip("hatch_shell_burst", nil, 0.7) then
+		playSound(SFX.burst, 0.8)
+	end
 	if not st then
 		return
 	end
@@ -660,7 +668,10 @@ local function reveal(ev: any)
 	TweenService
 		:Create(card, TweenInfo.new(0.45, Enum.EasingStyle.Quint), { Position = UDim2.fromScale(0.58, 0.5) })
 		:Play()
-	playSound(SFX.reveal, 0.8)
+	local revealKey = SoundPack.Keys[`reveal_{tier}`]
+	if not (revealKey and Fx.clip(revealKey.clips[1], nil, revealKey.volume)) then
+		playSound(SFX.reveal, 0.8)
+	end
 	task.spawn(function()
 		task.wait(0.6)
 		for _, row in rows do
@@ -668,7 +679,9 @@ local function reveal(ev: any)
 				return
 			end
 			row.Visible = true
-			playSound(SFX.tick, 0.5, 1 + 0.05 * #rows)
+			if not Fx.clip("hatch_tick", nil, 0.45, 1 + 0.05 * #rows) then
+				playSound(SFX.tick, 0.5, 1 + 0.05 * #rows)
+			end
 			local fill = row:FindFirstChild("Frame") and (row :: any).Frame:FindFirstChild("Frame")
 			if fill then
 				TweenService:Create(
@@ -730,7 +743,9 @@ local function onSeedEvent(ev: any)
 		burstFx(if slot then strands[slot] else nil)
 		task.delay(0.45, reveal, ev)
 	elseif ev.t == "attached" then
-		playSound(SFX.tick, 0.5, 0.8)
+		if not Fx.clip("hatch_tick", nil, 0.45, 0.8) then
+			playSound(SFX.tick, 0.5, 0.8)
+		end
 	end
 end
 

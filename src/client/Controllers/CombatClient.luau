@@ -279,6 +279,15 @@ end
 local function onTelegraph(target: Instance, ev: any)
 	local duration = tonumber(ev.duration) or 0.5
 	flash(target, TELL_COLOR, duration)
+	local body = rootOf(target)
+	Fx.sound("telegraph", if body then body.Position else nil)
+	if typeof(ev.name) == "string" then
+		task.delay(duration, function()
+			if target.Parent then
+				Fx.creature(target, ev.name)
+			end
+		end)
+	end
 	local pos = ev.pos
 	if typeof(pos) ~= "Vector3" then
 		return
@@ -369,9 +378,12 @@ local function onPressed(verb: string)
 		pressedAt.Attack = now
 		if not HOLD_KINDS[w.basic.kind] then
 			use("basic", nil)
+		elseif w.basic.kind == "Arrow" then
+			Fx.sound("bow_draw")
 		end
 	elseif verb == "Signature" then
 		if now < (cooldownUntil.signature or 0) then
+			Fx.sound("denied")
 			return
 		end
 		use("signature", if w.signature.kind == "Burst" then aimPoint() else nil)
@@ -522,6 +534,23 @@ local NECRO = Color3.fromRGB(120, 255, 170)
 
 function CombatClient.start()
 	Input.Pressed:Connect(onPressed)
+	local spawns = 0
+	local function onCharacter(char: Model)
+		spawns += 1
+		if spawns > 1 then
+			Fx.sound("player_respawn")
+		end
+		local hum = char:WaitForChild("Humanoid", 10) :: Humanoid?
+		if hum then
+			hum.Died:Once(function()
+				Fx.sound("player_death")
+			end)
+		end
+	end
+	if player.Character then
+		task.spawn(onCharacter, player.Character)
+	end
+	player.CharacterAdded:Connect(onCharacter)
 	Input.Released:Connect(onReleased)
 	Net.listen("CombatEvent", function(ev: any)
 		if typeof(ev) ~= "table" then
@@ -561,7 +590,7 @@ function CombatClient.start()
 			return
 		elseif t == "wispzap" and from and to then
 			streak(from, to, NECRO, 0.15, 0.15)
-			Fx.sound("shoot_spirit", from, 0.6)
+			Fx.sound("wisp_zap", from)
 			return
 		elseif t == "burst" and typeof(ev.pos) == "Vector3" then
 			-- the player's own area attack wears the weapon colour (gold stays reserved for enemy telegraphs)
@@ -579,7 +608,7 @@ function CombatClient.start()
 		elseif t == "lunge" and from and to then
 			local c: Color3 = weaponOfChar(target).fxColor
 			streak(from - Vector3.new(0, 2.4, 0), to - Vector3.new(0, 2.4, 0), c, 1.2, 0.45)
-			Fx.sound("swing", from, 1.4)
+			Fx.sound("rising_slash", from)
 		end
 		if not target then
 			return
@@ -603,6 +632,7 @@ function CombatClient.start()
 				hurtFlash(frac * 4)
 				return
 			end
+			Fx.creature(target, "hurt")
 			local def = WeaponDefs[ev.w :: any]
 			local color: Color3 = if def then def.fxColor else Color3.new(1, 1, 1)
 			local style = if ev.style == "heavy" then "heavy" elseif ev.style == "sig" then "sig" else "normal"
@@ -636,11 +666,22 @@ function CombatClient.start()
 			beamFx(from, to)
 		elseif t == "projectile" and from and to then
 			projectileFx(from, to, tonumber(ev.duration) or 0.5, tonumber(ev.radius) or 4)
+			task.delay(tonumber(ev.duration) or 0.5, function()
+				Fx.creature(target, "land", to)
+			end)
 		elseif t == "status" or t == "interrupt" then
 			local info = STATUS_TEXT[if t == "interrupt" then "Interrupt" else tostring(ev.kind)]
 			if info then
 				flash(target, info.color, 0.25)
 				floatText(target, info.text, info.color, tonumber(ev.duration) or 0.8)
+			end
+			if t == "status" then
+				if target == player.Character then
+					Fx.sound(`status_{ev.kind}`)
+				elseif ev.kind == "Slow" and target:GetAttribute("SpeciesId") then
+					local r = rootOf(target)
+					Fx.sound("pinned", if r then r.Position else nil)
+				end
 			end
 		elseif t == "mark" then
 			showMark(target)
@@ -660,10 +701,11 @@ function CombatClient.start()
 				Fx.groundRing(r.Position - Vector3.new(0, 2.6, 0), 10, Color3.fromRGB(255, 220, 120), 0.8)
 			end
 			if target == player.Character then
-				Fx.sound("seed")
+				Fx.sound("level_up")
 			end
 		elseif t == "alert" then
 			Fx.alert(target)
+			Fx.creature(target, "aggro")
 			if ev.player == player.UserId then
 				local r = rootOf(target)
 				Fx.sound("alert", if r then r.Position else nil)
@@ -681,6 +723,7 @@ function CombatClient.start()
 			CombatClient.Rewarded:Fire(ev)
 		elseif t == "death" then
 			fadeOut(target)
+			Fx.creature(target, "death")
 			local r = rootOf(target)
 			if r then
 				Fx.motes(r.Position, Color3.fromRGB(190, 150, 255), 24)

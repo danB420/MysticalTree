@@ -762,7 +762,7 @@ local function onSeedEvent(ev: any)
 			Fx.sparks(p.Position, Color3.fromRGB(220, 90, 255), 16)
 		end
 		removeDrop(ev.id)
-		Fx.sound("pickup")
+		Fx.sound("seed_claim")
 		Fx.feed("seed", "Soul Seed", Color3.fromRGB(220, 130, 255))
 		toast("Soul Seed claimed. Bank it at the Home Tree before you fall!", Color3.fromRGB(120, 255, 170))
 	elseif t == "expired" then

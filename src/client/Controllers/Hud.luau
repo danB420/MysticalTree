@@ -347,7 +347,6 @@ local function buildTripSummary(gui: ScreenGui)
 		panel.Visible = true
 		scale.Scale = 0.85
 		TweenService:Create(scale, TweenInfo.new(0.2, Enum.EasingStyle.Back), { Scale = 1 }):Play()
-		Fx.sound("pickup")
 		task.delay(8, function()
 			panel.Visible = false
 		end)
@@ -365,6 +364,7 @@ local function buildTripSummary(gui: ScreenGui)
 					away = true
 				elseif away and d < FxConfig.SafeRadius - 10 then
 					away = false
+					Fx.sound("safe_zone")
 					if tally.kills > 0 or tally.seeds > 0 or tally.lost > 0 then
 						showSummary()
 					end
