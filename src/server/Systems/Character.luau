@@ -126,27 +126,34 @@ local CCL_REMOVE = {
 	"OrientHeld",
 	"PositionHeld",
 	"TriggerHeld",
+	"Crouching", -- Ctrl is our dash (dan 2026-12-20: no crouch)
 }
 
 local function stripInteractAbilities(char: Model)
 	task.spawn(function()
+		-- CCL adds its abilities in stages, so watch the folder rather than sweeping it once
 		local deadline = os.clock() + 10
 		local folder: Instance? = nil
-		while char.Parent and os.clock() < deadline do
+		while char.Parent and os.clock() < deadline and not folder do
 			local actor = char:FindFirstChild("AbilityManagerActor")
 			folder = (actor and actor:FindFirstChild("Abilities")) or char:FindFirstChild("Abilities")
-			if folder and folder:FindFirstChild("Grab") then
-				break
+			if not folder then
+				task.wait(0.1)
 			end
-			task.wait(0.1)
 		end
-		if folder then
-			for _, name in CCL_REMOVE do
-				local ability = folder:FindFirstChild(name)
-				if ability then
+		if not folder then
+			return
+		end
+		local function check(ability: Instance)
+			if table.find(CCL_REMOVE, ability.Name) then
+				task.defer(function()
 					ability:Destroy()
-				end
+				end)
 			end
+		end
+		folder.ChildAdded:Connect(check)
+		for _, ability in folder:GetChildren() do
+			check(ability)
 		end
 	end)
 end
