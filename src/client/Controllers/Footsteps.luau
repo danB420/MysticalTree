@@ -2,11 +2,15 @@
 -- Subtle footsteps (dan 2026-12-20) for every character: one step each STRIDE studs walked on the ground,
 -- so sprinting steps faster on its own. Soft leaf-litter steps on terrain, harder taps on stone, wood and
 -- plastic parts. Other players' steps are positional and quieter. Silent while the steps atlas id is 0.
+-- Each character keeps one preloaded Sound per clip on its root (no new instance or asset load per step).
 
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 
-local Fx = require(script.Parent.Fx)
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local SoundService = game:GetService("SoundService")
+
+local SoundPack = require(ReplicatedStorage.Shared.Config.SoundPack)
 
 local STRIDE = 6 -- studs per step
 local OWN_VOLUME = 0.09
@@ -36,7 +40,14 @@ local STONE = { "step_stone_1", "step_stone_2", "step_stone_3" }
 local player = Players.LocalPlayer :: Player
 local rng = Random.new()
 
-type Walker = { root: BasePart, hum: Humanoid, last: Vector3, travelled: number, prev: string? }
+type Walker = {
+	root: BasePart,
+	hum: Humanoid,
+	last: Vector3,
+	travelled: number,
+	prev: string?,
+	sounds: { [string]: Sound },
+}
 local walkers: { [Model]: Walker } = {}
 
 local Footsteps = {}
@@ -50,15 +61,18 @@ local function ground(w: Walker, char: Model): RaycastResult?
 	return workspace:Raycast(w.root.Position, Vector3.new(0, -reach, 0), params)
 end
 
-local function step(char: Model, w: Walker, hit: RaycastResult)
+local function step(w: Walker, hit: RaycastResult)
 	local list = if HARD[hit.Material] then STONE else GRASS
 	local name = list[rng:NextInteger(1, #list)]
 	if name == w.prev then -- never the same clip twice in a row
 		name = list[(table.find(list, name) or 1) % #list + 1]
 	end
 	w.prev = name
-	local own = char == player.Character
-	Fx.clip(name, hit.Position, if own then OWN_VOLUME else OTHER_VOLUME, rng:NextNumber(0.92, 1.08))
+	local s = w.sounds[name]
+	if s then
+		s.PlaybackSpeed = rng:NextNumber(0.92, 1.08)
+		s:Play()
+	end
 end
 
 local function update()
@@ -83,7 +97,7 @@ local function update()
 			w.travelled = 0
 			local hit = ground(w, char)
 			if hit then
-				step(char, w, hit)
+				step(w, hit)
 			end
 		end
 	end
@@ -93,8 +107,31 @@ local function track(char: Model)
 	task.spawn(function()
 		local root = char:WaitForChild("HumanoidRootPart", 10) :: BasePart?
 		local hum = char:WaitForChild("Humanoid", 10) :: Humanoid?
-		if root and hum and char.Parent then
-			walkers[char] = { root = root, hum = hum, last = root.Position, travelled = STRIDE * 0.5 }
+		local atlas = SoundPack.Atlases.steps
+		if root and hum and char.Parent and atlas ~= 0 then
+			local own = Players:GetPlayerFromCharacter(char) == player
+			local sounds: { [string]: Sound } = {}
+			for _, name in table.move(STONE, 1, #STONE, #GRASS + 1, table.clone(GRASS)) do
+				local c = SoundPack.Clips[name]
+				local s = Instance.new("Sound")
+				s.Name = name
+				s.SoundId = `rbxassetid://{atlas}`
+				s.PlaybackRegionsEnabled = true
+				s.PlaybackRegion = NumberRange.new(c.start, c.start + c.length)
+				s.Volume = if own then OWN_VOLUME else OTHER_VOLUME
+				s.RollOffMinDistance = 10
+				s.RollOffMaxDistance = 80
+				s.SoundGroup = SoundService:FindFirstChild("SFX") :: SoundGroup?
+				s.Parent = root
+				sounds[name] = s
+			end
+			walkers[char] = {
+				root = root,
+				hum = hum,
+				last = root.Position,
+				travelled = STRIDE * 0.5,
+				sounds = sounds,
+			}
 		end
 	end)
 	char.AncestryChanged:Connect(function()

@@ -87,7 +87,15 @@ local function pick(): Model?
 	return best
 end
 
+local nextPick = 0
+
 local function step()
+	-- 20 Hz is plenty for a highlight
+	local now = os.clock()
+	if now < nextPick then
+		return
+	end
+	nextPick = now + 0.05
 	local target = if Targeting.enabled then pick() else nil
 	if target == Targeting.current then
 		return
