@@ -1,7 +1,9 @@
 --!strict
 -- Creature behaviour (M2): server-owned agents driven by a 10 Hz state machine.
 --   Idle/Wander -> Chase -> Windup (telegraph) -> Strike (charge/leap/dive) -> Recover -> Chase
---   Chase -> Flee (low HP retreat) -> Return (walks home, heals gradually, cannot be hit)
+--   Chase -> Flee (low HP retreat) -> Return (walks home, heals gradually once left alone)
+-- A retreating creature can still be hit (dan 2026-12-20): a hit while it walks home turns it on the
+-- attacker again, and while it keeps getting hit it ignores its leash. It only heals when left alone.
 -- Aggression (GDD §9): Aggressive hunts on sight, Territorial guards a radius around its home, Defensive
 -- fights back when hurt, Passive runs. Group alerts pull a capped number of same-species neighbours and
 -- never chain. HP lives in attributes (HP/MaxHP) so clients can draw bars; the server decides everything.
@@ -29,6 +31,7 @@ local SLEEP_RADIUS = 320
 local CREATURE_TAG = "Creature"
 local SPAWN_PROTECT_SECONDS = 2
 local RETURN_HEAL_PER_SECOND = 0.12 -- fraction of max HP
+local HURT_GRACE = 6 -- seconds after a hit during which a creature ignores its leash and doesn't heal
 local IDLE_REGEN_PER_SECOND = 0.04
 local STAGGER_FRACTION = 0.15 -- one hit this big (of max HP) interrupts an interruptible windup
 local STAGGER_SECONDS = 0.6
@@ -63,6 +66,7 @@ export type Agent = {
 	struck: { [Player]: boolean },
 	engageAt: number,
 	safeUntil: number,
+	lastHurt: number,
 	alerted: boolean,
 	fled: boolean,
 	flushBy: Player?,
@@ -281,6 +285,7 @@ local function spawnAgent(def: SpeciesDef, home: Vector3)
 		struck = {},
 		engageAt = 0,
 		safeUntil = now + SPAWN_PROTECT_SECONDS,
+		lastHurt = -math.huge,
 		alerted = false,
 		fled = false,
 		flushBy = nil,
@@ -705,7 +710,9 @@ local function think(a: Agent, now: number)
 		end
 	elseif state == "Chase" then
 		local troot = rootOf(a.target)
-		if not troot or flatDist(pos, a.home) > def.leashRadius or now - a.engageAt > def.pursuitSeconds then
+		local provoked = now - a.lastHurt < HURT_GRACE -- still being hit: no reason to give up
+		local leashed = flatDist(pos, a.home) > def.leashRadius and not provoked
+		if not troot or leashed or now - a.engageAt > def.pursuitSeconds then
 			beginReturn(a)
 			return
 		end
@@ -742,7 +749,9 @@ local function think(a: Agent, now: number)
 			beginReturn(a)
 		end
 	elseif state == "Return" then
-		heal(a, RETURN_HEAL_PER_SECOND * TICK)
+		if now - a.lastHurt >= HURT_GRACE then
+			heal(a, RETURN_HEAL_PER_SECOND * TICK)
+		end
 		if Mover.arrived(a.body, if def.locomotion == "Fly" then 2 else 6) then
 			table.clear(a.threat)
 			a.alerted = false
@@ -777,7 +786,7 @@ end
 -- Combat entry point. Returns the damage actually applied.
 function Creatures.applyDamage(a: Agent, amount: number, attacker: Player?): number
 	local now = os.clock()
-	if a.state == "Dead" or a.state == "Return" or now < a.safeUntil then
+	if a.state == "Dead" or now < a.safeUntil then
 		return 0
 	end
 	local applied = math.min(a.hp, amount)
@@ -788,6 +797,7 @@ function Creatures.applyDamage(a: Agent, amount: number, attacker: Player?): num
 		return applied
 	end
 	a.engageAt = now
+	a.lastHurt = now
 	-- A heavy hit interrupts a normal attack's windup (GDD: normal attacks are interruptible).
 	local atk = a.atk
 	if a.state == "Windup" and atk and atk.interruptible and applied >= a.species.hp * STAGGER_FRACTION then
@@ -801,6 +811,7 @@ function Creatures.applyDamage(a: Agent, amount: number, attacker: Player?): num
 		if
 			a.state == "Idle"
 			or a.state == "Wander"
+			or a.state == "Return" -- walking home and still hit: turn and fight (or flee again, if Passive)
 			or (a.state == "Flee" and a.species.aggression == "Passive")
 		then
 			engage(a, attacker, false)
@@ -822,7 +833,7 @@ end
 
 -- Crowd control from player abilities. A stun can't be renewed while one is active (no chains).
 function Creatures.applyStatus(a: Agent, kind: string, duration: number, magnitude: number, dir: Vector3?)
-	if a.state == "Dead" or a.state == "Return" then
+	if a.state == "Dead" then
 		return
 	end
 	local now = os.clock()
