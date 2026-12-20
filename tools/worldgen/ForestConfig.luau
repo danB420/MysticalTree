@@ -31,6 +31,11 @@ local ForestConfig = {
 		Cattails = "rbxassetid://102441901499184",
 		RockLarge = "rbxassetid://70978373139007",
 	} :: { [string]: string },
+	-- Collision: false = cylinder trunk collider only (roots and base rocks are walk-over). true = the mesh-cut
+	-- TrunkMesh, whose root plates block ~60% of the floor in a dense forest (2026-12-20).
+	PreciseTrunkColliders = false,
+	TrunkColliderScale = 1.1,
+	TreeSink = 0.05, -- extra fraction of tree height pushed underground (buries base rock discs)
 	-- Per-tree leaf tint (multiplies the ColorMap): hue range, saturation range, value range
 	Tint = { hue = { 0.16, 0.36 }, sat = { 0.0, 0.16 }, val = { 0.86, 1.0 } },
 
@@ -51,9 +56,9 @@ local ForestConfig = {
 			{ "Moonweaver", 0.16 },
 		},
 		scale = { 0.85, 1.45 },
-		clear = 9,
+		clear = 22,
 		attempts = 160000,
-		max = 1500,
+		max = 950,
 		pathClear = 8,
 		clearingPad = 4,
 		lean = 5,
@@ -62,9 +67,9 @@ local ForestConfig = {
 	Understory = {
 		kinds = { { "Starbloom", 0.55 }, { "Shadewarden", 0.25 }, { "BroadTree", 0.2 } },
 		scale = { 0.3, 0.55 },
-		clear = 4,
+		clear = 9,
 		attempts = 60000,
-		max = 900,
+		max = 450,
 		pathClear = 6,
 		clearingPad = 2,
 		lean = 7,

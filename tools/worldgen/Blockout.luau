@@ -410,14 +410,19 @@ local function placeProp(kind: string, base: CFrame, scale: number, parent: Inst
 			end
 		end
 		if mode == "trunk" then
-			local tr = ((src:GetAttribute("TrunkRadius") :: number?) or 2.5) * scale
+			local tr = ((src:GetAttribute("TrunkRadius") :: number?) or 2.5) * scale * FC.TrunkColliderScale
 			local th = ((src:GetAttribute("TrunkHeight") :: number?) or 20) * scale
 			addTrunkCollider(m, base, tr, th)
 			-- Exact trunk collision (dan 2026-12-19: "colliders should match the model"). PropLibrary trees hold a
 			-- "TrunkMesh": the tree's own mesh cut to trunk, roots and base rocks (TrunkFit.buildMesh), published
 			-- with PreciseConvexDecomposition. Its vertices share the tree mesh's space, so it takes the tree
 			-- mesh's CFrame and scale. The cylinder above stays as a non-colliding reference for later dressing.
-			local srcCol = src:FindFirstChild("TrunkMesh") :: MeshPart?
+			-- 2026-12-20: the mesh-cut TrunkMesh includes root plates and base rocks (footprint ~5-7x the trunk
+			-- radius), which closed every gap in the dense forest. Off by default: the cylinder trunk collider is
+			-- used and roots are walk-over (ForestConfig.PreciseTrunkColliders).
+			local srcCol = if FC.PreciseTrunkColliders
+				then src:FindFirstChild("TrunkMesh") :: MeshPart?
+				else nil
 			local cloned = m:FindFirstChild("TrunkMesh")
 			if cloned then
 				cloned:Destroy()
@@ -674,6 +679,8 @@ function Blockout.forest(world: Instance)
 			scale,
 			trees
 		)
+		local _, bs = m:GetBoundingBox()
+		m:PivotTo(m:GetPivot() - Vector3.new(0, bs.Y * FC.TreeSink, 0)) -- bury root plates / base rocks
 		table.insert(placedTrees, { p, scale })
 		if #placedTrees % 30 == 0 then
 			task.wait()
@@ -1802,8 +1809,8 @@ function Blockout.lighting()
 	Lighting.GeographicLatitude = 35
 	Lighting.Brightness = 2.6
 	Lighting.ExposureCompensation = 0.15
-	Lighting.Ambient = Color3.fromRGB(88, 94, 84)
-	Lighting.OutdoorAmbient = Color3.fromRGB(128, 134, 118)
+	Lighting.Ambient = Color3.fromRGB(118, 122, 108)
+	Lighting.OutdoorAmbient = Color3.fromRGB(150, 154, 138)
 	Lighting.ColorShift_Top = Color3.fromRGB(255, 238, 210)
 	Lighting.ColorShift_Bottom = Color3.fromRGB(64, 78, 58)
 	Lighting.EnvironmentDiffuseScale = 0.5
