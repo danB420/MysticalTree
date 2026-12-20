@@ -14,7 +14,7 @@ SoundPack.Atlases = table.freeze({
 })
 
 SoundPack.Loops = table.freeze({
-	music_forest = 0, -- music_enchanted_forest_loop (87.3 s, v2: drums, lute, chimes)
+	music_forest = 0, -- music_enchanted_forest_loop (88.9 s, v3: calm harp, celesta + flute melody, subtle drums)
 	amb_forest = 0, -- amb_forest_night_loop (60 s)
 	amb_lake = 0, -- amb_lake_loop (60 s)
 	amb_hub = 0, -- amb_mother_tree_hub_loop (60 s)
