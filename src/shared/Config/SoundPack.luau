@@ -217,9 +217,19 @@ SoundPack.Creatures = table.freeze({
 
 SoundPack.CreatureVolume = 0.55
 
--- Music and ambience (client Controllers/Ambience). Zones: hub inside the safe radius, lake near it.
+-- Music and ambience (client Controllers/Ambience). Biome sounds play only inside their biome (dan 2026-12-20):
+-- the hub and anywhere outside a biome is quiet. Biome area matches tools/worldgen/Blockout (ring + wedge).
 SoundPack.MusicVolume = 0.22
-SoundPack.AmbienceVolume = 0.35
+SoundPack.AmbienceVolume = 0.12 -- the wind bed was far too loud at 0.35
+SoundPack.Biomes = table.freeze({
+	EnchantedForest = table.freeze({
+		minR = 278, -- outer edge of the ring river (safe-zone border)
+		maxR = 1500,
+		halfAngle = 45, -- degrees either side of +X
+		music = "music_forest",
+		beds = table.freeze({ "amb_forest", "amb_lake" }),
+	}),
+})
 SoundPack.LakeCenter = Vector3.new(730.6, 0, 295.2) -- worldgen LAKE = polar(788, 22)
 SoundPack.LakeRadius = 260
 
