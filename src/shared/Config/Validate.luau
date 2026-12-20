@@ -118,8 +118,8 @@ function Validate.collectErrors(): { string }
 	end
 
 	for _, tier in Rarity.Tiers do
-		if SoulSeeds.HatchSeconds[tier] == nil then
-			table.insert(errors, `SoulSeeds.HatchSeconds missing tier {tier}`)
+		if SoulSeeds.CrackPresses[tier] == nil then
+			table.insert(errors, `SoulSeeds.CrackPresses missing tier {tier}`)
 		end
 		local range = Creature.RarityStatMultiplier[tier]
 		if range == nil or range[1] > range[2] then

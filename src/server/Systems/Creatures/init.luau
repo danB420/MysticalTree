@@ -17,6 +17,7 @@ local Workspace = game:GetService("Workspace")
 local Shared = ReplicatedStorage.Shared
 local SpeciesDefs = require(Shared.Content.Species)
 local SpawnPools = require(Shared.Content.SpawnPools)
+local RarityConfig = require(Shared.Config.Rarity)
 local Net = require(Shared.Net.Net)
 local Signal = require(Shared.Util.Signal)
 local Character = require(script.Parent.Character)
@@ -763,6 +764,23 @@ local function think(a: Agent, now: number)
 	end
 end
 
+-- Spawn spots fill by the species' wild rarity (Config/Rarity SpawnRarity): when a spot's timer comes up it
+-- fills with `chance`, else waits another round, so rarer species show up less often and less predictably.
+local function spawnDelay(def: SpeciesDef): number
+	local sr = RarityConfig.SpawnRarity[def.spawnRarity] or RarityConfig.SpawnRarity.Common
+	return def.respawnSeconds * sr.respawnMult * rng:NextNumber(0.7, 1.3)
+end
+
+local function trySpawn(def: SpeciesDef, home: Vector3)
+	local sr = RarityConfig.SpawnRarity[def.spawnRarity] or RarityConfig.SpawnRarity.Common
+	if rng:NextNumber() > sr.chance then
+		task.delay(spawnDelay(def), trySpawn, def, home)
+		return
+	end
+	local g = if def.locomotion == "Fly" then home else (groundAt(home.X, home.Z) or home)
+	spawnAgent(def, g)
+end
+
 local function kill(a: Agent, killer: Player?)
 	setState(a, "Dead")
 	agents[a.id] = nil
@@ -775,10 +793,7 @@ local function kill(a: Agent, killer: Player?)
 	task.delay(1.2, function()
 		a.model:Destroy()
 	end)
-	task.delay(def.respawnSeconds, function()
-		local g = if def.locomotion == "Fly" then home else (groundAt(home.X, home.Z) or home)
-		spawnAgent(def, g)
-	end)
+	task.delay(spawnDelay(def), trySpawn, def, home)
 end
 
 -- Public API ---------------------------------------------------------------------------------------------
@@ -905,7 +920,7 @@ function Creatures.start()
 				local x, z = sp.x + (i - 1) * 9, sp.z + (i - 1) * 5
 				local g = if def.locomotion == "Fly" then Vector3.new(x, 0, z) else groundAt(x, z)
 				if g then
-					spawnAgent(def, g)
+					trySpawn(def, g)
 				end
 			end
 		end

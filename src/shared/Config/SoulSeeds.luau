@@ -10,16 +10,8 @@ SoulSeeds.ClaimDistanceStuds = 14
 
 SoulSeeds.HatcherySlots = 5 -- APPROVED
 
--- Normal-speed hatch duration per rarity, first biome (seconds).
-SoulSeeds.HatchSeconds = table.freeze({
-	Common = 60,
-	Uncommon = 120,
-	Rare = 240,
-	Epic = 480,
-	Legendary = 900,
-	Mythic = 1500,
-	Secret = 1800,
-}) :: { [string]: number }
+-- Hatch duration comes from the species' wild rarity (Config/Rarity SpawnRarity.hatchSeconds), not the
+-- hatch tier, which is rolled only when the seed is opened (dan 2026-12-20).
 
 SoulSeeds.X5Event = table.freeze({
 	SpeedMultiplier = 5, -- APPROVED

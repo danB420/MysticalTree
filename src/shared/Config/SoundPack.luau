@@ -11,6 +11,7 @@ SoundPack.Atlases = table.freeze({
 	loop = 93066552824006,
 	ui = 124178024495353,
 	creatures = 132915713335228,
+	steps = 0, -- atlas_steps.wav (footsteps, added by hand 2026-12-20: _scripts/steps.py; not in build_atlas.py)
 })
 
 SoundPack.Loops = table.freeze({
@@ -23,6 +24,15 @@ SoundPack.Loops = table.freeze({
 export type Clip = { atlas: string, start: number, length: number }
 
 SoundPack.Clips = table.freeze({
+	step_grass_1 = table.freeze({ atlas = "steps", start = 0.0, length = 0.217 }),
+	step_grass_2 = table.freeze({ atlas = "steps", start = 0.517, length = 0.207 }),
+	step_grass_3 = table.freeze({ atlas = "steps", start = 1.024, length = 0.206 }),
+	step_grass_4 = table.freeze({ atlas = "steps", start = 1.531, length = 0.212 }),
+	step_grass_5 = table.freeze({ atlas = "steps", start = 2.042, length = 0.214 }),
+	step_grass_6 = table.freeze({ atlas = "steps", start = 2.556, length = 0.213 }),
+	step_stone_1 = table.freeze({ atlas = "steps", start = 3.069, length = 0.187 }),
+	step_stone_2 = table.freeze({ atlas = "steps", start = 3.556, length = 0.183 }),
+	step_stone_3 = table.freeze({ atlas = "steps", start = 4.04, length = 0.189 }),
 	ability_denied = table.freeze({ atlas = "combat", start = 0.0, length = 0.396 }),
 	ability_ready = table.freeze({ atlas = "combat", start = 0.696, length = 1.5141 }),
 	bow_arrow_1 = table.freeze({ atlas = "combat", start = 2.5101, length = 0.4321 }),

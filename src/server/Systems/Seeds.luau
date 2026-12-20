@@ -1,8 +1,8 @@
 --!strict
 -- Soul Seeds and the Hatchery (GDD §6/§7, Data_Schema_v1 §3).
 --   Defeated --final blow--> Dropped (owner-only, expires) --ClaimSeed--> Carried (max 3) or Reserved (the 4th)
---   Carried --bank at the Seed Vault--> Banked (saved) --attach to a Soul Strand--> HatchSlot (rarity rolled now)
---   HatchSlot (done) --E at the strand, then N presses by rarity--> CreatureRecord (saved, once)
+--   Carried --bank at the Seed Vault--> Banked (saved) --attach to a Soul Strand--> HatchSlot (timer by the species' wild rarity)
+--   HatchSlot (done) --open (rarity tier rolled now), then N presses by rarity--> CreatureRecord (saved, once)
 -- The Hatchery is five Soul Strands dangling in the hub (placeholder until the Mother Tree model; dan 2026-12-19).
 -- Hatchery slots are keyed "1".."5" (string keys: a saved array with holes would be truncated).
 -- Death or disconnect destroys every unbanked seed. Every transition is one synchronous step on the profile.
@@ -234,8 +234,11 @@ local function attach(player: Player, data: any, arg: string)
 	if not speciesId then
 		return
 	end
-	-- Rarity is rolled when hatching starts, never at defeat (GDD §6). Revealed when it cracks open.
-	local rarity = rollRarity(speciesId)
+	-- The hatch timer comes from how rare the species is in the wild; the rarity tier is rolled at hatch
+	-- (when the player opens the seed), so the timer can't give the tier away (dan 2026-12-20).
+	local def = SpeciesDefs[speciesId]
+	local wild = RarityConfig.SpawnRarity[def and def.spawnRarity or "Common"]
+		or RarityConfig.SpawnRarity.Common
 	local now = os.time()
 	slots[free] = {
 		seedId = seedId,
@@ -243,9 +246,8 @@ local function attach(player: Player, data: any, arg: string)
 		startedAt = now,
 		updatedAt = now,
 		progress = 0,
-		required = SeedConfig.HatchSeconds[rarity] or 60,
+		required = wild.hatchSeconds,
 		done = false,
-		r = table.find(RarityConfig.Tiers, rarity) or 1,
 	}
 	event(player, { t = "attached", slot = index })
 end
@@ -260,6 +262,9 @@ local function finish(player: Player, data: any, index: number)
 	if not ledger(data, `hatch:{slot.seedId}`) then
 		slots[key] = nil -- already collected once: never twice
 		return
+	end
+	if not slot.r then
+		slot.r = table.find(RarityConfig.Tiers, rollRarity(slot.speciesId)) or 1
 	end
 	local tierName = RarityConfig.Tiers[slot.r] or "Common"
 	local range = CreatureConfig.RarityStatMultiplier[tierName] or { 1, 1.5 }
@@ -327,6 +332,10 @@ local function openSeed(player: Player, data: any, index: number)
 	local slot = data.hatchery.slots[tostring(index)]
 	if not slot or not slot.done or not nearStrand(player, index) then
 		return
+	end
+	if not slot.r then
+		-- rolled once at hatch and saved, so reopening can't reroll it
+		slot.r = table.find(RarityConfig.Tiers, rollRarity(slot.speciesId)) or 1
 	end
 	local tier = RarityConfig.Tiers[slot.r] or "Common"
 	local needed = SeedConfig.CrackPresses[tier] or 2

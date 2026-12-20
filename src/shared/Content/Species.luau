@@ -55,6 +55,7 @@ export type SpeciesDef = {
 	flushRadius: number, -- Fly: takes off when an unengaged player comes this close
 	attacks: { AttackDef },
 	respawnSeconds: number,
+	spawnRarity: "Common" | "Uncommon" | "Rare", -- how common in the wild (Config/Rarity SpawnRarity)
 	modelName: string, -- ServerStorage.Creatures.<modelName>
 	heightStuds: number,
 	facingYawDegrees: number,
@@ -116,6 +117,7 @@ local Species: { [string]: SpeciesDef } = {
 			},
 		},
 		respawnSeconds = 20,
+		spawnRarity = "Common",
 		modelName = "StarDeer",
 		heightStuds = 8,
 		facingYawDegrees = 0,
@@ -188,6 +190,7 @@ local Species: { [string]: SpeciesDef } = {
 			},
 		},
 		respawnSeconds = 25,
+		spawnRarity = "Uncommon",
 		modelName = "GiganticRabbit",
 		heightStuds = 10,
 		facingYawDegrees = 0,
@@ -247,6 +250,7 @@ local Species: { [string]: SpeciesDef } = {
 			},
 		},
 		respawnSeconds = 20,
+		spawnRarity = "Common",
 		modelName = "WitchFrog",
 		heightStuds = 5,
 		facingYawDegrees = 0,
@@ -293,6 +297,7 @@ local Species: { [string]: SpeciesDef } = {
 			},
 		},
 		respawnSeconds = 90,
+		spawnRarity = "Rare",
 		modelName = "GoldenBarnOwl",
 		heightStuds = 6,
 		facingYawDegrees = 0,
