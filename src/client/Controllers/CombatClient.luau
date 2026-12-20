@@ -545,24 +545,31 @@ function CombatClient.start()
 				Vector3.new(0.7, 0.7, 0.7),
 				Enum.PartType.Ball
 			)
+			Fx.sound("shoot_bolt", from)
 			return
 		elseif t == "arrow" and from and to then
 			missile(from, to, tonumber(ev.duration) or 0.2, ARROW, Vector3.new(0.15, 0.15, 2.2))
+			Fx.sound("shoot_arrow", from)
 			return
 		elseif t == "markbolt" and from and to then
 			streak(from, to, NECRO, 0.2, 0.25)
+			Fx.sound("shoot_spirit", from)
 			return
 		elseif t == "pierce" and from and to then
 			streak(from, to, ARROW, 0.35, 0.4)
+			Fx.sound("shoot_pierce", from)
 			return
 		elseif t == "wispzap" and from and to then
 			streak(from, to, NECRO, 0.15, 0.15)
+			Fx.sound("shoot_spirit", from, 0.6)
 			return
 		elseif t == "burst" and typeof(ev.pos) == "Vector3" then
 			-- the player's own area attack wears the weapon colour (gold stays reserved for enemy telegraphs)
 			local r, d = tonumber(ev.radius) or 8, tonumber(ev.duration) or 0.9
 			local c: Color3 = weaponOfChar(target).fxColor
 			ringMarker(ev.pos, r, d, c, c:Lerp(Color3.new(1, 1, 1), 0.4))
+			local caster = rootOf(target)
+			Fx.sound("cast_burst", if caster then caster.Position else ev.pos)
 			task.delay(d, function()
 				Fx.groundRing(ev.pos, r * 1.15, c, 0.4)
 				Fx.sparks(ev.pos + Vector3.new(0, 1, 0), c, 30, 30)
