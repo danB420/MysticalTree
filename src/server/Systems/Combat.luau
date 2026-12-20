@@ -184,14 +184,17 @@ local function projectile(
 	aim: Vector3,
 	scale: number,
 	kind: string,
-	style: string?
+	style: string?,
+	reachMul: number? -- bow draw: a weak shot flies shorter and slower
 )
 	local origin = root.Position + Vector3.new(0, 1.5, 0)
 	local d = derived(player)
-	local hits = Creatures.alongRay(origin, aim, ab.range, ab.radius or 2)
+	local reach = reachMul or 1
+	local range = ab.range * reach
+	local hits = Creatures.alongRay(origin, aim, range, ab.radius or 2)
 	local target = hits[1]
-	local dist = if target then target.d else ab.range
-	local speed = ab.speed or 90
+	local dist = if target then target.d else range
+	local speed = (ab.speed or 90) * (0.6 + 0.4 * reach)
 	local travel = dist / speed
 	Net.fireAll(
 		"CombatEvent",
@@ -339,18 +342,27 @@ local function onUse(player: Player, slot: string, aimRaw: Vector3, extra: any)
 	elseif kind == "Bolt" then
 		projectile(player, w, ab, root, aim3, 1, "bolt", if slot == "basic" then "basic" else "sig")
 	elseif kind == "Arrow" then
-		-- draw time can't exceed the real time since the last arrow (no instant full-draw spam)
-		local draw = math.clamp(math.min(hold, now - s.lastBasic), 0, ab.duration or 1)
+		-- the shot is the draw (dan 2026-12-20): a tap below minDraw doesn't fire; damage, reach and arrow
+		-- speed grow with the draw. Draw time can't exceed the real time since the last arrow (no spam).
+		local full = ab.duration or 1
+		local minDraw = ab.minDraw or 0
+		local draw = math.clamp(math.min(hold, now - s.lastBasic), 0, full)
+		if draw < minDraw then
+			s.ready[slot] = now -- not a shot: no cooldown
+			return
+		end
 		s.lastBasic = now
+		local t = if full > minDraw then (draw - minDraw) / (full - minDraw) else 1
 		projectile(
 			player,
 			w,
 			ab,
 			root,
 			aim3,
-			0.35 + 0.65 * draw / (ab.duration or 1),
+			0.3 + 0.7 * t,
 			"arrow",
-			if draw >= (ab.duration or 1) * 0.95 then "heavy" else "basic"
+			if t >= 0.95 then "heavy" else "basic",
+			0.55 + 0.45 * t
 		)
 	elseif kind == "Mark" then
 		doMark(player, ab, root, aim3)

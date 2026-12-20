@@ -27,6 +27,7 @@ export type AbilityDef = {
 	radius: number?, -- area / arc width / hit width
 	speed: number?, -- projectile studs per second, dash speed
 	duration: number?, -- buff, delay or draw time
+	minDraw: number?, -- Arrow: shortest hold that fires (a tap draws nothing)
 	amount: number?, -- heavy multiplier, buff strength
 	status: StatusSpec?,
 }
@@ -130,6 +131,7 @@ local Weapons: { [string]: WeaponDef } = {
 			speed = 160,
 			radius = 2.5,
 			duration = 1,
+			minDraw = 0.2,
 		}, -- duration = full draw time
 		signature = {
 			id = "pinning_shot",

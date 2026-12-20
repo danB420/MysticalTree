@@ -5,6 +5,7 @@
 local Debris = game:GetService("Debris")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 
@@ -14,6 +15,7 @@ local WeaponDefs = require(Shared.Content.Weapons)
 local FxConfig = require(Shared.Config.Fx)
 local Fx = require(script.Parent.Fx)
 local Input = require(script.Parent.Input)
+local Targeting = require(script.Parent.Targeting)
 
 local player = Players.LocalPlayer :: Player
 local SWING_COLOR = Color3.fromRGB(190, 150, 255)
@@ -29,6 +31,8 @@ local CombatClient = {}
 CombatClient.blocked = { Attack = false, Signature = false } :: { [string]: boolean }
 -- Fires with each kill reward event (Hud tallies the trip summary from it).
 CombatClient.Rewarded = Instance.new("BindableEvent")
+-- Bow draw amount 0..1 while the attack is held (nil = not drawing); Aim draws it at the crosshair.
+CombatClient.charge = nil :: number?
 
 local function rootOf(model: Instance?): BasePart?
 	if not model or not model:IsA("Model") then
@@ -312,7 +316,12 @@ local function equippedWeapon(): any
 end
 
 -- Point under the mouse (or screen centre on touch/gamepad), ignoring characters and effects.
+-- With a highlighted target (Controllers/Targeting) shots go to its centre.
 local function aimPoint(): Vector3?
+	local target = Targeting.current
+	if target and target.Parent then
+		return Targeting.centre(target)
+	end
 	local cam = workspace.CurrentCamera
 	local pos = if UserInputService.MouseEnabled
 		then UserInputService:GetMouseLocation()
@@ -368,6 +377,26 @@ end
 -- Hold-to-charge kinds fire on release; the rest fire on press.
 local HOLD_KINDS = { Combo = true, Arrow = true }
 
+-- Tracks a held bow draw into CombatClient.charge; a soft chime at full draw.
+local function drawBow(ab: any, startedAt: number)
+	task.spawn(function()
+		local full = ab.duration or 1
+		local chimed = false
+		while pressedAt.Attack == startedAt and alive() do
+			local a = math.clamp((os.clock() - startedAt) / full, 0, 1)
+			CombatClient.charge = a
+			if a >= 1 and not chimed then
+				chimed = true
+				Fx.sound("ready")
+			end
+			RunService.RenderStepped:Wait()
+		end
+		if pressedAt.Attack == nil or pressedAt.Attack == startedAt then
+			CombatClient.charge = nil
+		end
+	end)
+end
+
 local function onPressed(verb: string)
 	if CombatClient.blocked[verb] then
 		return
@@ -380,6 +409,7 @@ local function onPressed(verb: string)
 			use("basic", nil)
 		elseif w.basic.kind == "Arrow" then
 			Fx.sound("bow_draw")
+			drawBow(w.basic, now)
 		end
 	elseif verb == "Signature" then
 		if now < (cooldownUntil.signature or 0) then
@@ -391,14 +421,22 @@ local function onPressed(verb: string)
 end
 
 local function onReleased(verb: string)
+	if verb == "Attack" then
+		CombatClient.charge = nil
+	end
 	if CombatClient.blocked[verb] then
 		pressedAt.Attack = nil
 		return
 	end
 	local w = equippedWeapon()
 	if verb == "Attack" and pressedAt.Attack and HOLD_KINDS[w.basic.kind] then
-		use("basic", math.min(os.clock() - pressedAt.Attack, 9))
+		local hold = math.min(os.clock() - pressedAt.Attack, 9)
 		pressedAt.Attack = nil
+		-- the bow fires on the draw: a tap shorter than minDraw doesn't loose an arrow
+		if w.basic.kind == "Arrow" and hold < (w.basic.minDraw or 0) then
+			return
+		end
+		use("basic", hold)
 	end
 end
 

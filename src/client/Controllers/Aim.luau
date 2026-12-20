@@ -7,8 +7,10 @@ local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 
+local CombatClient = require(script.Parent.CombatClient)
 local Input = require(script.Parent.Input)
 local Menus = require(script.Parent.Menus)
+local Targeting = require(script.Parent.Targeting)
 
 local player = Players.LocalPlayer :: Player
 local gameSettings = UserSettings():GetService("UserGameSettings")
@@ -21,8 +23,13 @@ Aim.locked = false
 
 local cross: Frame
 local wasLocked = false
+-- the four outer ticks (and their direction from the centre) close in while a bow is drawn
+local ticks: { { frame: Frame, dir: Vector2 } } = {}
+local chargeBar: Frame
+local chargeFill: Frame
+local charge: number? = nil
 
-local function tick(parent: Instance, size: Vector2, pos: UDim2)
+local function tick(parent: Instance, size: Vector2, pos: UDim2): Frame
 	local f = Instance.new("Frame")
 	f.AnchorPoint = Vector2.new(0.5, 0.5)
 	f.Size = UDim2.fromOffset(size.X, size.Y)
@@ -34,6 +41,7 @@ local function tick(parent: Instance, size: Vector2, pos: UDim2)
 	stroke.Transparency = 0.3
 	stroke.Parent = f
 	f.Parent = parent
+	return f
 end
 
 local function buildCrosshair()
@@ -48,11 +56,51 @@ local function buildCrosshair()
 	cross.Size = UDim2.fromOffset(26, 26)
 	cross.BackgroundTransparency = 1
 	cross.Parent = gui
-	tick(cross, Vector2.new(2, 7), UDim2.new(0.5, 0, 0, 3))
-	tick(cross, Vector2.new(2, 7), UDim2.new(0.5, 0, 1, -3))
-	tick(cross, Vector2.new(7, 2), UDim2.new(0, 3, 0.5, 0))
-	tick(cross, Vector2.new(7, 2), UDim2.new(1, -3, 0.5, 0))
+	local dirs = { Vector2.new(0, -1), Vector2.new(0, 1), Vector2.new(-1, 0), Vector2.new(1, 0) }
+	for _, dir in dirs do
+		local size = if dir.X == 0 then Vector2.new(2, 7) else Vector2.new(7, 2)
+		local f = tick(cross, size, UDim2.new(0.5, dir.X * 10, 0.5, dir.Y * 10))
+		table.insert(ticks, { frame = f, dir = dir })
+	end
 	tick(cross, Vector2.new(3, 3), UDim2.fromScale(0.5, 0.5))
+
+	-- draw meter under the crosshair (bow)
+	chargeBar = Instance.new("Frame")
+	chargeBar.AnchorPoint = Vector2.new(0.5, 0)
+	chargeBar.Size = UDim2.fromOffset(40, 4)
+	chargeBar.Position = UDim2.new(0.5, 0, 1, 10)
+	chargeBar.BackgroundColor3 = Color3.fromRGB(20, 12, 35)
+	chargeBar.BackgroundTransparency = 0.35
+	chargeBar.BorderSizePixel = 0
+	chargeBar.Visible = false
+	chargeBar.Parent = cross
+	Instance.new("UICorner", chargeBar).CornerRadius = UDim.new(1, 0)
+	chargeFill = Instance.new("Frame")
+	chargeFill.Size = UDim2.fromScale(0, 1)
+	chargeFill.BackgroundColor3 = TICK
+	chargeFill.BorderSizePixel = 0
+	chargeFill.Parent = chargeBar
+	Instance.new("UICorner", chargeFill).CornerRadius = UDim.new(1, 0)
+end
+
+local FULL = Color3.fromRGB(255, 214, 120)
+
+-- Bow draw feedback (CombatClient.charge): nil hides it, 0..1 = draw amount (1 = full draw, gold).
+local function setCharge(alpha: number?)
+	if alpha == charge then
+		return
+	end
+	charge = alpha
+	local a = alpha or 0
+	local gap = 10 - 6 * a
+	local full = a >= 1
+	for _, t in ticks do
+		t.frame.Position = UDim2.new(0.5, t.dir.X * gap, 0.5, t.dir.Y * gap)
+		t.frame.BackgroundColor3 = if full then FULL else TICK
+	end
+	chargeBar.Visible = alpha ~= nil
+	chargeFill.Size = UDim2.fromScale(a, 1)
+	chargeFill.BackgroundColor3 = if full then FULL else TICK
 end
 
 local function revealOpen(): boolean
@@ -86,6 +134,8 @@ local function step()
 	local mouse = UserInputService.MouseEnabled
 	UserInputService.MouseIconEnabled = free or not mouse
 	cross.Visible = mouse and not free
+	Targeting.enabled = not free
+	setCharge(CombatClient.charge)
 	if cross.Visible then
 		local pos = if lock
 			then workspace.CurrentCamera.ViewportSize / 2
