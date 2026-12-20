@@ -14,6 +14,7 @@ local Net = require(Shared.Net.Net)
 local SpeciesDefs = require(Shared.Content.Species)
 local WeaponDefs = require(Shared.Content.Weapons)
 local CreatureView = require(script.Parent.CreatureView)
+local Fx = require(script.Parent.Fx)
 local State = require(script.Parent.State)
 
 local player = Players.LocalPlayer :: Player
@@ -257,13 +258,16 @@ local function renderWeaponDetail(w: any, p: any)
 	end
 	local equipped = p.equipped == w.id
 	if equipped then
-		button(detail, "Equipped", Color3.fromRGB(70, 60, 110), function() end)
+		button(detail, "Equipped", Color3.fromRGB(70, 60, 110), function() end):SetAttribute("Sfx", "error")
 	elseif w.class ~= p.class then
-		button(detail, `{w.class} only`, Color3.fromRGB(70, 60, 110), function() end)
+		button(detail, `{w.class} only`, Color3.fromRGB(70, 60, 110), function() end):SetAttribute(
+			"Sfx",
+			"error"
+		)
 	else
 		button(detail, "Equip", ACCENT, function()
 			Net.fire("EquipWeapon", w.id)
-		end)
+		end):SetAttribute("Sfx", "equip")
 	end
 end
 
@@ -388,7 +392,7 @@ local function renderCreatureDetail(c: any, team: { any }, slots: number)
 					Net.fire("HomeAction", "equip", c.id)
 				end
 			end
-		)
+		):SetAttribute("Sfx", if full then "error" else "equip")
 	end
 	local confirming = confirmRelease == c.id
 	button(row, if confirming then "Confirm release" else "Release", DANGER, function()
@@ -400,7 +404,7 @@ local function renderCreatureDetail(c: any, team: { any }, slots: number)
 			confirmRelease = c.id
 			Inventory.refresh()
 		end
-	end)
+	end):SetAttribute("Sfx", if confirming then "release" else "click")
 	if confirming then
 		text(detail, "Released creatures are gone forever.", 12, DANGER, true)
 	end
@@ -561,6 +565,9 @@ function Inventory.isOpen(): boolean
 end
 
 function Inventory.setOpen(on: boolean)
+	if on ~= open then
+		Fx.sound(if on then "ui_open" else "ui_close")
+	end
 	open = on
 	window.Visible = on
 	confirmRelease = nil

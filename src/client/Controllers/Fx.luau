@@ -363,7 +363,37 @@ function Fx.feed(key: string, text: string, color: Color3, amount: number?)
 	TweenService:Create(pop, TweenInfo.new(0.15), { Scale = 1 }):Play()
 end
 
+-- UI sounds: every button in our ScreenGuis plays a hover and a click. A button's "Sfx" attribute names
+-- the click sound instead ("equip", "release", "error"; "none" for silence).
+local lastHover = 0
+local hooked: { [GuiButton]: boolean } = setmetatable({}, { __mode = "k" }) :: any
+
+local function hookButton(b: Instance)
+	if not b:IsA("GuiButton") or hooked[b] then
+		return
+	end
+	hooked[b] = true
+	b.MouseEnter:Connect(function()
+		local now = os.clock()
+		if now - lastHover > 0.06 then
+			lastHover = now
+			Fx.sound("ui_hover")
+		end
+	end)
+	b.Activated:Connect(function()
+		local key = b:GetAttribute("Sfx")
+		if key ~= "none" then
+			Fx.sound(if type(key) == "string" then `ui_{key}` else "ui_click")
+		end
+	end)
+end
+
 function Fx.start()
+	local pg = playerGui()
+	for _, d in pg:GetDescendants() do
+		hookButton(d)
+	end
+	pg.DescendantAdded:Connect(hookButton)
 	RunService:BindToRenderStep("MysticalShake", Enum.RenderPriority.Camera.Value + 2, function()
 		local now = os.clock()
 		if now < shakeUntil then

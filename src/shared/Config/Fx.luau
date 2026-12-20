@@ -22,6 +22,14 @@ Fx.Sounds = table.freeze({
 	xp = { id = 9116394876, volume = 0.2, pitch = { 1.25, 1.35 } }, -- Store: Magic Glows Soft Chiming 2
 	seed = { id = 8807795651, volume = 0.45, pitch = { 1, 1 } }, -- Store: Fairy dust magic
 	kill = { id = 9125639499, volume = 0.45, pitch = { 1.1, 1.2 }, cut = 0.6 }, -- Store: Magic Poof short breathy
+	-- UI (Roblox's own free UI set), kept quiet
+	ui_hover = { id = 10066931761, volume = 0.12, pitch = { 1, 1.05 } },
+	ui_click = { id = 10128760939, volume = 0.25, pitch = { 1, 1 } },
+	ui_open = { id = 10128766965, volume = 0.2, pitch = { 1, 1 } },
+	ui_close = { id = 10066914500, volume = 0.2, pitch = { 1, 1 } },
+	ui_equip = { id = 10066968815, volume = 0.3, pitch = { 1, 1 } },
+	ui_release = { id = 10066926605, volume = 0.3, pitch = { 1, 1 } },
+	ui_error = { id = 10066914500, volume = 0.25, pitch = { 0.7, 0.7 } },
 	ready = { id = 9116395089, volume = 0.2, pitch = { 1.5, 1.5 } }, -- Store: Magic Glows Soft Chiming 4
 })
 

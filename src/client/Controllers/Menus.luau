@@ -240,6 +240,9 @@ local function renderVault(snap: any)
 end
 
 function Menus.refresh()
+	if (openPanel ~= nil) ~= panel.Visible then
+		Fx.sound(if openPanel then "ui_open" else "ui_close")
+	end
 	if not openPanel then
 		panel.Visible = false
 		return
