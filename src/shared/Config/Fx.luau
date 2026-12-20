@@ -11,14 +11,14 @@ local IMPACT = 87363658537851
 local SPELL = 118267961923827
 Fx.Sounds = table.freeze({
 	swing = { id = WHOOSH, volume = 0.4, pitch = { 0.95, 1.1 } },
-	blade = { id = IMPACT, volume = 0.55, pitch = { 0.95, 1.1 } },
-	heavy = { id = IMPACT, volume = 0.7, pitch = { 0.75, 0.85 } },
-	arcane = { id = SPELL, volume = 0.45, pitch = { 0.95, 1.1 }, cut = 0.5 },
-	arrow = { id = IMPACT, volume = 0.5, pitch = { 1.25, 1.35 } }, -- arrow landing thunk
-	spirit = { id = SPELL, volume = 0.35, pitch = { 1.3, 1.45 }, cut = 0.5 },
-	-- shoot / cast sounds (played where the shot leaves; hits play separately on impact)
-	shoot_arrow = { id = 87013836896920, volume = 0.45, pitch = { 0.95, 1.05 }, cut = 0.5 }, -- Store: arrow shot
-	shoot_pierce = { id = 87013836896920, volume = 0.6, pitch = { 0.8, 0.85 }, cut = 0.6 },
+	-- one consistent hit sound for every weapon and ability (Store: "Hit sound", sharp 0.37 s)
+	hit = { id = 139520673393967, volume = 0.5, pitch = { 0.95, 1.08 } },
+	hit_heavy = { id = 139520673393967, volume = 0.7, pitch = { 0.78, 0.85 } },
+	arcane = { id = SPELL, volume = 0.45, pitch = { 0.95, 1.1 }, cut = 0.5 }, -- Arcane Burst landing
+	spirit = { id = SPELL, volume = 0.35, pitch = { 1.3, 1.45 }, cut = 0.5 }, -- Rally
+	-- shoot / cast sounds (played where the shot leaves; the hit plays separately on impact)
+	shoot_arrow = { id = 136967567038278, volume = 0.6, pitch = { 0.95, 1.05 } }, -- Store: SFX_Bow_Shot_1
+	shoot_pierce = { id = 7258329846, volume = 0.65, pitch = { 0.9, 0.95 } }, -- Store: Bow and Arrow Fire
 	shoot_bolt = { id = SPELL, volume = 0.3, pitch = { 1.75, 1.9 }, cut = 0.3 },
 	cast_burst = { id = SPELL, volume = 0.35, pitch = { 1.2, 1.25 }, cut = 0.5 },
 	shoot_spirit = { id = SPELL, volume = 0.25, pitch = { 2.1, 2.3 }, cut = 0.3 },

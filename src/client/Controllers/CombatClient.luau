@@ -618,15 +618,8 @@ function CombatClient.start()
 				end
 				Fx.sparks(hitPos, color, if style == "normal" then 10 else 22)
 				if ev.by == player.UserId then
-					Fx.sound(
-						if style == "heavy"
-								and def
-								and def.sfx == "blade"
-							then "heavy"
-							elseif def then def.sfx
-							else "blade",
-						hitPos
-					)
+					-- one hit sound for every weapon (dan 2026-12-20); heavy/ability hits play it deeper
+					Fx.sound(if style == "normal" then "hit" else "hit_heavy", hitPos)
 				end
 			end
 			if ev.by == player.UserId then

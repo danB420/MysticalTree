@@ -45,7 +45,6 @@ export type WeaponDef = {
 	signature: AbilityDef,
 	placeholder: boolean, -- model, animation and VFX are placeholders
 	fxColor: Color3, -- the weapon's VFX theme: swing trail, hit sparks, ability decals
-	sfx: "blade" | "arcane" | "arrow" | "spirit", -- hit sound family
 }
 
 local Weapons: { [string]: WeaponDef } = {
@@ -55,7 +54,6 @@ local Weapons: { [string]: WeaponDef } = {
 		class = "Warrior",
 		weaponType = "sword",
 		fxColor = Color3.fromRGB(200, 165, 255),
-		sfx = "blade",
 		rarity = "Common",
 		damage = 18,
 		comboMultipliers = { 1, 1, 1.6 },
@@ -89,7 +87,6 @@ local Weapons: { [string]: WeaponDef } = {
 		class = "Mage",
 		weaponType = "wand",
 		fxColor = Color3.fromRGB(110, 175, 255),
-		sfx = "arcane",
 		rarity = "Common",
 		damage = 14,
 		basic = {
@@ -121,7 +118,6 @@ local Weapons: { [string]: WeaponDef } = {
 		class = "Ranger",
 		weaponType = "bow",
 		fxColor = Color3.fromRGB(170, 235, 120),
-		sfx = "arrow",
 		rarity = "Common",
 		damage = 24, -- at full draw
 		basic = {
@@ -153,7 +149,6 @@ local Weapons: { [string]: WeaponDef } = {
 		class = "Summoner",
 		weaponType = "skull",
 		fxColor = Color3.fromRGB(120, 255, 190),
-		sfx = "spirit",
 		rarity = "Common",
 		damage = 0, -- the Summoner deals no direct weapon damage (GDD §10)
 		basic = {
