@@ -23,7 +23,8 @@ type AbilityDef = WeaponDefs.AbilityDef
 type WeaponDef = WeaponDefs.WeaponDef
 type Agent = Creatures.Agent
 
-local COOLDOWN_TOLERANCE = 0.85 -- latency allowance on basic-attack spacing
+local COOLDOWN_TOLERANCE = 0.7 -- latency allowance on basic-attack spacing (the client spaces shots itself)
+local JITTER = 0.15 -- seconds of network jitter allowed when comparing a hold to the time between shots
 local HEAVY_HOLD = 0.6 -- seconds of hold that turn a combo swing into a heavy hit
 
 type PState = {
@@ -126,7 +127,7 @@ local function doCombo(
 	local s = stateOf(player)
 	local now = os.clock()
 	local d = derived(player)
-	local heavy = hold >= HEAVY_HOLD and now - s.lastBasic >= HEAVY_HOLD -- a hold can't be faster than its hold
+	local heavy = hold >= HEAVY_HOLD and now - s.lastBasic + JITTER >= HEAVY_HOLD -- a hold can't be faster than its hold
 	local mults = w.comboMultipliers or { 1 }
 	s.combo = if now - s.lastBasic <= (w.comboWindow or 1) then s.combo % #mults + 1 else 1
 	s.lastBasic = now
@@ -332,7 +333,7 @@ local function onUse(player: Player, slot: string, aimRaw: Vector3, extra: any)
 		-- speed grow with the draw. Draw time can't exceed the real time since the last arrow (no spam).
 		local full = ab.duration or 1
 		local minDraw = ab.minDraw or 0
-		local draw = math.clamp(math.min(hold, now - s.lastBasic), 0, full)
+		local draw = math.clamp(math.min(hold, now - s.lastBasic + JITTER), 0, full)
 		if draw < minDraw then
 			s.ready[slot] = now -- not a shot: no cooldown
 			return

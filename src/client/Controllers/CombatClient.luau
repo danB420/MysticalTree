@@ -16,6 +16,8 @@ local FxConfig = require(Shared.Config.Fx)
 local Fx = require(script.Parent.Fx)
 local Input = require(script.Parent.Input)
 local Targeting = require(script.Parent.Targeting)
+local State = require(script.Parent.State)
+local Stats = require(Shared.Logic.Stats)
 
 local player = Players.LocalPlayer :: Player
 local SWING_COLOR = Color3.fromRGB(190, 150, 255)
@@ -306,6 +308,8 @@ end
 -- Ability input ----------------------------------------------------------------------------------------
 
 local pressedAt: { [string]: number } = {}
+-- Hold-to-charge kinds fire on release; the rest fire on press.
+local HOLD_KINDS = { Combo = true, Arrow = true }
 local cooldownUntil: { [string]: number } = {}
 CombatClient.Cooldown = {} :: { [string]: { untilT: number, duration: number } }
 
@@ -376,6 +380,24 @@ local function alive(): boolean
 	return hum ~= nil and hum.Health > 0
 end
 
+-- Our own basic attacks are drawn here at once (no wait for the server); the server's copy of the same
+-- effect is skipped for our character. Hits, damage numbers and sounds still come from the server.
+local predictBasic: (ab: any, dir: Vector3, hold: number?) -> () = function() end
+local lastBasicAt = -math.huge
+
+-- Basic-attack spacing as the server counts it (weapon cooldown / Agility speed).
+local function basicCooldown(ab: any): number
+	local p = State.current and State.current.player
+	local speed = 1
+	if p and type(p.stats) == "table" then
+		local ok, d = pcall(Stats.derive, p.stats, 100)
+		if ok then
+			speed = d.speedMult
+		end
+	end
+	return (ab.cooldown or 0) / math.max(speed, 0.1)
+end
+
 local function use(slot: string, extra: any)
 	local dir = aimDir()
 	if dir and alive() then
@@ -386,11 +408,55 @@ local function use(slot: string, extra: any)
 			root.CFrame = CFrame.lookAt(root.Position, root.Position + flatDir)
 		end
 		Net.fire("UseAbility", slot, dir, extra)
+		if slot == "basic" then
+			predictBasic(equippedWeapon().basic, dir, if type(extra) == "number" then extra else nil)
+			lastBasicAt = os.clock()
+		end
 	end
 end
 
--- Hold-to-charge kinds fire on release; the rest fire on press.
-local HOLD_KINDS = { Combo = true, Arrow = true }
+-- Press kinds (wand, skull): a click always gives one shot as soon as the cooldown allows, and holding
+-- keeps firing. Clicks during the cooldown are queued, not dropped.
+local basicQueued = false
+local basicLoop = false
+local function queueBasic()
+	basicQueued = true
+	if basicLoop then
+		return
+	end
+	basicLoop = true
+	task.spawn(function()
+		while alive() and not CombatClient.blocked.Attack do
+			local w = equippedWeapon()
+			if HOLD_KINDS[w.basic.kind] or not (basicQueued or pressedAt.Attack ~= nil) then
+				break
+			end
+			if os.clock() >= lastBasicAt + basicCooldown(w.basic) then
+				basicQueued = false
+				use("basic", nil)
+			end
+			RunService.Heartbeat:Wait()
+		end
+		basicQueued = false
+		basicLoop = false
+	end)
+end
+
+-- Hold kinds (sword, bow) fire on release; a release during the cooldown fires the moment it ends.
+local function releaseBasic(hold: number)
+	local w = equippedWeapon()
+	local wait = lastBasicAt + basicCooldown(w.basic) - os.clock()
+	if wait <= 0 then
+		use("basic", hold)
+	elseif wait < 0.5 then
+		local id = w.id
+		task.delay(wait, function()
+			if equippedWeapon().id == id and not CombatClient.blocked.Attack then
+				use("basic", hold)
+			end
+		end)
+	end
+end
 
 -- Tracks a held bow draw into CombatClient.charge (no sound at full draw: dan found the chime too much).
 local function drawBow(ab: any, startedAt: number)
@@ -415,7 +481,7 @@ local function onPressed(verb: string)
 	if verb == "Attack" then
 		pressedAt.Attack = now
 		if not HOLD_KINDS[w.basic.kind] then
-			use("basic", nil)
+			queueBasic()
 		elseif w.basic.kind == "Arrow" then
 			Fx.sound("bow_draw")
 			drawBow(w.basic, now)
@@ -445,7 +511,9 @@ local function onReleased(verb: string)
 		if w.basic.kind == "Arrow" and hold < (w.basic.minDraw or 0) then
 			return
 		end
-		use("basic", hold)
+		releaseBasic(hold)
+	elseif verb == "Attack" and not HOLD_KINDS[w.basic.kind] then
+		pressedAt.Attack = nil
 	end
 end
 
@@ -579,6 +647,60 @@ local MAGE = Color3.fromRGB(170, 120, 255)
 local ARROW = Color3.fromRGB(240, 230, 200)
 local NECRO = Color3.fromRGB(120, 255, 170)
 
+-- Own basic attacks, drawn the moment we fire (same numbers the server uses in Combat.projectile).
+local predictedCombo = 0
+predictBasic = function(ab: any, dir: Vector3, hold: number?)
+	local char = player.Character
+	local root = rootOf(char)
+	if not char or not root then
+		return
+	end
+	local w = equippedWeapon()
+	local now = os.clock()
+	if ab.kind == "Combo" then
+		local mults = w.comboMultipliers or { 1 }
+		predictedCombo = if now - lastBasicAt <= (w.comboWindow or 1) then predictedCombo % #mults + 1 else 1
+		local heavy = (hold or 0) >= 0.6
+		swingFx(char, if heavy then 3 else predictedCombo)
+		return
+	end
+	local origin = root.Position + Vector3.new(0, 1.5, 0)
+	local flatDir = Vector3.new(dir.X, 0, dir.Z)
+	if flatDir.Magnitude < 0.1 then
+		return
+	end
+	flatDir = flatDir.Unit
+	local pitch = math.clamp(dir.Y, -0.866, 0.866)
+	local aim3 = (flatDir * math.sqrt(1 - pitch * pitch) + Vector3.new(0, pitch, 0)).Unit
+	local reach = 1
+	if ab.kind == "Arrow" then
+		local full = ab.duration or 1
+		local minDraw = ab.minDraw or 0
+		local draw = math.clamp(hold or full, 0, full)
+		local t = if full > minDraw then math.clamp((draw - minDraw) / (full - minDraw), 0, 1) else 1
+		reach = 0.55 + 0.45 * t
+	end
+	local range = (ab.range or 40) * reach
+	local dist = range
+	local target = Targeting.current
+	if target and target.Parent then
+		dist = math.min(range, (Targeting.centre(target) - origin).Magnitude)
+	end
+	local to = origin + aim3 * dist
+	if ab.kind == "Bolt" then
+		local travel = dist / ((ab.speed or 90) * (0.6 + 0.4 * reach))
+		missile(origin, to, travel, MAGE, Vector3.new(0.7, 0.7, 0.7), Enum.PartType.Ball)
+		Fx.sound("shoot_bolt", origin)
+	elseif ab.kind == "Arrow" then
+		local travel = dist / ((ab.speed or 90) * (0.6 + 0.4 * reach))
+		missile(origin, to, travel, ARROW, Vector3.new(0.15, 0.15, 2.2))
+		Fx.sound("shoot_arrow", origin)
+	elseif ab.kind == "Mark" then
+		streak(origin, to, NECRO, 0.2, 0.25)
+		Fx.sound("shoot_spirit", origin)
+	end
+end
+
 function CombatClient.start()
 	Input.Pressed:Connect(onPressed)
 	local spawns = 0
@@ -637,6 +759,11 @@ function CombatClient.start()
 			cooldownUntil[ev.slot] = os.clock() + d
 			CombatClient.Cooldown[ev.slot] = { untilT = os.clock() + d, duration = d }
 			return
+		elseif
+			(t == "bolt" or t == "arrow" or t == "markbolt" or t == "swing")
+			and target == player.Character
+		then
+			return -- already drawn by predictBasic
 		elseif t == "bolt" and from and to then
 			missile(
 				from,
