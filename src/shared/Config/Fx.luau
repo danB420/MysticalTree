@@ -21,7 +21,7 @@ Fx.Sounds = table.freeze({
 	pickup = { id = 9116394545, volume = 0.35, pitch = { 1, 1.05 } }, -- Store: Magic Glows Soft Chiming 1
 	xp = { id = 9116394876, volume = 0.2, pitch = { 1.25, 1.35 } }, -- Store: Magic Glows Soft Chiming 2
 	seed = { id = 8807795651, volume = 0.45, pitch = { 1, 1 } }, -- Store: Fairy dust magic
-	kill = { id = 9125989548, volume = 0.4, pitch = { 1.05, 1.15 } }, -- Store: Spirit Whoosh airy
+	kill = { id = 9125639499, volume = 0.45, pitch = { 1.1, 1.2 }, cut = 0.6 }, -- Store: Magic Poof short breathy
 	ready = { id = 9116395089, volume = 0.2, pitch = { 1.5, 1.5 } }, -- Store: Magic Glows Soft Chiming 4
 })
 

@@ -34,6 +34,12 @@ function Fx.sound(key: string, pos: Vector3?, volumeScale: number?)
 	s.SoundId = `rbxassetid://{def.id}`
 	s.Volume = def.volume * (volumeScale or 1)
 	s.PlaybackSpeed = rng:NextNumber(def.pitch[1], def.pitch[2])
+	if def.cut then
+		-- trim long clips: fade out and stop after `cut` seconds
+		task.delay(def.cut, function()
+			TweenService:Create(s, TweenInfo.new(0.12), { Volume = 0 }):Play()
+		end)
+	end
 	if pos then
 		local a = Instance.new("Attachment")
 		a.WorldPosition = pos
