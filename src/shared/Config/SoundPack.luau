@@ -14,7 +14,7 @@ SoundPack.Atlases = table.freeze({
 })
 
 SoundPack.Loops = table.freeze({
-	music_forest = 0, -- music_enchanted_forest_loop (106.7 s)
+	music_forest = 0, -- music_enchanted_forest_loop (87.3 s, v2: drums, lute, chimes)
 	amb_forest = 0, -- amb_forest_night_loop (60 s)
 	amb_lake = 0, -- amb_lake_loop (60 s)
 	amb_hub = 0, -- amb_mother_tree_hub_loop (60 s)
@@ -33,21 +33,12 @@ SoundPack.Clips = table.freeze({
 	bow_pinning_shot = table.freeze({ atlas = "combat", start = 7.5325, length = 1.0271 }),
 	creature_alert = table.freeze({ atlas = "combat", start = 8.8596, length = 0.8466 }),
 	creature_telegraph = table.freeze({ atlas = "combat", start = 10.0062, length = 0.962 }),
-	deer_aggro = table.freeze({ atlas = "creatures", start = 0.0, length = 1.0645 }),
-	deer_antler_charge = table.freeze({ atlas = "creatures", start = 1.3645, length = 1.1497 }),
-	deer_antler_jab = table.freeze({ atlas = "creatures", start = 2.8142, length = 0.498 }),
-	deer_death = table.freeze({ atlas = "creatures", start = 3.6122, length = 1.7451 }),
-	deer_hurt_1 = table.freeze({ atlas = "creatures", start = 5.6573, length = 0.5417 }),
-	deer_hurt_2 = table.freeze({ atlas = "creatures", start = 6.4989, length = 0.5539 }),
-	frog_aggro = table.freeze({ atlas = "creatures", start = 7.3528, length = 1.1703 }),
-	frog_bog_spit = table.freeze({ atlas = "creatures", start = 8.8231, length = 0.5827 }),
-	frog_death = table.freeze({ atlas = "creatures", start = 9.7059, length = 1.5638 }),
-	frog_hop = table.freeze({ atlas = "creatures", start = 11.5696, length = 0.2886 }),
-	frog_hurt_1 = table.freeze({ atlas = "creatures", start = 12.1582, length = 0.5641 }),
-	frog_hurt_2 = table.freeze({ atlas = "creatures", start = 13.0223, length = 0.5576 }),
-	frog_idle = table.freeze({ atlas = "creatures", start = 13.8799, length = 0.6702 }),
-	frog_spit_splat = table.freeze({ atlas = "creatures", start = 14.8502, length = 0.7137 }),
-	frog_tongue_lash = table.freeze({ atlas = "creatures", start = 15.8639, length = 0.4693 }),
+	deer_antler_charge = table.freeze({ atlas = "creatures", start = 0.0, length = 1.1497 }),
+	deer_antler_jab = table.freeze({ atlas = "creatures", start = 1.4497, length = 0.498 }),
+	frog_bog_spit = table.freeze({ atlas = "creatures", start = 2.2477, length = 0.5827 }),
+	frog_hop = table.freeze({ atlas = "creatures", start = 3.1304, length = 0.2886 }),
+	frog_spit_splat = table.freeze({ atlas = "creatures", start = 3.719, length = 0.7137 }),
+	frog_tongue_lash = table.freeze({ atlas = "creatures", start = 4.7327, length = 0.4693 }),
 	hatch_crack_1 = table.freeze({ atlas = "loop", start = 0.0, length = 0.633 }),
 	hatch_crack_2 = table.freeze({ atlas = "loop", start = 0.933, length = 0.7632 }),
 	hatch_crack_3 = table.freeze({ atlas = "loop", start = 1.9962, length = 0.8671 }),
@@ -60,26 +51,17 @@ SoundPack.Clips = table.freeze({
 	hit_heavy = table.freeze({ atlas = "combat", start = 13.1995, length = 0.6823 }),
 	kill_soul_release = table.freeze({ atlas = "combat", start = 14.1819, length = 1.4934 }),
 	level_up = table.freeze({ atlas = "loop", start = 7.7268, length = 3.6613 }),
-	owl_aggro_screech = table.freeze({ atlas = "creatures", start = 16.6332, length = 1.3748 }),
-	owl_death = table.freeze({ atlas = "creatures", start = 18.308, length = 1.7191 }),
-	owl_hurt_1 = table.freeze({ atlas = "creatures", start = 20.3271, length = 0.5249 }),
-	owl_hurt_2 = table.freeze({ atlas = "creatures", start = 21.152, length = 0.506 }),
-	owl_idle_hoot = table.freeze({ atlas = "creatures", start = 21.958, length = 2.4806 }),
-	owl_talon_dive = table.freeze({ atlas = "creatures", start = 24.7386, length = 1.378 }),
-	owl_wing_flaps = table.freeze({ atlas = "creatures", start = 26.4166, length = 1.0611 }),
+	owl_talon_dive = table.freeze({ atlas = "creatures", start = 5.502, length = 1.3766 }),
+	owl_wing_flaps = table.freeze({ atlas = "creatures", start = 7.1786, length = 1.0611 }),
 	pickup = table.freeze({ atlas = "loop", start = 11.6881, length = 0.7502 }),
 	player_death = table.freeze({ atlas = "combat", start = 15.9752, length = 2.7588 }),
 	player_hurt_1 = table.freeze({ atlas = "combat", start = 19.0341, length = 0.5109 }),
 	player_hurt_2 = table.freeze({ atlas = "combat", start = 19.845, length = 0.4165 }),
 	player_respawn = table.freeze({ atlas = "combat", start = 20.5615, length = 2.5239 }),
-	rabbit_aggro = table.freeze({ atlas = "creatures", start = 27.7777, length = 0.7536 }),
-	rabbit_death = table.freeze({ atlas = "creatures", start = 28.8313, length = 1.3979 }),
-	rabbit_hop = table.freeze({ atlas = "creatures", start = 30.5292, length = 0.3097 }),
-	rabbit_hurt_1 = table.freeze({ atlas = "creatures", start = 31.1389, length = 0.5145 }),
-	rabbit_hurt_2 = table.freeze({ atlas = "creatures", start = 31.9534, length = 0.5135 }),
-	rabbit_kick = table.freeze({ atlas = "creatures", start = 32.767, length = 0.4586 }),
-	rabbit_pounce = table.freeze({ atlas = "creatures", start = 33.5256, length = 1.1154 }),
-	rabbit_rear_stomp = table.freeze({ atlas = "creatures", start = 34.941, length = 1.7237 }),
+	rabbit_hop = table.freeze({ atlas = "creatures", start = 8.5398, length = 0.3097 }),
+	rabbit_kick = table.freeze({ atlas = "creatures", start = 9.1495, length = 0.4586 }),
+	rabbit_pounce = table.freeze({ atlas = "creatures", start = 9.9081, length = 1.1154 }),
+	rabbit_rear_stomp = table.freeze({ atlas = "creatures", start = 11.3235, length = 1.7237 }),
 	reveal_1_common = table.freeze({ atlas = "loop", start = 12.7383, length = 3.1053 }),
 	reveal_2_uncommon = table.freeze({ atlas = "loop", start = 16.1436, length = 3.5616 }),
 	reveal_3_rare = table.freeze({ atlas = "loop", start = 20.0052, length = 4.6656 }),
@@ -206,10 +188,11 @@ SoundPack.Keys = table.freeze({
 	ui_tab = k({ "ui_tab" }, 0.35, nil, "ui_click"),
 } :: { [string]: Key })
 
--- Creature voices and attacks, by species id. Attack sounds are keyed by the attack's display name.
+-- Creature sounds by species id. No voices for now (dan 2026-12-20: vocal creature sounds felt creepy),
+-- only attack sounds, keyed by the attack's display name, and a projectile landing.
 export type Voice = {
 	aggro: string?,
-	hurt: { string },
+	hurt: { string }?,
 	death: string?,
 	idle: string?,
 	attacks: { [string]: string },
@@ -218,30 +201,16 @@ export type Voice = {
 
 SoundPack.Creatures = table.freeze({
 	ef_star_deer = {
-		aggro = "deer_aggro",
-		hurt = { "deer_hurt_1", "deer_hurt_2" },
-		death = "deer_death",
 		attacks = { ["Antler Charge"] = "deer_antler_charge", ["Antler Jab"] = "deer_antler_jab" },
 	},
 	ef_gigantic_rabbit = {
-		aggro = "rabbit_aggro",
-		hurt = { "rabbit_hurt_1", "rabbit_hurt_2" },
-		death = "rabbit_death",
 		attacks = { ["Rear Stomp"] = "rabbit_rear_stomp", Pounce = "rabbit_pounce", Kick = "rabbit_kick" },
 	},
 	ef_witch_frog = {
-		aggro = "frog_aggro",
-		hurt = { "frog_hurt_1", "frog_hurt_2" },
-		death = "frog_death",
-		idle = "frog_idle",
 		attacks = { ["Bog Spit"] = "frog_bog_spit", ["Tongue Lash"] = "frog_tongue_lash" },
 		land = "frog_spit_splat",
 	},
 	ef_golden_barn_owl = {
-		aggro = "owl_aggro_screech",
-		hurt = { "owl_hurt_1", "owl_hurt_2" },
-		death = "owl_death",
-		idle = "owl_idle_hoot",
 		attacks = { ["Talon Dive"] = "owl_talon_dive" },
 	},
 } :: { [string]: Voice })

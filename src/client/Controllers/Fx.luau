@@ -113,7 +113,11 @@ function Fx.creature(model: Instance, part: string, pos: Vector3?)
 			return
 		end
 		lastHurt[model] = now
-		name = voice.hurt[rng:NextInteger(1, #voice.hurt)]
+		local list = voice.hurt
+		if not list or #list == 0 then
+			return
+		end
+		name = list[rng:NextInteger(1, #list)]
 	elseif part == "aggro" or part == "death" or part == "idle" or part == "land" then
 		name = (voice :: any)[part]
 	else

@@ -1,7 +1,7 @@
 --!strict
 -- Background music and area ambience (sound pack 2026-12-20). One music loop for the Enchanted Forest and
 -- three ambience beds that crossfade by where the player stands: the Mother Tree hub (inside the safe
--- radius), the lake, and the forest. Nearby frogs and owls also make an idle call now and then.
+-- radius), the lake, and the forest. Species with an idle clip in SoundPack.Creatures call now and then (none yet).
 -- Does nothing for a loop whose id in Config/SoundPack is still 0 (not uploaded yet).
 
 local CollectionService = game:GetService("CollectionService")
