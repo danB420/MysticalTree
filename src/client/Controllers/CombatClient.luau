@@ -377,18 +377,12 @@ end
 -- Hold-to-charge kinds fire on release; the rest fire on press.
 local HOLD_KINDS = { Combo = true, Arrow = true }
 
--- Tracks a held bow draw into CombatClient.charge; a soft chime at full draw.
+-- Tracks a held bow draw into CombatClient.charge (no sound at full draw: dan found the chime too much).
 local function drawBow(ab: any, startedAt: number)
 	task.spawn(function()
 		local full = ab.duration or 1
-		local chimed = false
 		while pressedAt.Attack == startedAt and alive() do
-			local a = math.clamp((os.clock() - startedAt) / full, 0, 1)
-			CombatClient.charge = a
-			if a >= 1 and not chimed then
-				chimed = true
-				Fx.sound("ready")
-			end
+			CombatClient.charge = math.clamp((os.clock() - startedAt) / full, 0, 1)
 			RunService.RenderStepped:Wait()
 		end
 		if pressedAt.Attack == nil or pressedAt.Attack == startedAt then
