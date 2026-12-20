@@ -33,12 +33,11 @@ local baseFov: number? = nil
 
 -- The character controller (CCL) moves us through a ControllerManager: its BaseMoveSpeed sets the pace and
 -- Humanoid.WalkSpeed / MoveDirection are not used. Read and drive that.
-local cache: { char: Model?, cm: ControllerManager?, sprint: Instance? } = {}
+local cache: { char: Model?, cm: ControllerManager? } = {}
 local function refresh(char: Model)
-	if cache.char ~= char or not (cache.cm and cache.cm.Parent) or not cache.sprint then
+	if cache.char ~= char or not (cache.cm and cache.cm.Parent) then
 		cache.char = char
 		cache.cm = char:FindFirstChildWhichIsA("ControllerManager", true)
-		cache.sprint = char:FindFirstChild("Sprinting", true)
 	end
 end
 
@@ -51,15 +50,6 @@ local function moveDirOf(char: Model, hum: Humanoid): Vector3
 	local cm = controllerOf(char)
 	local d = if cm then cm.MovingDirection else hum.MoveDirection
 	return Vector3.new(d.X, 0, d.Z)
-end
-
--- CCL's own Sprinting ability would multiply on top of ours: keep it neutral.
-local function muteCclSprint(char: Model)
-	refresh(char)
-	local ab = cache.sprint
-	if ab and ab:IsA("Configuration") and ab:GetAttribute("SpeedMultiplier") ~= 1 then
-		ab:SetAttribute("SpeedMultiplier", 1)
-	end
 end
 
 -- Translucent copies of the body that fade where the character was.
@@ -186,7 +176,6 @@ local function update()
 	if type(base) ~= "number" then
 		return -- server hasn't set it yet: leave the server's WalkSpeed alone
 	end
-	muteCclSprint(char)
 	local sprinting = Input.isHeld("Sprint") and base > 0 and moveDirOf(char, hum).Magnitude > 0.1
 	local want = if sprinting then base * PlayerConfig.SprintMultiplier else base
 	if math.abs(hum.WalkSpeed - want) > 0.01 then
@@ -202,7 +191,24 @@ local function update()
 	cam.FieldOfView += (fov - cam.FieldOfView) * 0.15
 end
 
+-- Roblox's keybind bar for the controller's own actions; we show ours in the HUD (dan 2026-12-20).
+local function hideCclBar(gui: Instance)
+	if gui.Name == "AbilitiesGui" and gui:IsA("ScreenGui") then
+		gui.Enabled = false
+		gui:GetPropertyChangedSignal("Enabled"):Connect(function()
+			if gui.Enabled then
+				gui.Enabled = false
+			end
+		end)
+	end
+end
+
 function Movement.start()
+	local playerGui = player:WaitForChild("PlayerGui")
+	playerGui.ChildAdded:Connect(hideCclBar)
+	for _, gui in playerGui:GetChildren() do
+		hideCclBar(gui)
+	end
 	Input.Pressed:Connect(function(verb)
 		if verb == "Dash" then
 			dash()

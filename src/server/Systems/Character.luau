@@ -127,6 +127,7 @@ local CCL_REMOVE = {
 	"PositionHeld",
 	"TriggerHeld",
 	"Crouching", -- Ctrl is our dash (dan 2026-12-20: no crouch)
+	"Sprinting", -- Controllers/Movement owns sprint (dan 2026-12-20: CCL must not touch our movement)
 }
 
 local function stripInteractAbilities(char: Model)
