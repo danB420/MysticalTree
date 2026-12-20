@@ -9,8 +9,8 @@ local RunService = game:GetService("RunService")
 local Fx = require(script.Parent.Fx)
 
 local STRIDE = 6 -- studs per step
-local OWN_VOLUME = 0.16
-local OTHER_VOLUME = 0.12
+local OWN_VOLUME = 0.09
+local OTHER_VOLUME = 0.06
 local HEAR_RADIUS = 90
 
 local HARD: { [Enum.Material]: boolean } = {
