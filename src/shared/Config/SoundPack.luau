@@ -7,17 +7,17 @@
 local SoundPack = {}
 
 SoundPack.Atlases = table.freeze({
-	combat = 0,
-	loop = 0,
-	ui = 0,
-	creatures = 0,
+	combat = 123457003516713,
+	loop = 93066552824006,
+	ui = 124178024495353,
+	creatures = 132915713335228,
 })
 
 SoundPack.Loops = table.freeze({
-	music_forest = 0, -- music_enchanted_forest_loop (88.9 s, v3: calm harp, celesta + flute melody, subtle drums)
-	amb_forest = 0, -- amb_forest_night_loop (60 s)
-	amb_lake = 0, -- amb_lake_loop (60 s)
-	amb_hub = 0, -- amb_mother_tree_hub_loop (60 s)
+	music_forest = 134471873732738, -- music_enchanted_forest_loop (88.9 s, v3: calm harp, celesta + flute melody, subtle drums)
+	amb_forest = 86405332217908, -- amb_forest_night_loop (60 s)
+	amb_lake = 115035783856316, -- amb_lake_loop (60 s)
+	amb_hub = 89828787237933, -- amb_mother_tree_hub_loop (60 s)
 })
 
 export type Clip = { atlas: string, start: number, length: number }
