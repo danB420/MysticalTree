@@ -70,6 +70,7 @@ local function playSound(id: string, volume: number?, speed: number?)
 	s.SoundId = id
 	s.Volume = volume or 0.6
 	s.PlaybackSpeed = speed or 1
+	s.SoundGroup = SoundService:FindFirstChild("SFX") :: SoundGroup?
 	s.Parent = SoundService
 	s:Play()
 	Debris:AddItem(s, 6)

@@ -26,6 +26,7 @@ end
 local soundFolder: Folder? = nil
 
 local function emit(s: Sound, pos: Vector3?, life: number)
+	s.SoundGroup = SoundService:FindFirstChild("SFX") :: SoundGroup? -- volume slider (Controllers/Settings)
 	if pos then
 		local a = Instance.new("Attachment")
 		a.WorldPosition = pos

@@ -31,6 +31,9 @@ local function loop(name: string, id: number): Sound?
 	s.SoundId = `rbxassetid://{id}`
 	s.Looped = true
 	s.Volume = 0
+	-- music follows the Music slider; ambience beds count as sound effects (Controllers/Settings)
+	s.SoundGroup =
+		SoundService:FindFirstChild(if name == "music_forest" then "Music" else "SFX") :: SoundGroup?
 	s.Parent = folder
 	s:Play()
 	return s

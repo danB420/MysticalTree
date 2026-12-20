@@ -172,6 +172,15 @@ function Progression.init()
 	Net.on("DevCommand", function(c, a)
 		return type(c) == "string" and #c < 20 and (a == nil or type(a) == "number")
 	end, devCommand)
+	-- volume sliders (Settings panel): only these keys, 0..1
+	Net.on("SaveSettings", function(key, value)
+		return (key == "music" or key == "sfx") and type(value) == "number" and value == value
+	end, function(player, key: string, value: number)
+		local data = PlayerData.get(player)
+		if data then
+			data.settings[key] = math.clamp(math.floor(value * 100 + 0.5) / 100, 0, 1)
+		end
+	end)
 	Sync.register("player", function(player)
 		local data = PlayerData.get(player)
 		if not data then
@@ -193,6 +202,7 @@ function Progression.init()
 			weapons = owned,
 			equipped = data.equippedWeaponId,
 			dev = isDev(),
+			settings = { music = data.settings.music, sfx = data.settings.sfx },
 		}
 	end)
 end

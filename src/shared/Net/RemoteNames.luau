@@ -13,6 +13,7 @@ export type RemoteName =
 	| "ClaimSeed"
 	| "HomeAction"
 	| "DevCommand"
+	| "SaveSettings"
 
 local RemoteNames: { RemoteName } = {
 	"RequestAttack",
@@ -26,6 +27,7 @@ local RemoteNames: { RemoteName } = {
 	"ClaimSeed",
 	"HomeAction",
 	"DevCommand",
+	"SaveSettings",
 }
 
 return table.freeze(RemoteNames)
