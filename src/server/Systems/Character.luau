@@ -22,10 +22,30 @@ local lastCombatAt: { [Player]: number } = {}
 -- server authority made walking lag on live servers), so the server checks every half second that nobody
 -- moves faster than sprint allows and puts them back if they do. Server moves and dashes open a short window.
 local MOVE_CHECK = 0.5
-local SPRINT_ALLOWANCE = 2.2 -- times WalkSpeed (engine sprint plus slack)
-local MOVE_SLACK = 8 -- studs per check, for jitter and slopes
-type MoveTrack = { root: BasePart, last: Vector3, freeUntil: number }
+local SPRINT_ALLOWANCE = 2.2 -- times WalkSpeed (sprint plus slack)
+local MOVE_SLACK = 8 -- studs, for jitter and slopes
+local BUDGET_SECONDS = 3 -- distance budget saved up while standing or while updates are late
+-- A token bucket: legal speed fills the budget, movement spends it. A burst of late position updates
+-- (network hiccup) that catches up at a legal average speed is therefore not snapped back.
+type MoveTrack = { root: BasePart, last: Vector3, lastT: number, budget: number, freeUntil: number }
 local moveTrack: { [Player]: MoveTrack } = {}
+
+-- Dash (dan 2026-12-20): the client dashes at once (it owns its character); the server checks the cooldown,
+-- opens the movement check and gives a short dodge window, and shows the dash to everyone else.
+local lastDash: { [Player]: number } = {}
+local dodgeUntil: { [Player]: number } = {}
+
+function Character.isDodging(player: Player): boolean
+	return os.clock() < (dodgeUntil[player] or 0)
+end
+
+-- A hit that the dash dodged: no damage, no status, a "Dodged" pop for everyone.
+function Character.dodged(player: Player)
+	local char = player.Character
+	if char then
+		Net.fireAll("CombatEvent", { t = "dodge", target = char })
+	end
+end
 
 -- Lets a player move freely for a moment: server teleports, dashes, knockback.
 function Character.allowMove(player: Player, seconds: number)
@@ -47,16 +67,25 @@ local function checkMovement()
 		end
 		local t = moveTrack[player]
 		if not t or t.root ~= root then
-			moveTrack[player] = { root = root, last = root.Position, freeUntil = now + 2 }
+			moveTrack[player] =
+				{ root = root, last = root.Position, lastT = now, budget = 0, freeUntil = now + 2 }
 			continue
 		end
 		local pos = root.Position
 		local moved = Vector3.new(pos.X - t.last.X, 0, pos.Z - t.last.Z).Magnitude
-		local allowed = math.max(hum.WalkSpeed, 16) * SPRINT_ALLOWANCE * MOVE_CHECK + MOVE_SLACK
-		if moved > allowed and now > t.freeUntil then
+		local rate = math.max(hum.WalkSpeed, 16) * SPRINT_ALLOWANCE
+		local cap = rate * BUDGET_SECONDS + MOVE_SLACK
+		t.budget = math.min(cap, t.budget + rate * (now - t.lastT))
+		t.lastT = now
+		if now <= t.freeUntil then
+			t.budget = cap
+			t.last = pos
+		elseif moved > t.budget + MOVE_SLACK then
 			root.AssemblyLinearVelocity = Vector3.zero
 			char:PivotTo(CFrame.new(t.last) * root.CFrame.Rotation)
+			t.budget = 0
 		else
+			t.budget = math.max(0, t.budget - moved)
 			t.last = pos
 		end
 	end
@@ -123,6 +152,7 @@ function Character.applyStats(player: Player)
 	hum.MaxHealth = d.maxHp
 	hum.Health = math.min(d.maxHp, d.maxHp * ratio)
 	char:SetAttribute("BaseWalk", 16 * d.speedMult)
+	char:SetAttribute("MoveSpeed", 16 * d.speedMult) -- what the client builds sprint on (Movement)
 	hum.WalkSpeed = 16 * d.speedMult
 end
 
@@ -206,7 +236,31 @@ local function whenConnected(player: Player, fn: () -> ())
 	end)
 end
 
+local function onDash(player: Player, dir: Vector3)
+	local char, _, root = Character.getAlive(player)
+	if not char or not root or char:GetAttribute("Stunned") then
+		return
+	end
+	local cfg = PlayerConfig.Dash
+	local now = os.clock()
+	if now - (lastDash[player] or -math.huge) < cfg.cooldown * 0.85 then -- some slack for network jitter
+		return
+	end
+	lastDash[player] = now
+	Character.allowMove(player, cfg.duration + 0.8)
+	dodgeUntil[player] = now + cfg.iframes
+	local flatDir = Vector3.new(dir.X, 0, dir.Z)
+	for _, other in Players:GetPlayers() do
+		if other ~= player then
+			Net.fireClient("CombatEvent", other, { t = "dashfx", target = char, dir = flatDir })
+		end
+	end
+end
+
 function Character.init()
+	Net.on("Dash", function(dir)
+		return Net.isFiniteVector3(dir) and dir.Magnitude > 0.5 and dir.Magnitude < 1.5
+	end, onDash)
 	Players.CharacterAutoLoads = false
 	-- Replace the default regen script: regen is out-of-combat only (below).
 	local scripts = StarterPlayer:FindFirstChildOfClass("StarterCharacterScripts")
@@ -230,6 +284,8 @@ function Character.start()
 	Players.PlayerRemoving:Connect(function(player)
 		lastCombatAt[player] = nil
 		moveTrack[player] = nil
+		lastDash[player] = nil
+		dodgeUntil[player] = nil
 	end)
 	task.spawn(function()
 		while true do

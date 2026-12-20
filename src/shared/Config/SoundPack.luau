@@ -11,6 +11,7 @@ SoundPack.Atlases = table.freeze({
 	loop = 93066552824006,
 	ui = 124178024495353,
 	creatures = 132915713335228,
+	move = 136435636958266, -- atlas_move.wav (dash whooshes, _scripts/dash.py; added by hand)
 	steps = 134747030296640, -- atlas_steps.wav (footsteps, added by hand 2026-12-20: _scripts/steps.py; not in build_atlas.py)
 })
 
@@ -24,6 +25,9 @@ SoundPack.Loops = table.freeze({
 export type Clip = { atlas: string, start: number, length: number }
 
 SoundPack.Clips = table.freeze({
+	dash_1 = table.freeze({ atlas = "move", start = 0.0, length = 0.715 }),
+	dash_2 = table.freeze({ atlas = "move", start = 1.015, length = 0.716 }),
+	dash_3 = table.freeze({ atlas = "move", start = 2.031, length = 0.712 }),
 	step_grass_1 = table.freeze({ atlas = "steps", start = 0.0, length = 0.217 }),
 	step_grass_2 = table.freeze({ atlas = "steps", start = 0.517, length = 0.207 }),
 	step_grass_3 = table.freeze({ atlas = "steps", start = 1.024, length = 0.206 }),
@@ -131,6 +135,7 @@ local P = { 0.97, 1.03 }
 
 SoundPack.Keys = table.freeze({
 	-- weapons (shoot / cast sounds are per weapon and ability)
+	dash = k({ "dash_1", "dash_2", "dash_3" }, 0.45, P, "swing"),
 	swing = k({ "sword_slash_1", "sword_slash_2", "sword_slash_3" }, 0.55, P, "swing"),
 	rising_slash = k({ "sword_rising_slash" }, 0.7, P, "swing"),
 	shoot_bolt = k(

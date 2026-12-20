@@ -7,6 +7,7 @@ export type RemoteName =
 	| "StateSnapshot"
 	| "UseAbility"
 	| "ChooseClass"
+	| "Dash"
 	| "AllocateStat"
 	| "EquipWeapon"
 	| "SeedEvent"
@@ -21,6 +22,7 @@ local RemoteNames: { RemoteName } = {
 	"StateSnapshot",
 	"UseAbility",
 	"ChooseClass",
+	"Dash",
 	"AllocateStat",
 	"EquipWeapon",
 	"SeedEvent",

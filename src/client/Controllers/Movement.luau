@@ -1,0 +1,224 @@
+--!strict
+-- Sprint and dash (dan 2026-12-20). The engine's sprint left with server authority, so both live here.
+--   Sprint: hold Shift (L2). WalkSpeed = the server's MoveSpeed attribute (stats, slows, stun) x multiplier,
+--           plus a slight FOV widen.
+--   Dash:   Ctrl (B). A short burst along the move direction (or facing when standing still), with
+--           afterimages, a dust ring and a whoosh. The server checks the cooldown and gives a short dodge
+--           window (creature hits in it miss); other players see the same effects ("dashfx").
+-- We own our character (Workspace.AuthorityMode Automatic), so both happen instantly on this client.
+
+local Debris = game:GetService("Debris")
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
+
+local Shared = ReplicatedStorage.Shared
+local Net = require(Shared.Net.Net)
+local PlayerConfig = require(Shared.Config.Player)
+local CombatClient = require(script.Parent.CombatClient)
+local Fx = require(script.Parent.Fx)
+local Input = require(script.Parent.Input)
+
+local player = Players.LocalPlayer :: Player
+
+local GHOST_COLOR = Color3.fromRGB(190, 165, 255)
+local DUST_COLOR = Color3.fromRGB(200, 190, 230)
+local SPRINT_FOV = 6 -- degrees added while sprinting
+
+local Movement = {}
+
+local lastDash = -math.huge
+local baseFov: number? = nil
+
+-- The character controller (CCL) moves us through a ControllerManager: its BaseMoveSpeed sets the pace and
+-- Humanoid.WalkSpeed / MoveDirection are not used. Read and drive that.
+local cache: { char: Model?, cm: ControllerManager?, sprint: Instance? } = {}
+local function refresh(char: Model)
+	if cache.char ~= char or not (cache.cm and cache.cm.Parent) or not cache.sprint then
+		cache.char = char
+		cache.cm = char:FindFirstChildWhichIsA("ControllerManager", true)
+		cache.sprint = char:FindFirstChild("Sprinting", true)
+	end
+end
+
+local function controllerOf(char: Model): ControllerManager?
+	refresh(char)
+	return cache.cm
+end
+
+local function moveDirOf(char: Model, hum: Humanoid): Vector3
+	local cm = controllerOf(char)
+	local d = if cm then cm.MovingDirection else hum.MoveDirection
+	return Vector3.new(d.X, 0, d.Z)
+end
+
+-- CCL's own Sprinting ability would multiply on top of ours: keep it neutral.
+local function muteCclSprint(char: Model)
+	refresh(char)
+	local ab = cache.sprint
+	if ab and ab:IsA("Configuration") and ab:GetAttribute("SpeedMultiplier") ~= 1 then
+		ab:SetAttribute("SpeedMultiplier", 1)
+	end
+end
+
+-- Translucent copies of the body that fade where the character was.
+local function afterimage(char: Model, delay: number)
+	task.delay(delay, function()
+		if not char.Parent then
+			return
+		end
+		local ghost = Instance.new("Model")
+		ghost.Name = "DashGhost"
+		for _, part in char:GetDescendants() do
+			if
+				part:IsA("BasePart")
+				and part.Name ~= "HumanoidRootPart"
+				and part.Transparency < 0.9
+				and part.Size.Magnitude < 12
+			then
+				local p = Instance.new("Part")
+				p.Anchored = true
+				p.CanCollide = false
+				p.CanQuery = false
+				p.CanTouch = false
+				p.CastShadow = false
+				p.Material = Enum.Material.SmoothPlastic
+				p.Color = GHOST_COLOR
+				p.Size = part.Size
+				p.CFrame = part.CFrame
+				p.Transparency = 0.55
+				p.Parent = ghost
+				TweenService:Create(p, TweenInfo.new(0.3, Enum.EasingStyle.Quad), { Transparency = 1 }):Play()
+			end
+		end
+		ghost.Parent = workspace
+		Debris:AddItem(ghost, 0.35)
+	end)
+end
+
+-- The look of a dash, for our own and for other players' characters.
+local function dashFx(char: Model)
+	local root = char:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if not root then
+		return
+	end
+	local feet = root.Position - Vector3.new(0, 2.8, 0)
+	Fx.groundRing(feet, 4, DUST_COLOR, 0.35)
+	Fx.motes(feet + Vector3.new(0, 0.5, 0), DUST_COLOR, 6)
+	Fx.sound("dash", root.Position, if char == player.Character then 1 else 0.7)
+	for i = 0, 2 do
+		afterimage(char, i * 0.05)
+	end
+end
+
+local function dash()
+	local char = player.Character
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	local root = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if not char or not hum or not root or hum.Health <= 0 or char:GetAttribute("Stunned") then
+		return
+	end
+	local cfg = PlayerConfig.Dash
+	local now = os.clock()
+	if now - lastDash < cfg.cooldown then
+		return
+	end
+	lastDash = now
+	local dir = moveDirOf(char, hum)
+	if dir.Magnitude < 0.1 then
+		local look = root.CFrame.LookVector
+		dir = Vector3.new(look.X, 0, look.Z)
+	end
+	dir = dir.Unit
+	Net.fire("Dash", dir)
+	CombatClient.Cooldown.dash = { untilT = now + cfg.cooldown, duration = cfg.cooldown }
+
+	local att = Instance.new("Attachment")
+	att.Parent = root
+	local lv = Instance.new("LinearVelocity")
+	lv.Attachment0 = att
+	lv.VelocityConstraintMode = Enum.VelocityConstraintMode.Plane
+	lv.PrimaryTangentAxis = Vector3.xAxis
+	lv.SecondaryTangentAxis = Vector3.zAxis
+	lv.PlaneVelocity = Vector2.new(dir.X, dir.Z) * cfg.speed
+	lv.MaxForce = 1e6
+	lv.RelativeTo = Enum.ActuatorRelativeTo.World
+	lv.Parent = root
+	Debris:AddItem(lv, cfg.duration)
+	Debris:AddItem(att, cfg.duration)
+	dashFx(char)
+end
+
+-- "Dodged" pop over a character whose dash made a creature hit miss.
+local function dodgeText(char: Instance)
+	local root = char:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if not root then
+		return
+	end
+	local bb = Instance.new("BillboardGui")
+	bb.Size = UDim2.fromOffset(120, 30)
+	bb.StudsOffset = Vector3.new(0, 3.5, 0)
+	bb.AlwaysOnTop = true
+	bb.Adornee = root
+	local l = Instance.new("TextLabel")
+	l.BackgroundTransparency = 1
+	l.Size = UDim2.fromScale(1, 1)
+	l.Font = Enum.Font.GothamBold
+	l.TextSize = 18
+	l.TextColor3 = GHOST_COLOR
+	l.TextStrokeTransparency = 0.4
+	l.Text = "Dodged"
+	l.Parent = bb
+	bb.Parent = root
+	TweenService:Create(bb, TweenInfo.new(0.7), { StudsOffset = Vector3.new(0, 5, 0) }):Play()
+	TweenService:Create(l, TweenInfo.new(0.7), { TextTransparency = 1, TextStrokeTransparency = 1 }):Play()
+	Debris:AddItem(bb, 0.75)
+end
+
+local function update()
+	local char = player.Character
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	if not char or not hum then
+		return
+	end
+	local base = char:GetAttribute("MoveSpeed")
+	if type(base) ~= "number" then
+		return -- server hasn't set it yet: leave the server's WalkSpeed alone
+	end
+	muteCclSprint(char)
+	local sprinting = Input.isHeld("Sprint") and base > 0 and moveDirOf(char, hum).Magnitude > 0.1
+	local want = if sprinting then base * PlayerConfig.SprintMultiplier else base
+	if math.abs(hum.WalkSpeed - want) > 0.01 then
+		hum.WalkSpeed = want
+	end
+	local cm = controllerOf(char)
+	if cm and math.abs(cm.BaseMoveSpeed - want) > 0.01 then
+		cm.BaseMoveSpeed = want
+	end
+	local cam = workspace.CurrentCamera
+	baseFov = baseFov or cam.FieldOfView
+	local fov = (baseFov :: number) + (if sprinting then SPRINT_FOV else 0)
+	cam.FieldOfView += (fov - cam.FieldOfView) * 0.15
+end
+
+function Movement.start()
+	Input.Pressed:Connect(function(verb)
+		if verb == "Dash" then
+			dash()
+		end
+	end)
+	Net.listen("CombatEvent", function(ev: any)
+		if type(ev) ~= "table" or typeof(ev.target) ~= "Instance" then
+			return
+		end
+		if ev.t == "dashfx" and ev.target:IsA("Model") then
+			dashFx(ev.target)
+		elseif ev.t == "dodge" then
+			dodgeText(ev.target)
+		end
+	end)
+	RunService.RenderStepped:Connect(update)
+end
+
+return Movement

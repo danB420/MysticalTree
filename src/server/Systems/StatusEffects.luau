@@ -57,6 +57,8 @@ local function refreshMovement(player: Player)
 		hum.WalkSpeed = baseWalk * (1 - slow)
 		hum.JumpHeight = BASE_JUMP
 	end
+	-- the client owns its character and sets WalkSpeed itself (sprint): this is the speed it builds on
+	char:SetAttribute("MoveSpeed", hum.WalkSpeed)
 	char:SetAttribute("Stunned", s.stun ~= nil)
 	char:SetAttribute("Slowed", s.slow ~= nil)
 	char:SetAttribute("Poisoned", s.poison ~= nil)

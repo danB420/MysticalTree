@@ -41,7 +41,7 @@ local RARITY_COLOR: { [string]: Color3 } = {
 	Secret = Color3.fromRGB(140, 255, 245),
 }
 local TIERS = { "Common", "Uncommon", "Rare", "Epic", "Legendary", "Mythic", "Secret" }
-local SLOT_KEYS = { basic = "LMB", signature = "E" }
+local SLOT_KEYS = { basic = "LMB", signature = "E", dash = "Ctrl" }
 
 local Menus = {}
 
@@ -450,20 +450,20 @@ local function buildHud()
 	bar.BackgroundTransparency = 1
 	bar.AnchorPoint = Vector2.new(0.5, 1)
 	bar.Position = UDim2.new(0.5, 0, 1, -92)
-	bar.Size = UDim2.fromOffset(2 * 110 + 20, 54)
+	bar.Size = UDim2.fromOffset(2 * 110 + 80 + 30, 54)
 	bar.Parent = gui
 	local layout = Instance.new("UIListLayout")
 	layout.FillDirection = Enum.FillDirection.Horizontal
 	layout.HorizontalAlignment = Enum.HorizontalAlignment.Center
 	layout.Padding = UDim.new(0, 10)
 	layout.Parent = bar
-	for _, slot in { "basic", "signature" } do
+	for _, slot in { "basic", "signature", "dash" } do
 		local f = Instance.new("TextButton")
 		f.Text = ""
 		f.AutoButtonColor = false
 		f.BackgroundColor3 = BG
 		f.BackgroundTransparency = 0.2
-		f.Size = UDim2.fromOffset(110, 54)
+		f.Size = UDim2.fromOffset(if slot == "dash" then 80 else 110, 54)
 		corner(f, 10)
 		f.Parent = bar
 		local key = label(f, SLOT_KEYS[slot], 12, DIM, true)
@@ -490,8 +490,11 @@ local function buildHud()
 		ring.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
 		ring.Parent = f
 		abilitySlots[slot] = { name = name, shade = shade, cd = cdText, ring = ring, wasCooling = false }
+		if slot == "dash" then
+			name.Text = "Dash"
+		end
 		-- touch: the slot itself is the button
-		local verb = if slot == "basic" then "Attack" else "Signature"
+		local verb = if slot == "basic" then "Attack" elseif slot == "dash" then "Dash" else "Signature"
 		Input.bindTouchButton(f, verb :: any)
 	end
 
@@ -865,7 +868,7 @@ function Menus.start()
 			local cooling = f > 0 and cd ~= nil and cd.duration > 1
 			s.cd.Text = if cooling and cd then string.format("%.0f", math.ceil(cd.untilT - now)) else ""
 			s.name.TextTransparency = if cooling then 0.6 else 0
-			if s.wasCooling and not cooling then
+			if s.wasCooling and not cooling and slot ~= "dash" then
 				-- ready again: a bright ring pulse and a soft chime
 				s.ring.Thickness = 4
 				s.ring.Transparency = 0

@@ -381,6 +381,10 @@ local function hitPlayer(a: Agent, player: Player, atk: AttackDef, from: Vector3
 	end
 	a.struck[player] = true
 	a.engageAt = os.clock()
+	if Character.isDodging(player) then -- dashed through it
+		Character.dodged(player)
+		return
+	end
 	Character.damage(player, a.species.attack * atk.damage, a.model)
 	if atk.knockback then
 		StatusEffects.apply(player, "Knockback", 0, atk.knockback, a.model, troot.Position - from)

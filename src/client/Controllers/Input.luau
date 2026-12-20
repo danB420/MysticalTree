@@ -10,7 +10,7 @@ local UserInputService = game:GetService("UserInputService")
 
 local Signal = require(game:GetService("ReplicatedStorage").Shared.Util.Signal)
 
-export type Verb = "Attack" | "Signature" | "Inventory" | "Stats" | "Interact" | "AimLock"
+export type Verb = "Attack" | "Signature" | "Inventory" | "Stats" | "Interact" | "AimLock" | "Dash" | "Sprint"
 
 local BINDINGS: { [Verb]: { Enum.KeyCode } } = {
 	Attack = { Enum.KeyCode.ButtonR2 },
@@ -18,7 +18,9 @@ local BINDINGS: { [Verb]: { Enum.KeyCode } } = {
 	Inventory = { Enum.KeyCode.B, Enum.KeyCode.DPadUp },
 	Stats = { Enum.KeyCode.C, Enum.KeyCode.DPadDown },
 	Interact = { Enum.KeyCode.F, Enum.KeyCode.ButtonX },
-	AimLock = { Enum.KeyCode.Q, Enum.KeyCode.ButtonL3 }, -- shift lock toggle (Shift itself is the engine sprint)
+	AimLock = { Enum.KeyCode.Q, Enum.KeyCode.ButtonL3 }, -- shift lock toggle
+	Dash = { Enum.KeyCode.LeftControl, Enum.KeyCode.ButtonB }, -- Controllers/Movement
+	Sprint = { Enum.KeyCode.LeftShift, Enum.KeyCode.ButtonL2 }, -- held (Controllers/Movement)
 }
 
 local Input = {}
@@ -62,6 +64,10 @@ local function verbOf(input: InputObject): Verb?
 		return "Attack"
 	end
 	return keyToVerb[input.KeyCode]
+end
+
+function Input.isHeld(verb: Verb): boolean
+	return held[verb] ~= nil
 end
 
 -- Touch: the button itself is the control.

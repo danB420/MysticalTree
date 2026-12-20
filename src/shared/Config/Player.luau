@@ -12,6 +12,16 @@ Player.RebirthLevel = 40 -- APPROVED
 -- Places where the test tools (class switch, level, finish hatches) are on for everyone: the DEV place only.
 Player.DevPlaceIds = table.freeze({ 131837294074861 })
 
+-- Sprint and dash (dan 2026-12-20). Characters are client-owned, so both run on the client; the server checks
+-- the dash cooldown, gives the dodge window and lets the movement check allow the burst.
+Player.SprintMultiplier = 1.45 -- hold Shift
+Player.Dash = table.freeze({
+	cooldown = 1.6, -- seconds
+	speed = 85, -- studs per second
+	duration = 0.2, -- seconds (about 17 studs)
+	iframes = 0.25, -- seconds of dodge: creature hits in this window miss
+})
+
 -- XP needed to go from level L to L+1 = Base * L ^ Exponent
 Player.XpCurve = table.freeze({ Base = 40, Exponent = 1.6 })
 
