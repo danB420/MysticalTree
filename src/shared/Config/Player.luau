@@ -9,6 +9,9 @@ Player.StatCapFraction = 0.65 -- APPROVED: one stat may hold at most 65% of avai
 Player.RespecAndClassChangeLevel = 40 -- APPROVED
 Player.RebirthLevel = 40 -- APPROVED
 
+-- Places where the test tools (class switch, level, finish hatches) are on for everyone: the DEV place only.
+Player.DevPlaceIds = table.freeze({ 131837294074861 })
+
 -- XP needed to go from level L to L+1 = Base * L ^ Exponent
 Player.XpCurve = table.freeze({ Base = 40, Exponent = 1.6 })
 

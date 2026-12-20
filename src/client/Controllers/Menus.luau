@@ -190,7 +190,7 @@ local function renderStats(snap: any)
 		)
 	end
 	if p.dev then
-		label(panelBody, "Studio test tools", 14, DIM, true)
+		label(panelBody, "Test tools (DEV place)", 14, DIM, true)
 		local r = row(panelBody, 40)
 		local list = Instance.new("UIListLayout")
 		list.FillDirection = Enum.FillDirection.Horizontal

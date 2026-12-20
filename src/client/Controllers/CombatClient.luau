@@ -338,8 +338,17 @@ local function aimPoint(): Vector3?
 		table.insert(ignore, wisps)
 	end
 	params.FilterDescendantsInstances = ignore
-	local hit = workspace:Raycast(ray.Origin, ray.Direction * 400, params)
-	return if hit then hit.Position else ray.Origin + ray.Direction * 120
+	-- only solid things count (leaves, bushes and effects don't), and the ray starts level with the player:
+	-- with the shift-lock shoulder camera, anything between the camera and the player gave an aim point
+	-- behind the player (dan 2026-12-20)
+	params.RespectCanCollide = true
+	local origin = ray.Origin
+	local root = rootOf(player.Character)
+	if root then
+		origin += ray.Direction * math.max(0, (root.Position - ray.Origin):Dot(ray.Direction))
+	end
+	local hit = workspace:Raycast(origin, ray.Direction * 400, params)
+	return if hit then hit.Position else origin + ray.Direction * 120
 end
 
 -- Unit direction from the chest to the point under the cursor (3D: the server flattens it for melee).

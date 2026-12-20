@@ -23,8 +23,10 @@ local XP_PER_HP = 0.4 -- PROVISIONAL: creature XP = max HP * this
 
 local Progression = {}
 
+-- Test tools (class switch, level, finish hatches): in Studio and on the DEV place for anyone who can join it
+-- (dan and his invited testers; dan 2026-12-20). Never on a production place.
 local function isDev(): boolean
-	return RunService:IsStudio()
+	return RunService:IsStudio() or table.find(PlayerConfig.DevPlaceIds, game.PlaceId) ~= nil
 end
 
 local function reequip(player: Player)
