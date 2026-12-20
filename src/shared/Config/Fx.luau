@@ -18,11 +18,11 @@ Fx.Sounds = table.freeze({
 	spirit = { id = SPELL, volume = 0.35, pitch = { 1.3, 1.45 } },
 	hurt = { id = IMPACT, volume = 0.55, pitch = { 0.6, 0.7 } },
 	alert = { id = SPELL, volume = 0.3, pitch = { 1.7, 1.7 } },
-	pickup = { id = SPELL, volume = 0.35, pitch = { 1.8, 1.9 } },
-	xp = { id = SPELL, volume = 0.2, pitch = { 2, 2.2 } },
-	seed = { id = SPELL, volume = 0.45, pitch = { 1.4, 1.4 } },
-	kill = { id = SPELL, volume = 0.5, pitch = { 0.75, 0.85 } },
-	ready = { id = SPELL, volume = 0.2, pitch = { 2.3, 2.3 } },
+	pickup = { id = 9116394545, volume = 0.35, pitch = { 1, 1.05 } }, -- Store: Magic Glows Soft Chiming 1
+	xp = { id = 9116394876, volume = 0.2, pitch = { 1.25, 1.35 } }, -- Store: Magic Glows Soft Chiming 2
+	seed = { id = 8807795651, volume = 0.45, pitch = { 1, 1 } }, -- Store: Fairy dust magic
+	kill = { id = 9125989548, volume = 0.4, pitch = { 1.05, 1.15 } }, -- Store: Spirit Whoosh airy
+	ready = { id = 9116395089, volume = 0.2, pitch = { 1.5, 1.5 } }, -- Store: Magic Glows Soft Chiming 4
 })
 
 Fx.HitStop = 0.05 -- seconds the attacker's animation and the target freeze on a hit
