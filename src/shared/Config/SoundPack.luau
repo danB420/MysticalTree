@@ -11,7 +11,7 @@ SoundPack.Atlases = table.freeze({
 	loop = 93066552824006,
 	ui = 124178024495353,
 	creatures = 132915713335228,
-	steps = 0, -- atlas_steps.wav (footsteps, added by hand 2026-12-20: _scripts/steps.py; not in build_atlas.py)
+	steps = 134747030296640, -- atlas_steps.wav (footsteps, added by hand 2026-12-20: _scripts/steps.py; not in build_atlas.py)
 })
 
 SoundPack.Loops = table.freeze({
