@@ -198,7 +198,7 @@ local function build()
 	close.Position = UDim2.new(1, -12, 0, 12)
 	close.Size = UDim2.fromOffset(30, 30)
 	close.BackgroundColor3 = BG
-	close.Text = "✕"
+	close.Text = "X"
 	close.TextSize = 16
 	close.TextColor3 = DIM
 	close.Font = Enum.Font.GothamBold
