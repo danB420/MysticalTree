@@ -93,7 +93,9 @@ local function step()
 		return
 	end
 	Targeting.current = target
+	-- a Highlight with no Adornee outlines its Parent: keep it disabled (and parented to an empty folder)
 	highlight.Adornee = target
+	highlight.Enabled = target ~= nil
 	if target then
 		highlight.FillTransparency = 1
 		highlight.OutlineTransparency = 1
@@ -111,7 +113,11 @@ function Targeting.start()
 	highlight.DepthMode = Enum.HighlightDepthMode.Occluded
 	highlight.FillTransparency = 1
 	highlight.OutlineTransparency = 1
-	highlight.Parent = workspace
+	highlight.Enabled = false
+	local holder = Instance.new("Folder")
+	holder.Name = "TargetHighlight"
+	holder.Parent = workspace
+	highlight.Parent = holder
 	RunService.RenderStepped:Connect(step)
 end
 
