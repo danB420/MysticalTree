@@ -7,11 +7,12 @@
 local AssetService = game:GetService("AssetService")
 local ServerStorage = game:GetService("ServerStorage")
 
-local VEINS, TEXTURES = 83906586826617, 76016075948491
+local VEINS = 139789514451459
+local BARK = { 115733432831513, 78090357257484 } -- final bark textures (tools/forestkit/barkfinal.py)
 local CORE, CORE_GLOW = "rbxassetid://111383912311414", "rbxassetid://78419824551973"
--- plain white: without a roughness map Studio invents one, which shone as pale triangles in the bark
+-- plain white roughness for the ridges and the core
 local MATT = "rbxassetid://125745837162124"
-local CEDAR_RIDGE = 55.2786 -- height in studs: gives the scale of the file
+local CEDAR_RIDGE = 55.1209 -- height in studs: gives the scale of the file
 local GREEN = Color3.fromRGB(52, 220, 158)
 local RIDGE, RIDGE_GLOW = "rbxassetid://125965509753588", "rbxassetid://102622356006589"
 -- trunk colour of each tree over the mean of the ridge bark (tools/forestkit/ridgetex.py)
@@ -98,7 +99,7 @@ end
 
 local function keyOf(sa: SurfaceAppearance): string
 	local mask = (sa :: any).EmissiveMaskContent
-	return sa.ColorMap .. "|" .. tostring(mask and mask.Uri)
+	return sa.ColorMap .. "|" .. tostring(mask and mask.Uri) .. "|" .. sa.RoughnessMap
 end
 
 local function publish(kit: Instance)
@@ -127,7 +128,7 @@ local function publish(kit: Instance)
 			local new: any = Instance.new("SurfaceAppearance")
 			new.ColorMap = old.ColorMap
 			new.EmissiveMaskContent = (old :: any).EmissiveMaskContent
-			new.RoughnessMap = if (parent.Parent :: Instance).Name == "WaterSheet" then "" else MATT
+			new.RoughnessMap = old.RoughnessMap
 			new.Parent = parent
 			for _ = 1, 8 do
 				task.wait(1)
@@ -161,20 +162,28 @@ local function surface(p: MeshPart, colour: string, glow: string)
 	sa.EmissiveMaskContent = Content.fromUri(glow)
 	sa.EmissiveTint = GREEN
 	sa.EmissiveStrength = 0
+	sa.RoughnessMap = MATT
 	sa.Parent = p
 end
 
 return function(): string
 	local kit = ServerStorage:FindFirstChild("ForestKit") :: Folder
-	local tex: { [string]: string } = {}
-	local sheet = AssetService:LoadAssetAsync(TEXTURES)
-	for _, d in sheet:GetDescendants() do
-		if d:IsA("MeshPart") then
-			local sa = d:FindFirstChildOfClass("SurfaceAppearance")
-			tex[d.Name] = if sa and sa.ColorMap ~= "" then sa.ColorMap else d.TextureID
+	-- The bark uses a plain texture: Roblox failed to process about half of the texture packs, and those trunks turned
+	-- grey for everybody. The textures have the bark tint baked in and no transparent holes.
+	local bark: { [string]: string } = {}
+	for _, id in BARK do
+		local sheet = AssetService:LoadAssetAsync(id)
+		for _, d in sheet:GetDescendants() do
+			if d:IsA("MeshPart") then
+				local sa = d:FindFirstChildOfClass("SurfaceAppearance")
+				local name = string.match(d.Name, "^(%a+)_Bark$")
+				if name then
+					bark[name] = if sa and sa.ColorMap ~= "" then sa.ColorMap else d.TextureID
+				end
+			end
 		end
+		sheet:Destroy()
 	end
-	sheet:Destroy()
 	local old = kit:FindFirstChild("GroundVein")
 	if old then
 		old:Destroy()
@@ -185,13 +194,26 @@ return function(): string
 				c:Destroy()
 			end
 		end
-		local halo = tex[m.Name .. "_Halo"]
-		local trunk = m:FindFirstChild("Trunk")
-		local sa: any = trunk and trunk:FindFirstChildOfClass("SurfaceAppearance")
-		if halo and sa then
-			sa.EmissiveMaskContent = Content.fromUri(halo)
-			sa.EmissiveTint = GREEN
-			sa.EmissiveStrength = 0
+		local trunk = m:FindFirstChild("Trunk") :: MeshPart?
+		if trunk and bark[m.Name] then
+			trunk.TextureID = bark[m.Name]
+			for _, c in trunk:GetChildren() do
+				if c:IsA("SurfaceAppearance") then
+					c:Destroy()
+				end
+			end
+		elseif trunk then
+			warn("no bark texture for", m.Name)
+		end
+		for _, c in m:GetDescendants() do -- the packs with a roughness map were the ones that failed
+			if
+				c:IsA("SurfaceAppearance")
+				and (string.match(m.Name, "^Mush") or m.Name == "Fairy")
+				and c.RoughnessMap ~= ""
+			then
+				c.RoughnessMap = ""
+				c:SetAttribute("Packed", nil)
+			end
 		end
 	end
 	local pack = AssetService:LoadAssetAsync(VEINS)

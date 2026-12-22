@@ -516,13 +516,14 @@ local function prepareKit()
 				p.CastShadow = not (SMALL[m.Name] or colour or vein or p.Name == "Ridge") or m.Name == "Bush"
 				-- under a SurfaceAppearance the material only sets the gloss: Fabric is matt, plastic shone in grey facets
 				p.Material = if m.Name == "WaterSheet"
+						or not p:FindFirstChildOfClass("SurfaceAppearance")
 					then Enum.Material.SmoothPlastic
 					else Enum.Material.Fabric
 				local sa: any = p:FindFirstChildOfClass("SurfaceAppearance")
 				if sa and vein then
 					sa.Color = Color3.new(1, 1, 1)
 					sa.EmissiveStrength = 0
-				elseif sa and (p.Name == "Trunk" or p.Name == "Ridge") then
+				elseif sa and p.Name == "Ridge" then
 					local t = (p:GetAttribute("Tint") or Vector3.one) :: Vector3
 					sa.Color = Color3.fromRGB(
 						math.min(178 * t.X, 255),
