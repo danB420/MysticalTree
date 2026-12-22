@@ -130,6 +130,8 @@ local function devCommand(player: Player, cmd: string, arg: any)
 			data.player.stats[n] = 0
 		end
 		Character.applyStats(player)
+	elseif cmd == "phase" then -- 0 = the clock runs, 1 = always day, 2 = always night
+		workspace:SetAttribute("ForcePhase", if arg == 1 then "Day" elseif arg == 2 then "Night" else nil)
 	elseif cmd == "finishHatch" then
 		for _, slot in data.hatchery.slots do
 			slot.progress = slot.required -- Seeds' tick marks it done within a second

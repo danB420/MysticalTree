@@ -92,27 +92,54 @@ end
 
 -- Drops ------------------------------------------------------------------------------------------------
 
-local function onDefeated(a: Creatures.Agent, killer: Player?)
-	if not killer or killer.Parent ~= Players then
-		return
+local function drop(owner: Player, speciesId: string, at: Vector3)
+	local def = SpeciesDefs[speciesId]
+	-- seeds lie on the ground, also when the creature died in the air
+	local params = RaycastParams.new()
+	params.RespectCanCollide = true
+	local skip: { Instance } = {}
+	for _, p in Players:GetPlayers() do
+		if p.Character then
+			table.insert(skip, p.Character)
+		end
 	end
+	local world = Workspace:FindFirstChild("World")
+	local beasts = world and world:FindFirstChild("Creatures")
+	if beasts then
+		table.insert(skip, beasts)
+	end
+	params.FilterDescendantsInstances = skip
+	local hit = Workspace:Raycast(at + Vector3.new(0, 2, 0), Vector3.new(0, -300, 0), params)
+	local pos = if hit then hit.Position + Vector3.new(0, 1.6, 0) else at
 	local id = newId()
-	local pos = a.root.Position
 	drops[id] = {
 		id = id,
-		owner = killer,
-		speciesId = a.species.id,
+		owner = owner,
+		speciesId = speciesId,
 		pos = pos,
 		expires = os.clock() + SeedConfig.DropLifetimeSeconds,
 	}
-	event(killer, {
+	event(owner, {
 		t = "drop",
 		id = id,
 		pos = pos,
-		speciesId = a.species.id,
-		name = a.species.displayName,
+		speciesId = speciesId,
+		name = def and def.displayName or "Soul",
 		lifetime = SeedConfig.DropLifetimeSeconds,
 	})
+end
+
+local function onDefeated(a: Creatures.Agent, killer: Player?)
+	if killer and killer.Parent == Players then
+		drop(killer, a.species.id, a.root.Position)
+	end
+end
+
+-- A Soul Seed that was earned without a fight (the fairy dance).
+function Seeds.gift(player: Player, speciesId: string, at: Vector3)
+	if player.Parent == Players and SpeciesDefs[speciesId] then
+		drop(player, speciesId, at)
+	end
 end
 
 local function claim(player: Player, dropId: string)

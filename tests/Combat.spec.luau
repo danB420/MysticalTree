@@ -25,7 +25,9 @@ return {
 	end,
 	["every species attacks slower than its windup"] = function(expect)
 		for id, s in Species do
-			expect.truthy(s.attackCooldown > s.attackWindup, id)
+			for _, atk in s.attacks do
+				expect.truthy(atk.cooldown > atk.windup, `{id}.{atk.id}`)
+			end
 		end
 	end,
 }

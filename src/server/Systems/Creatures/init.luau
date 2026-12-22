@@ -38,9 +38,13 @@ local STAGGER_FRACTION = 0.15 -- one hit this big (of max HP) interrupts an inte
 local STAGGER_SECONDS = 0.6
 local ATTACK_GAP = 0.6 -- minimum time between two attacks of one creature
 local REACTION_MIN, REACTION_MAX = 0.3, 1
+local FLY_ROOT = 2.4 -- a flyer's root height above its feet (tools/worldgen/ForestCreatures)
 local HOVER_HEIGHT = 13 -- flyers circle this high above their target
 local FLUSH_LIMIT = 3 -- a flyer flushed this many times in FLUSH_WINDOW by one player turns on them
 local FLUSH_WINDOW = 60
+local FLUSH_GAP = 4 -- seconds before the same player counts as disturbing it again
+local WANDER_STUCK, RETURN_STUCK = 12, 15 -- seconds before a blocked creature gives up (no pathfinding yet)
+local VARIANT_CHANCE = 0.35 -- share of creatures that spawn in their second colour (<modelName>_B)
 local THREAT_SWITCH = 1.3 -- a new attacker needs 30% more threat to pull the creature
 
 export type State = "Idle" | "Wander" | "Chase" | "Windup" | "Strike" | "Recover" | "Flee" | "Return" | "Dead"
@@ -73,6 +77,8 @@ export type Agent = {
 	flushBy: Player?,
 	flushCount: number,
 	flushStart: number,
+	flushLast: number,
+	stateAt: number,
 	radius: number,
 	threat: { [Player]: number },
 	slowUntil: number,
@@ -96,13 +102,14 @@ local function flatDist(a: Vector3, b: Vector3): number
 	return flat(a - b).Magnitude
 end
 
-local function groundAt(x: number, z: number): Vector3?
+-- Ground under (x, z), and whether that is open water.
+local function groundAt(x: number, z: number): (Vector3?, boolean)
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Exclude
 	params.FilterDescendantsInstances = { folder }
 	params.RespectCanCollide = true
 	local hit = Workspace:Raycast(Vector3.new(x, 400, z), Vector3.new(0, -800, 0), params)
-	return hit and hit.Position
+	return hit and hit.Position, hit ~= nil and hit.Material == Enum.Material.Water
 end
 
 local function rootOf(player: Player?): BasePart?
@@ -147,6 +154,9 @@ local function segDist(p: Vector3, a: Vector3, b: Vector3): number
 end
 
 local function setState(a: Agent, s: State)
+	if a.state ~= s then
+		a.stateAt = os.clock()
+	end
 	a.state = s
 	a.model:SetAttribute("State", s)
 end
@@ -159,7 +169,7 @@ local function heal(a: Agent, fraction: number)
 	end
 end
 
--- Perches: the top of each tree canopy near home (trees are models holding a TrunkMesh collider).
+-- Perches: the top of each tree crown near home (the world generator stores it as attribute PerchHeight).
 local treeTops: { Vector3 }? = nil
 local function allTreeTops(): { Vector3 }
 	if treeTops then
@@ -168,19 +178,10 @@ local function allTreeTops(): { Vector3 }
 	local tops = {}
 	local world = Workspace:FindFirstChild("World")
 	if world then
-		local params = RaycastParams.new()
-		params.FilterType = Enum.RaycastFilterType.Include
-		params.RespectCanCollide = false
 		for _, d in world:GetDescendants() do
-			if d.Name == "TrunkMesh" and d.Parent and d.Parent:IsA("Model") then
-				local tree = d.Parent :: Model
-				local cf, size = tree:GetBoundingBox()
-				params.FilterDescendantsInstances = { tree }
-				local from = Vector3.new(cf.X, cf.Y + size.Y / 2 + 5, cf.Z)
-				local hit = Workspace:Raycast(from, Vector3.new(0, -size.Y, 0), params)
-				if hit then
-					table.insert(tops, hit.Position)
-				end
+			local h = d:GetAttribute("PerchHeight")
+			if type(h) == "number" and d:IsA("Model") then
+				table.insert(tops, d:GetPivot().Position + Vector3.new(0, h, 0))
 			end
 		end
 	end
@@ -198,8 +199,8 @@ local function perchesNear(home: Vector3, radius: number): { Vector3 }
 	return out
 end
 
-local function perchPoint(a: Agent, p: Vector3): Vector3
-	return p + Vector3.new(0, a.species.heightStuds * 0.45, 0)
+local function perchPoint(p: Vector3): Vector3
+	return p + Vector3.new(0, FLY_ROOT, 0)
 end
 
 local function pickPerch(a: Agent, awayFrom: Vector3?): Vector3?
@@ -216,7 +217,7 @@ local function pickPerch(a: Agent, awayFrom: Vector3?): Vector3?
 			best, bestScore = p, score
 		end
 	end
-	return best and perchPoint(a, best)
+	return best and perchPoint(best)
 end
 
 -- Templates ----------------------------------------------------------------------------------------------
@@ -239,13 +240,17 @@ local function spawnAgent(def: SpeciesDef, home: Vector3)
 		return
 	end
 	nextId += 1
-	local model = tpl:Clone()
+	local variant = if rng:NextNumber() < VARIANT_CHANCE
+		then (tpl.Parent :: Instance):FindFirstChild(def.modelName .. "_B")
+		else nil
+	local model = (if variant and variant:IsA("Model") then variant else tpl):Clone()
+	model.Name = def.modelName
 	local root = model.PrimaryPart :: BasePart
 	local perches = if def.locomotion == "Fly" then perchesNear(home, def.wanderRadius) else nil
 	local start = CFrame.new(home + Vector3.new(0, def.heightStuds / 2 + 0.5, 0))
 	if perches and #perches > 0 then
 		local p = perches[rng:NextInteger(1, #perches)]
-		start = CFrame.new(p + Vector3.new(0, def.heightStuds * 0.45, 0))
+		start = CFrame.new(p + Vector3.new(0, FLY_ROOT, 0))
 	end
 	model:PivotTo(start * CFrame.Angles(0, rng:NextNumber(0, math.pi * 2), 0))
 	model:SetAttribute("SpeciesId", def.id)
@@ -292,6 +297,8 @@ local function spawnAgent(def: SpeciesDef, home: Vector3)
 		flushBy = nil,
 		flushCount = 0,
 		flushStart = 0,
+		flushLast = 0,
+		stateAt = now,
 		radius = math.max(2, def.heightStuds * 0.3),
 		threat = {},
 		slowUntil = 0,
@@ -650,8 +657,8 @@ local function wander(a: Agent, now: number)
 	end
 	local ang = rng:NextNumber(0, math.pi * 2)
 	local r = rng:NextNumber(def.wanderRadius * 0.3, def.wanderRadius)
-	local g = groundAt(a.home.X + math.cos(ang) * r, a.home.Z + math.sin(ang) * r)
-	if g then
+	local g, wet = groundAt(a.home.X + math.cos(ang) * r, a.home.Z + math.sin(ang) * r)
+	if g and not wet then -- nobody strolls into the lake
 		Mover.moveTo(a.body, g, def.walkSpeed)
 		setState(a, "Wander")
 	end
@@ -668,7 +675,8 @@ local function think(a: Agent, now: number)
 	end
 	if state == "Idle" or state == "Wander" then
 		heal(a, IDLE_REGEN_PER_SECOND * TICK)
-		if state == "Wander" and Mover.arrived(a.body, 2) then
+		if state == "Wander" and (Mover.arrived(a.body, 2) or now - a.stateAt > WANDER_STUCK) then
+			Mover.stop(a.body)
 			setState(a, "Idle")
 		end
 		if def.aggression == "Aggressive" then
@@ -694,6 +702,10 @@ local function think(a: Agent, now: number)
 				if a.flushBy ~= p or now - a.flushStart > FLUSH_WINDOW then
 					a.flushBy, a.flushCount, a.flushStart = p, 0, now
 				end
+				if now - a.flushLast < FLUSH_GAP then
+					return -- still the same disturbance
+				end
+				a.flushLast = now
 				a.flushCount += 1
 				if a.flushCount >= FLUSH_LIMIT then
 					a.flushCount = 0
@@ -761,6 +773,17 @@ local function think(a: Agent, now: number)
 			table.clear(a.threat)
 			a.alerted = false
 			a.fled = false
+			setState(a, "Idle")
+		elseif now - a.stateAt > RETURN_STUCK then
+			-- blocked on the way home: settle here if someone is watching, else go straight home
+			if nearestPlayer(pos, 90, false) then
+				a.home = pos
+			else
+				a.model:PivotTo(CFrame.new(a.home + Vector3.new(0, def.heightStuds / 2 + 0.5, 0)))
+			end
+			Mover.stop(a.body)
+			table.clear(a.threat)
+			a.alerted, a.fled = false, false
 			setState(a, "Idle")
 		elseif not a.body.dest then
 			Mover.moveTo(a.body, a.home, def.walkSpeed * 1.4)

@@ -228,6 +228,15 @@ SoundPack.Creatures = table.freeze({
 	ef_golden_barn_owl = {
 		attacks = { ["Talon Dive"] = "owl_talon_dive" },
 	},
+	ef_foxcat = {
+		attacks = { ["Agile Jump"] = "rabbit_pounce", ["Claw Swipe"] = "deer_antler_jab" },
+	},
+	ef_mutated_tail_squirrel = {
+		attacks = { ["Branch Swipe"] = "rabbit_kick", Nip = "deer_antler_jab" },
+	},
+	ef_prancy = {
+		attacks = { ["Graceful Leap"] = "rabbit_pounce", ["Hoof Kick"] = "rabbit_kick" },
+	},
 } :: { [string]: Voice })
 
 SoundPack.CreatureVolume = 0.55
@@ -239,13 +248,13 @@ SoundPack.AmbienceVolume = 0.12 -- the wind bed was far too loud at 0.35
 SoundPack.Biomes = table.freeze({
 	EnchantedForest = table.freeze({
 		minR = 278, -- outer edge of the ring river (safe-zone border)
-		maxR = 1500,
+		maxR = 1070,
 		halfAngle = 45, -- degrees either side of +X
 		music = "music_forest",
 		beds = table.freeze({ "amb_forest", "amb_lake" }),
 	}),
 })
-SoundPack.LakeCenter = Vector3.new(730.6, 0, 295.2) -- worldgen LAKE = polar(788, 22)
-SoundPack.LakeRadius = 260
+SoundPack.LakeCenter = Vector3.new(654.9, 0, 11.4) -- worldgen EnchantedForest LAKE = polar(655, 1)
+SoundPack.LakeRadius = 165
 
 return SoundPack

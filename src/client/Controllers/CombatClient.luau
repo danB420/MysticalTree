@@ -760,7 +760,7 @@ function CombatClient.start()
 			CombatClient.Cooldown[ev.slot] = { untilT = os.clock() + d, duration = d }
 			return
 		elseif
-			(t == "bolt" or t == "arrow" or t == "markbolt" or t == "swing")
+			(t == "bolt" or t == "arrow" or t == "markbolt" or (t == "swing" and not ev.sig))
 			and target == player.Character
 		then
 			return -- already drawn by predictBasic

@@ -263,7 +263,7 @@ local function doLunge(player: Player, w: WeaponDef, ab: AbilityDef, root: BaseP
 	})
 	task.delay(seconds, function()
 		local origin = root.Position
-		Net.fireAll("CombatEvent", { t = "swing", target = root.Parent, combo = 3, heavy = true })
+		Net.fireAll("CombatEvent", { t = "swing", target = root.Parent, combo = 3, heavy = true, sig = true })
 		for _, a in Creatures.query(origin, ab.radius or 8) do
 			if Damage.inArc(origin, aim, a.root.Position, 160) then
 				hitCreature(player, a, w.damage * ab.damage * d.powerMult, ab, origin, "sig")

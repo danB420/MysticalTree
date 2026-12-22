@@ -636,9 +636,10 @@ local function removeDrop(id: any)
 end
 
 local lastAuto = 0
+local bagFullUntil = 0 -- after a "full" answer, wait before asking again
 local function autoClaim()
 	local now = os.clock()
-	if now - lastAuto < 0.3 then
+	if now - lastAuto < 0.3 or now < bagFullUntil then
 		return
 	end
 	lastAuto = now
@@ -773,6 +774,7 @@ local function onSeedEvent(ev: any)
 	elseif t == "teamfull" then
 		toast("Your team is full. Unequip a creature first.", RARITY_COLOR.Legendary)
 	elseif t == "full" then
+		bagFullUntil = os.clock() + 8
 		toast("Seed bag full. Bank your seeds at the Seed Vault.", RARITY_COLOR.Legendary)
 	elseif t == "lost" then
 		for id in drops do

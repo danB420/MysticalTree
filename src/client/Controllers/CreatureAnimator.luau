@@ -77,6 +77,12 @@ local function pose(e: Entry, t: number): CreatureMotion.Pose?
 		return CreatureMotion.deer(state, t, speed)
 	elseif e.style == "rabbit" then
 		return CreatureMotion.rabbit(state, t, speed)
+	elseif e.style == "foxcat" then
+		return CreatureMotion.foxcat(state, t, speed)
+	elseif e.style == "squirrel" then
+		return CreatureMotion.squirrel(state, t, speed)
+	elseif e.style == "stagling" then
+		return CreatureMotion.stagling(state, t, speed)
 	elseif e.style == "owl" then
 		local s = OWL_POSE[state] or "Fly"
 		if s == "Fly" and speed < 3 and state == "Wander" then
