@@ -10,8 +10,8 @@ local function id(n: string): string
 end
 
 local TREES, SPECIES, PROPS, VEINS, TEXTURES =
-	122608943986124, 132407569151231, 136709282907013, 135499020783482, 110238388973023
-local HALO_TINT = Color3.fromRGB(96, 214, 255)
+	122608943986124, 132407569151231, 136709282907013, 105264784334541, 110238388973023
+local HALO_TINT = Color3.fromRGB(52, 190, 226)
 local ATLAS, GLOW = id("100512499013118"), id("82025688692114")
 -- FBX imports are clamped to 2048 studs: the known size of one mesh gives each file's scale
 local BARK: { [string]: string } = {

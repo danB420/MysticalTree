@@ -15,29 +15,29 @@ local RATE = 1 / 15
 local RANGE = 230 -- studs from the camera; veins further away hold a steady glow
 local RESCAN = 1 -- seconds between distance checks
 local STEPS = 32
-local HALO = 2.6 -- strength of the light in the bark at night
+local HALO = 12 -- strength of the light in the bark at night
 local LIGHTS, LIGHT_RANGE, LIGHT_BRIGHT = 8, 26, 0.9
 local LIGHT_COLOUR = Color3.fromRGB(120, 226, 230)
 
 -- { by day at rest, by day lit, by night at rest, by night lit }
 local HUES: { { Color3 } } = {
 	{ -- turquoise
-		Color3.fromRGB(74, 96, 84),
-		Color3.fromRGB(116, 176, 160),
-		Color3.fromRGB(24, 98, 100),
-		Color3.fromRGB(104, 246, 220),
+		Color3.fromRGB(60, 72, 56),
+		Color3.fromRGB(72, 104, 92),
+		Color3.fromRGB(27, 88, 88),
+		Color3.fromRGB(120, 234, 214),
 	},
 	{ -- cyan blue
-		Color3.fromRGB(76, 94, 94),
-		Color3.fromRGB(116, 164, 178),
-		Color3.fromRGB(28, 90, 118),
-		Color3.fromRGB(104, 206, 255),
+		Color3.fromRGB(60, 70, 64),
+		Color3.fromRGB(70, 98, 104),
+		Color3.fromRGB(29, 78, 100),
+		Color3.fromRGB(110, 190, 238),
 	},
 	{ -- lavender
-		Color3.fromRGB(92, 88, 104),
-		Color3.fromRGB(150, 144, 186),
-		Color3.fromRGB(66, 64, 116),
-		Color3.fromRGB(186, 172, 255),
+		Color3.fromRGB(70, 64, 70),
+		Color3.fromRGB(88, 82, 100),
+		Color3.fromRGB(66, 61, 103),
+		Color3.fromRGB(172, 160, 238),
 	},
 }
 -- turquoise and blue drift into each other along the way
@@ -110,18 +110,26 @@ function VeinPulse.start()
 	for _, m in world:GetDescendants() do
 		track(m)
 	end
-	world.DescendantAdded:Connect(function(m)
-		if m:IsA("Model") then
-			task.defer(track, m) -- its parts stream in with it
-		end
-	end)
-	world.DescendantRemoving:Connect(function(m)
+	-- trees stream in and out piece by piece, so any vein that comes or goes has its tree read again
+	local function forget(m: Instance)
 		local v = veins[m]
 		if v and v.light then
 			(v.light.Parent :: Instance):Destroy()
 		end
 		veins[m] = nil
-	end)
+	end
+	local dirty: { [Instance]: boolean } = {}
+	local function touch(d: Instance)
+		local m = if d:IsA("Model") then d else d.Parent
+		if d:IsA("SurfaceAppearance") and m then
+			m = m.Parent
+		end
+		if m and m:GetAttribute("Veins") then
+			dirty[m] = true
+		end
+	end
+	world.DescendantAdded:Connect(touch)
+	world.DescendantRemoving:Connect(touch)
 
 	-- a few lights wander to the closest strong trees
 	local function relight(eye: Vector3)
@@ -170,6 +178,13 @@ function VeinPulse.start()
 		local sweep = scan >= RESCAN
 		if sweep then
 			scan = 0
+			for m in dirty do
+				forget(m)
+				if m:IsDescendantOf(world) then
+					track(m)
+				end
+			end
+			table.clear(dirty)
 			for h, c in HUES do
 				local rest, lit = c[1]:Lerp(c[3], level), c[2]:Lerp(c[4], level)
 				for i = 0, STEPS do

@@ -514,10 +514,15 @@ local function prepareKit()
 				p.CanQuery = solid
 				p.CanTouch = false
 				p.CastShadow = not (SMALL[m.Name] or colour or vein) or m.Name == "Bush"
-				p.Material = if vein then Enum.Material.Neon else Enum.Material.SmoothPlastic
+				-- under a SurfaceAppearance the material only sets the gloss: Fabric is matt, plastic shone in grey facets
+				p.Material = if vein
+					then Enum.Material.Neon
+					elseif m.Name == "WaterSheet" then Enum.Material.SmoothPlastic
+					else Enum.Material.Fabric
 				local sa: any = p:FindFirstChildOfClass("SurfaceAppearance")
 				if sa and p.Name == "Trunk" then
-					sa.Color = Color3.fromRGB(196, 200, 220)
+					sa.Color = Color3.fromRGB(178, 206, 214)
+					sa.EmissiveTint = Color3.fromRGB(52, 190, 226)
 					sa.EmissiveStrength = 0
 				elseif sa and colour then
 					-- the light is painted in the texture, so the whole pattern shines, not a flat colour over it
@@ -686,7 +691,7 @@ local function tree(
 		local q = ground(x + math.cos(a * 1.05) * foot * 0.7, z + math.sin(a * 1.05) * foot * 0.7)
 		low = math.min(low, q.Y)
 	end
-	if g.Y - low > foot * 0.8 then
+	if g.Y - low > foot * 0.3 + 1 then -- too steep: roots would hang in the air
 		return nil
 	end
 	claim(x, z, foot * 0.5)
@@ -969,8 +974,8 @@ function EF.compose(): string
 	): (number?, number?)
 		for _, kind in kinds do
 			if kit:FindFirstChild(kind) then
-				for _ = 1, 40 do
-					local x, z = randIn(c, spread)
+				for try = 1, 160 do -- look a little further away each time
+					local x, z = randIn(c, spread * (0.6 + try / 80))
 					if tree(kind, x, z, s, 1, yaw) then
 						return x, z
 					end
@@ -980,12 +985,27 @@ function EF.compose(): string
 		end
 		return nil, nil
 	end
-	-- 1 an enormous willow over a glowing pond
-	do
-		local q = PONDS[5]
-		local a = 2.1
-		local d = q.r + 20
-		hero({ "WillowGrand", "WillowA" }, q.c + Vector3.new(math.cos(a) * d, 0, math.sin(a) * d), 9, 1.3)
+	-- 1 an enormous willow over a glowing pond, on whichever bank has room for it
+	for _, i in { 5, 2, 1, 7 } do
+		local q = PONDS[i]
+		local found = false
+		for step = 0, 11 do
+			local a = 2.1 + step * 0.52
+			local d = q.r + 15 + (step % 3) * 4
+			local x = hero(
+				{ "WillowGrand", "WillowA" },
+				q.c + Vector3.new(math.cos(a) * d, 0, math.sin(a) * d),
+				5,
+				1.2 - step * 0.02
+			)
+			if x then
+				found = true
+				break
+			end
+		end
+		if found then
+			break
+		end
 	end
 	-- 2 the oldest tree, its roots running far through the ground
 	do
@@ -2018,15 +2038,16 @@ function EF.veins(): number
 	local n = 0
 	for _, t in trees do
 		local m = t[7] :: Model
-		if m:GetAttribute("Veins") and t[3] > 12 and RNG:NextNumber() < 0.55 then
+		if m:GetAttribute("Veins") and t[3] > 12 and RNG:NextNumber() < 0.35 then
 			local a = RNG:NextNumber(0, 6.283)
 			for _ = 1, RNG:NextInteger(1, 3) do
 				a += RNG:NextNumber(1.4, 2.8)
 				local dir = a
 				local d = (t[3] :: number) * RNG:NextNumber(0.75, 0.95)
 				local p = Vector2.new(t[1] + math.cos(dir) * d, t[2] + math.sin(dir) * d)
-				local steps = RNG:NextInteger(4, 11)
-				local w = RNG:NextNumber(0.8, 1.5)
+				local steps = RNG:NextInteger(3, 7)
+				local w = RNG:NextNumber(0.45, 0.8)
+				local bend = RNG:NextNumber(-0.14, 0.14)
 				local hold = Instance.new("Model")
 				hold.Name = "GroundVein"
 				hold:SetAttribute("Veins", (m:GetAttribute("Veins") :: number) * 0.8)
@@ -2045,11 +2066,16 @@ function EF.veins(): number
 					local thin = w * (1 - 0.65 * i / steps)
 					v.Name = string.format("Vein%02d", 1 + (-math.round((i + 1) * 5.2 / 4.5)) % 10) -- the light runs towards the tree
 					v.Size = Vector3.new(v.Size.X * 1.0, v.Size.Y * thin, v.Size.Z * thin)
-					v.CFrame = CFrame.fromMatrix((g0 + g1) / 2 + nrm * 0.02, along, side:Cross(along))
+					v.CFrame = CFrame.fromMatrix(
+						(g0 + g1) / 2 - nrm * (0.02 + 0.05 * RNG:NextNumber()),
+						along,
+						side:Cross(along)
+					)
 					v.Parent = hold
 					n += 1
 					p = q
-					dir += RNG:NextNumber(-0.5, 0.5)
+					bend = math.clamp(bend + RNG:NextNumber(-0.12, 0.12), -0.24, 0.24)
+					dir += bend -- soft curves, like a root
 				end
 				hold.Parent = into("LifeVeins")
 			end

@@ -15,7 +15,7 @@ CFG={'AncientTree':(10,.31,.055,1.05,.26,6800),'WillowGrand':(9,.27,.050,1.0,.28
  'RootArchA':(4,.21,.040,.95,.34,1600),'RootArchB':(4,.21,.040,.95,.34,1600),'ArchC':(3,.15,.034,.9,.38,850),'Tangle':(5,.14,.030,.8,.34,1000),'LogA':(2,.13,.030,.6,.5,480)}
 FLAT=('RootArchA','RootArchB','ArchC','Tangle','LogA'); GREAT=('AncientTree','WillowGrand','Oak','Cedar','Yew','Stilt')
 def run(n):
-    T.fresh(); mains,R0,fork,LF,HID,budget=CFG[n]; flat=n in FLAT
+    T.fresh(); mains,R0,fork,LF,HID,budget=CFG[n]; R0*=.72; flat=n in FLAT
     with bpy.data.libraries.load(KIT+n+'.blend') as (a,b): b.objects=[o for o in a.objects if not o.endswith('_Leaves')]
     me=[o for o in b.objects if o and o.type=='MESH'][0].data; me.calc_loop_triangles(); V=coords(me); Tr=[t.vertices[:] for t in me.loop_triangles]
     bvh=BVHTree.FromPolygons([tuple(v) for v in V],Tr); rng=np.random.default_rng(sum(map(ord,n))+11); H=V[:,2].max(); grid={}; lines=[]
@@ -36,7 +36,7 @@ def run(n):
                 rad=np.hypot(q[0],q[1]); inw=np.array([-q[0],-q[1],0])/(rad+1e-6); g=np.clip((rad-foot*.55)/(foot*.5),0,1)*np.clip(1.4-q[2]/(H*.10),0,1); up=np.array([0,0,1.])*(1-.15*g)+inw*g*.9      # along the crest of the root, then up the trunk
             side=np.cross(nm,up); side/=np.linalg.norm(side)+1e-6
             d=d*.86+up*.13+side*amp*.34*wob(s,ph,f*2); d-=nm*d.dot(nm); d/=np.linalg.norm(d)+1e-6; p=q+d*ds; s+=ds
-            if depth<3 and s-last>1.8 and s>3 and w>.05 and rng.random()<fork*(1.2 if depth==0 else .9): last=s; kids.append((p.copy(),d+side*rng.choice([-1,1])*rng.uniform(.45,.95),(L-s)*rng.uniform(.18,.62)+2,w*rng.uniform(.5,.85),dist+s,depth+1))
+            if depth<3 and s-last>1.8 and s>3 and w>.05*.72 and rng.random()<fork*(1.2 if depth==0 else .9): last=s; kids.append((p.copy(),d+side*rng.choice([-1,1])*rng.uniform(.45,.95),(L-s)*rng.uniform(.18,.62)+2,w*rng.uniform(.5,.85),dist+s,depth+1))
         [walk(*k) for k in kids]
     if flat:
         x0,x1=V[:,0].min(),V[:,0].max(); L=x1-x0
