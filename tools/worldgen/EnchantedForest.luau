@@ -516,8 +516,8 @@ local function prepareKit()
 				p.CastShadow = not (SMALL[m.Name] or colour or vein or p.Name == "Ridge") or m.Name == "Bush"
 				-- under a SurfaceAppearance the material only sets the gloss: Fabric is matt, plastic shone in grey facets
 				p.Material = if m.Name == "WaterSheet"
-						or not p:FindFirstChildOfClass("SurfaceAppearance")
 					then Enum.Material.SmoothPlastic
+					elseif colour then Enum.Material.Neon -- textured, unlit: glows without a bloom blob
 					else Enum.Material.Fabric
 				local sa: any = p:FindFirstChildOfClass("SurfaceAppearance")
 				if sa and vein then

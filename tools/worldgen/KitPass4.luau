@@ -205,14 +205,13 @@ return function(): string
 		elseif trunk then
 			warn("no bark texture for", m.Name)
 		end
-		for _, c in m:GetDescendants() do -- the packs with a roughness map were the ones that failed
-			if
-				c:IsA("SurfaceAppearance")
-				and (string.match(m.Name, "^Mush") or m.Name == "Fairy")
-				and c.RoughnessMap ~= ""
-			then
-				c.RoughnessMap = ""
-				c:SetAttribute("Packed", nil)
+		if string.match(m.Name, "^Mush") then -- the same for the mushrooms, their light is painted in the texture
+			for _, p in m:GetDescendants() do
+				local sa = if p:IsA("MeshPart") then p:FindFirstChildOfClass("SurfaceAppearance") else nil
+				if sa then
+					(p :: MeshPart).TextureID = sa.ColorMap
+					sa:Destroy()
+				end
 			end
 		end
 	end
