@@ -6,6 +6,7 @@ def pack(out,names):
     for n in names:
         with bpy.data.libraries.load(KIT+n+'.blend') as (a,b): b.objects=[o for o in a.objects]
         for o in b.objects:
+            if len(o.data.polygons)<4: continue
             bpy.context.collection.objects.link(o)
             if o.name.split('.')[0].endswith('_hi'): o.name=n+'_Trunk'
             o.data.materials.clear(); objs.append(o)

@@ -509,20 +509,21 @@ local function prepareKit()
 		for _, p in m:GetDescendants() do
 			if p:IsA("MeshPart") then
 				local solid = SOLID[p.Name] or ROCKS[m.Name] or false
-				local vein = (string.match(p.Name, "^Vein%d+$") or string.match(p.Name, "^Lav%d$")) ~= nil
+				local vein = string.match(p.Name, "^Vein%d+$") ~= nil
 				p.CanCollide = solid
 				p.CanQuery = solid
 				p.CanTouch = false
-				p.CastShadow = not (SMALL[m.Name] or colour or vein) or m.Name == "Bush"
+				p.CastShadow = not (SMALL[m.Name] or colour or vein or p.Name == "Ridge") or m.Name == "Bush"
 				-- under a SurfaceAppearance the material only sets the gloss: Fabric is matt, plastic shone in grey facets
-				p.Material = if vein
-					then Enum.Material.Neon
-					elseif m.Name == "WaterSheet" then Enum.Material.SmoothPlastic
+				p.Material = if m.Name == "WaterSheet"
+					then Enum.Material.SmoothPlastic
 					else Enum.Material.Fabric
 				local sa: any = p:FindFirstChildOfClass("SurfaceAppearance")
-				if sa and p.Name == "Trunk" then
+				if sa and vein then
+					sa.Color = Color3.new(1, 1, 1)
+					sa.EmissiveStrength = 0
+				elseif sa and (p.Name == "Trunk" or p.Name == "Ridge") then
 					sa.Color = Color3.fromRGB(178, 206, 214)
-					sa.EmissiveTint = Color3.fromRGB(52, 190, 226)
 					sa.EmissiveStrength = 0
 				elseif sa and colour then
 					-- the light is painted in the texture, so the whole pattern shines, not a flat colour over it
@@ -607,25 +608,25 @@ local function deep(d: number): number
 	return d * 1.6
 end
 local KINDS: { [string]: Kind } = {
-	BroadA = { foot = 13, perch = 66, w = 1, s0 = 0.62, s1 = 1.5, vein = 0.28, eco = always },
-	BroadB = { foot = 14, perch = 82, w = 0.9, s0 = 0.62, s1 = 1.35, vein = 0.28, eco = always },
-	WillowA = { foot = 12, perch = 51, w = 0.95, s0 = 0.75, s1 = 1.6, vein = 0.5, eco = wet },
-	WillowB = { foot = 13, perch = 46.5, w = 0.8, s0 = 0.75, s1 = 1.5, vein = 0.5, eco = wet },
+	BroadA = { foot = 13, perch = 66, w = 1, s0 = 0.62, s1 = 1.5, vein = 0.2, eco = always },
+	BroadB = { foot = 14, perch = 82, w = 0.9, s0 = 0.62, s1 = 1.35, vein = 0.2, eco = always },
+	WillowA = { foot = 12, perch = 51, w = 0.95, s0 = 0.75, s1 = 1.6, vein = 0.4, eco = wet },
+	WillowB = { foot = 13, perch = 46.5, w = 0.8, s0 = 0.75, s1 = 1.5, vein = 0.4, eco = wet },
 	WillowGrand = { foot = 21, perch = 72, w = 0.14, s0 = 0.7, s1 = 1.1, vein = 1, eco = wet },
 	AncientTree = { foot = 25, perch = 93, w = 0.1, s0 = 0.62, s1 = 1.35, vein = 1, eco = always },
-	CrookedA = { foot = 12, perch = 41, w = 0.6, s0 = 0.6, s1 = 1.35, vein = 0.35, eco = always },
-	CrookedB = { foot = 15, perch = 68, w = 0.4, s0 = 0.6, s1 = 1.25, vein = 0.4, eco = always },
-	Slim = { foot = 5, perch = 53, w = 0.85, s0 = 0.45, s1 = 1.3, vein = 0.14, eco = deep },
-	Twin = { foot = 13, perch = 66, w = 0.25, s0 = 0.7, s1 = 1.25, vein = 0.6, eco = always },
+	CrookedA = { foot = 12, perch = 41, w = 0.6, s0 = 0.6, s1 = 1.35, vein = 0.25, eco = always },
+	CrookedB = { foot = 15, perch = 68, w = 0.4, s0 = 0.6, s1 = 1.25, vein = 0.3, eco = always },
+	Slim = { foot = 5, perch = 53, w = 0.85, s0 = 0.45, s1 = 1.3, vein = 0.08, eco = deep },
+	Twin = { foot = 13, perch = 66, w = 0.25, s0 = 0.7, s1 = 1.25, vein = 0.45, eco = always },
 	Stilt = { foot = 22, perch = 100, w = 0.08, s0 = 0.6, s1 = 1.05, vein = 1, eco = wet },
 	Oak = { foot = 17, perch = 56, w = 0.2, s0 = 0.65, s1 = 1.25, vein = 0.9, eco = edge },
-	Ash = { foot = 10, perch = 77, w = 0.6, s0 = 0.6, s1 = 1.2, vein = 0.25, eco = always },
-	Hawthorn = { foot = 7, perch = 24, w = 0.7, s0 = 0.7, s1 = 1.35, vein = 0.2, eco = edge },
-	Rowan = { foot = 6, perch = 37, w = 0.55, s0 = 0.65, s1 = 1.25, vein = 0.18, eco = edge },
+	Ash = { foot = 10, perch = 77, w = 0.6, s0 = 0.6, s1 = 1.2, vein = 0.18, eco = always },
+	Hawthorn = { foot = 7, perch = 24, w = 0.7, s0 = 0.7, s1 = 1.35, vein = 0.15, eco = edge },
+	Rowan = { foot = 6, perch = 37, w = 0.55, s0 = 0.65, s1 = 1.25, vein = 0.12, eco = edge },
 	Yew = { foot = 15, perch = 36, w = 0.12, s0 = 0.7, s1 = 1.15, vein = 0.8, eco = deep },
 	Cedar = { foot = 20, perch = 92, w = 0.09, s0 = 0.6, s1 = 1.1, vein = 0.8, eco = deep },
 	Hazel = { foot = 5, perch = 19, w = 0.5, s0 = 0.6, s1 = 1.3, vein = 0, eco = always },
-	Snag = { foot = 10, perch = 24, w = 0.16, s0 = 0.5, s1 = 1.4, vein = 0.35, eco = always },
+	Snag = { foot = 10, perch = 24, w = 0.16, s0 = 0.5, s1 = 1.4, vein = 0.25, eco = always },
 }
 -- how strongly the life veins of a tree glow: old trees carry most of it, young ones only a trace
 local FORCE: { [string]: number } = {
@@ -653,7 +654,7 @@ local function veins(m: Model, chance: number, force: number?): boolean
 	local keep = RNG:NextNumber() < chance
 	if not keep then
 		for _, c in m:GetChildren() do
-			if string.match(c.Name, "^Vein%d+$") or string.match(c.Name, "^Lav%d$") then
+			if c.Name == "Ridge" or string.match(c.Name, "^Vein%d+$") then
 				c:Destroy()
 			end
 		end
@@ -921,7 +922,7 @@ local function tangle(x: number, z: number, s: number, yaw: number): boolean
 		s,
 		"Wood"
 	)
-	veins(m, 0.5)
+	veins(m, 0.3)
 	table.insert(wood, { x, z, 11 * s })
 	return true
 end
@@ -2032,58 +2033,6 @@ function EF.floor()
 	return count
 end
 
--- Life veins in the ground: from some veined trees the sap runs on through the soil. Raised pieces that dip in and out
--- of the earth; Band = where in the travelling light each piece lies (client Controllers/VeinPulse).
-function EF.veins(): number
-	local n = 0
-	for _, t in trees do
-		local m = t[7] :: Model
-		if m:GetAttribute("Veins") and t[3] > 12 and RNG:NextNumber() < 0.35 then
-			local a = RNG:NextNumber(0, 6.283)
-			for _ = 1, RNG:NextInteger(1, 3) do
-				a += RNG:NextNumber(1.4, 2.8)
-				local dir = a
-				local d = (t[3] :: number) * RNG:NextNumber(0.75, 0.95)
-				local p = Vector2.new(t[1] + math.cos(dir) * d, t[2] + math.sin(dir) * d)
-				local steps = RNG:NextInteger(3, 7)
-				local w = RNG:NextNumber(0.45, 0.8)
-				local bend = RNG:NextNumber(-0.14, 0.14)
-				local hold = Instance.new("Model")
-				hold.Name = "GroundVein"
-				hold:SetAttribute("Veins", (m:GetAttribute("Veins") :: number) * 0.8)
-				hold:SetAttribute("Origin", m:GetPivot().Position) -- pulses in step with its tree
-				for i = 0, steps do
-					local step = Vector2.new(math.cos(dir), math.sin(dir)) * 5.2
-					local q = p + step
-					if lakeDist(q.X, q.Y) < 2 or streamDist(q.X, q.Y) < 14 then
-						break
-					end
-					local g0, g1 = ground(p.X, p.Y), ground(q.X, q.Y)
-					local _, nrm = ground((p.X + q.X) / 2, (p.Y + q.Y) / 2)
-					local along = (g1 - g0).Unit
-					local side = along:Cross(nrm).Unit
-					local v = ((kit:FindFirstChild("GroundVein") :: any).Vein01 :: MeshPart):Clone()
-					local thin = w * (1 - 0.65 * i / steps)
-					v.Name = string.format("Vein%02d", 1 + (-math.round((i + 1) * 5.2 / 4.5)) % 10) -- the light runs towards the tree
-					v.Size = Vector3.new(v.Size.X * 1.0, v.Size.Y * thin, v.Size.Z * thin)
-					v.CFrame = CFrame.fromMatrix(
-						(g0 + g1) / 2 - nrm * (0.02 + 0.05 * RNG:NextNumber()),
-						along,
-						side:Cross(along)
-					)
-					v.Parent = hold
-					n += 1
-					p = q
-					bend = math.clamp(bend + RNG:NextNumber(-0.12, 0.12), -0.24, 0.24)
-					dir += bend -- soft curves, like a root
-				end
-				hold.Parent = into("LifeVeins")
-			end
-		end
-	end
-	return n
-end
-
 -- Fireflies in the willows, mist on the water, area markers (client Controllers/ForestSky drives day and night)
 function EF.ambience()
 	local f = into("Ambience")
@@ -2204,9 +2153,8 @@ function EF.build(progress: ((string) -> ())?)
 	EF.lake()
 	say("floor")
 	local c = EF.floor()
-	local sap = EF.veins()
 	EF.ambience()
-	local s = ` ground veins={sap}`
+	local s = ""
 	for k, v in c do
 		s ..= ` {k}={v}`
 	end
