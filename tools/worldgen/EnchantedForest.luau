@@ -523,7 +523,12 @@ local function prepareKit()
 					sa.Color = Color3.new(1, 1, 1)
 					sa.EmissiveStrength = 0
 				elseif sa and (p.Name == "Trunk" or p.Name == "Ridge") then
-					sa.Color = Color3.fromRGB(178, 206, 214)
+					local t = (p:GetAttribute("Tint") or Vector3.one) :: Vector3
+					sa.Color = Color3.fromRGB(
+						math.min(178 * t.X, 255),
+						math.min(206 * t.Y, 255),
+						math.min(214 * t.Z, 255)
+					)
 					sa.EmissiveStrength = 0
 				elseif sa and colour then
 					-- the light is painted in the texture, so the whole pattern shines, not a flat colour over it

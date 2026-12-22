@@ -1,5 +1,5 @@
 """Living veins: part of the tree, not lines on it. Each vein is a swollen ridge of the tree's own bark, like a small root
-grown along the trunk (<tree>_R, uses the trunk's texture), split along its crest; a rounded teal core lies down in that
+grown along the trunk (<tree>_R, texture from ridgetex.py), split along its crest; a rounded teal core lies down in that
 cut (<tree>_V01..V10, bands by the distance the light has travelled). Where the bark closes over it only the ridge is left.
 Also bakes <tree>_Halo.png, the faint light in the bark round the core.   veins3d.py <tree>..."""
 import sys; sys.path.insert(0,'/tmp/bl')
@@ -48,24 +48,23 @@ def run(n):
         for i in range(mains//3):      # more come out from under the bark half way up
             a=rng.uniform(0,6.283); z=H*rng.uniform(.10,.34); walk(np.array([math.cos(a)*foot*1.2,math.sin(a)*foot*1.2,z]),np.array([0,0,1.]),H*.6*LF*rng.uniform(.45,1.),R0*rng.uniform(.55,.95),z+foot+rng.uniform(0,9),0)
     lines=[(dp,l) for dp,l in lines if len(l)>8]; tot=sum(l[-1][3]-l[0][3] for _,l in lines); step=max(.55,tot*12/budget); vs=[]; fs=[]; info=[]
-    rv=[]; rf=[]; ruv=[]; uvs=np.empty(len(me.loops)*2); me.uv_layers[0].data.foreach_get('uv',uvs); uvs=uvs.reshape(-1,2); TL=[t.loops[:] for t in me.loop_triangles]; uv=[]
-    def bark_uv(face):          # the bark right under the ridge, unfolded from one triangle so no seam runs through a face
-        P=np.array([rv[i] for i in face]); _,_,k,_=bvh.find_nearest(Vector(P.mean(0))); A,B,C=(V[i] for i in Tr[k]); a,b,c=(uvs[i] for i in TL[k]); M=np.array([B-A,C-A]).T; x=np.linalg.lstsq(M,(P-A).T,rcond=None)[0]; return [a+(b-a)*x[0,i]+(c-a)*x[1,i] for i in range(len(face))]
+    rv=[]; rf=[]; ruv=[]; uv=[]
+    RU=(0.,.2,.40,.488,.512,.60,.8,1.)      # across the ridge: foot, shoulder, lip, cut, cut, lip, shoulder, foot (ridgetex.py)
     for dp,l in lines:
-        m=max(4,int(round((l[-1][3]-l[0][3])/step))+1); sel=[l[int(round(j))] for j in np.linspace(0,len(l)-1,m)]; b0=len(vs); r0=len(rv); pa,pb=rng.random(2)*30
+        m=max(4,int(round((l[-1][3]-l[0][3])/step))+1); sel=[l[int(round(j))] for j in np.linspace(0,len(l)-1,m)]; b0=len(vs); r0=len(rv); pa,pb=rng.random(2)*30; V0=lambda j:pa+sel[j][3]/22
         for j,(q,nm,r,s,h) in enumerate(sel):
-            d=sel[min(j+1,m-1)][0]-sel[max(j-1,0)][0]; d/=np.linalg.norm(d)+1e-6; sd=np.cross(d,nm); sd/=np.linalg.norm(sd)+1e-6; t=j/(m-1); end=min(1,min(t,1-t)*m/2.2); r=max(r,.07); o=1-h; L=1+.22*wob(s,pa,1.1); Rr=1+.22*wob(s,pb,1.1); H=(1.5+1.1*end)*r*(.8+.2*end)
+            d=sel[min(j+1,m-1)][0]-sel[max(j-1,0)][0]; d/=np.linalg.norm(d)+1e-6; sd=np.cross(d,nm); sd/=np.linalg.norm(sd)+1e-6; t=j/(m-1); end=min(1,min(t,1-t)*m/2.2); r=max(r,.07); o=1-h; L=1+.22*wob(s,pa,1.1); Rr=1+.22*wob(s,pb,1.1); H=(1.6+1.9*end)*r*(.8+.2*end)
             if end==0: H=-.6*r
             up=lambda c,hh: q+sd*c*r*(.35+.65*end)+nm*hh
             #   foot        crest                      inner wall of the cut (closed where the bark has grown over)
-            rv+=[up(-4.1*L,-.7*r),up(-2.5*L,.60*H),up(-(.40+.75*o)*L,H*L),up(-(.02+.40*o),H*(.98-.62*o)),up(.02+.40*o,H*(.98-.62*o)),up((.40+.75*o)*Rr,H*Rr),up(2.5*Rr,.60*H),up(4.1*Rr,-.7*r)]
+            rv+=[up(-4.0*L,-.7*r),up(-2.5*L,.68*H),up(-(.40+.75*o)*L,H*L),up(-(.02+.40*o),H*(.98-.62*o)),up(.02+.40*o,H*(.98-.62*o)),up((.40+.75*o)*Rr,H*Rr),up(2.5*Rr,.68*H),up(4.0*Rr,-.7*r)]
             z=H*(.42*o-.25*h); vs+=[up(-.62,z),up(0,z+.36*r*o),up(.62,z)]; uv+=[(.02,s/9),(.5,s/9),(.98,s/9)]
         for j in range(m-1):
             hid=sel[j][4]>.8 and sel[j+1][4]>.8
             for c in range(7):
                 if c==3: 
                     if not hid: continue
-                a=r0+j*8+c; f=(a,a+1,a+9,a+8); rf.append(f); ruv.append(bark_uv(f))
+                a=r0+j*8+c; f=(a,a+1,a+9,a+8); rf.append(f); ruv.append([(RU[c],V0(j)),(RU[c+1],V0(j)),(RU[c+1],V0(j+1)),(RU[c],V0(j+1))])
             if hid: continue
             for c in range(2): a=b0+j*3+c; fs.append((a,a+1,a+4,a+3)); info.append((sel[j][3]+sel[j+1][3])/2)
     def build(name,V_,F_):
@@ -85,7 +84,8 @@ def run(n):
         if len(bm.faces): bm.to_mesh(c); c.name=f'{n}_V{k+1:02d}'; o=bpy.data.objects.new(c.name,c); bpy.context.collection.objects.link(o); obs.add(o)
         bm.free()
     bpy.data.libraries.write(KIT+n+'Veins.blend',obs)
-    halo(n,me,V,Tr,lines); print('VEINS',n,'lines',len(lines),'studs',round(tot),'tris',len(fs)*2+len(rf)*2,'step',round(step,2),'parts',len(obs),flush=True)
+    if not __import__('os').environ.get('NOHALO'): halo(n,me,V,Tr,lines)
+    print('VEINS',n,'lines',len(lines),'studs',round(tot),'tris',len(fs)*2+len(rf)*2,'step',round(step,2),'parts',len(obs),flush=True)
 def halo(n,me,V,Tr,lines):
     from PIL import Image
     P=np.array([(*q,max(r,.09),h) for _,l in lines for q,nm,r,s,h in l]); kd=KDTree(len(P)); [kd.insert(Vector(p[:3]),i) for i,p in enumerate(P)]; kd.balance()

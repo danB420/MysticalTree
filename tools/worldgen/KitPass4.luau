@@ -7,67 +7,161 @@
 local AssetService = game:GetService("AssetService")
 local ServerStorage = game:GetService("ServerStorage")
 
-local VEINS, TEXTURES = 126824485237944, 76016075948491
+local VEINS, TEXTURES = 83906586826617, 76016075948491
 local CORE, CORE_GLOW = "rbxassetid://111383912311414", "rbxassetid://78419824551973"
 -- plain white: without a roughness map Studio invents one, which shone as pale triangles in the bark
 local MATT = "rbxassetid://125745837162124"
-local CEDAR_RIDGE = 55.2902 -- height in studs: gives the scale of the file
+local CEDAR_RIDGE = 55.2786 -- height in studs: gives the scale of the file
 local GREEN = Color3.fromRGB(52, 220, 158)
+local RIDGE, RIDGE_GLOW = "rbxassetid://125965509753588", "rbxassetid://102622356006589"
+-- trunk colour of each tree over the mean of the ridge bark (tools/forestkit/ridgetex.py)
+local RIDGE_TINT: { [string]: Vector3 } = {
+	AncientTree = Vector3.new(0.9, 0.81, 0.82),
+	ArchC = Vector3.new(0.95, 0.89, 0.88),
+	Ash = Vector3.new(0.98, 1.04, 1.25),
+	BroadA = Vector3.new(0.92, 0.83, 0.84),
+	BroadB = Vector3.new(0.93, 0.83, 0.84),
+	Cedar = Vector3.new(0.84, 0.76, 0.87),
+	CrookedA = Vector3.new(0.9, 0.83, 0.83),
+	CrookedB = Vector3.new(0.91, 0.84, 0.84),
+	Hawthorn = Vector3.new(0.76, 0.74, 0.78),
+	LogA = Vector3.new(0.82, 0.81, 0.78),
+	Oak = Vector3.new(0.83, 0.83, 0.82),
+	RootArchA = Vector3.new(0.88, 0.82, 0.82),
+	RootArchB = Vector3.new(0.87, 0.81, 0.81),
+	Rowan = Vector3.new(0.84, 0.88, 1.11),
+	Slim = Vector3.new(0.88, 0.75, 0.78),
+	Snag = Vector3.new(0.88, 0.81, 0.81),
+	Stilt = Vector3.new(0.99, 0.89, 0.9),
+	Stump = Vector3.new(0.82, 0.8, 0.78),
+	Tangle = Vector3.new(0.82, 0.8, 0.78),
+	Twin = Vector3.new(0.9, 0.8, 0.82),
+	WillowA = Vector3.new(0.89, 0.82, 0.82),
+	WillowB = Vector3.new(0.9, 0.83, 0.83),
+	WillowGrand = Vector3.new(0.89, 0.87, 0.91),
+	Yew = Vector3.new(0.96, 0.76, 0.78),
+}
 
--- Studio uploads a texture pack for every new SurfaceAppearance and refuses when too many come at once; a surface
--- whose pack failed renders plain grey, in all its clones too. So publish them one by one, and again where it failed.
-local function publish(kit: Instance)
-	local failed, done = 0, 0
-	kit:SetAttribute("PublishDone", false)
-	local log = game:GetService("LogService").MessageOut:Connect(function(text)
-		if string.find(text, "Failed to upload TexturePack", 1, true) then
-			failed += 1
+-- A SurfaceAppearance shows its maps in game only once Studio has uploaded a texture pack for it, which Roblox allows a few
+-- times a minute; without one it renders plain grey, in all its clones too. Scripts cannot read the pack's id, but the
+-- saved form of the instance holds it.
+local function unpackLz4(b: buffer, from: number, packed: number, size: number): string
+	local out = buffer.create(size)
+	local i, o, stop = from, 0, from + packed
+	local function length(n: number): number
+		if n == 15 then
+			repeat
+				local x = buffer.readu8(b, i)
+				i += 1
+				n += x
+			until x ~= 255
 		end
-	end)
-	local seen: { [string]: SurfaceAppearance } = {}
-	for _, old in kit:GetDescendants() do
-		if old:IsA("SurfaceAppearance") then
-			local mask = (old :: any).EmissiveMaskContent
-			local key = old.ColorMap .. "|" .. tostring(mask and mask.Uri)
-			local parent = old.Parent
-			if not seen[key] then
-				for try = 1, 6 do
-					local before = failed
-					local new: any = Instance.new("SurfaceAppearance")
-					new.ColorMap = old.ColorMap
-					new.EmissiveMaskContent = mask
-					new.EmissiveTint = (old :: any).EmissiveTint
-					new.EmissiveStrength = (old :: any).EmissiveStrength
-					new.Color = old.Color
-					new.RoughnessMap = if parent
-							and parent.Parent
-							and parent.Parent.Name == "WaterSheet"
-						then ""
-						else MATT
-					new.Parent = parent
-					old.Parent = nil
-					old = new
-					task.wait(4) -- a refusal is reported a few seconds late
-					if failed == before then
-						break
-					end
-					new.Parent = nil
-					task.wait(15)
-				end
-				old.Parent = parent
-				seen[key] = old
-				done += 1
-				kit:SetAttribute("Published", done)
+		return n
+	end
+	while i < stop do
+		local token = buffer.readu8(b, i)
+		i += 1
+		local literals = length(token // 16)
+		buffer.copy(out, o, b, i, literals)
+		o += literals
+		i += literals
+		if i >= stop then
+			break
+		end
+		local back = buffer.readu16(b, i)
+		i += 2
+		for _ = 1, length(token % 16) + 4 do
+			buffer.writeu8(out, o, buffer.readu8(out, o - back))
+			o += 1
+		end
+	end
+	return buffer.tostring(out)
+end
+
+local function hasPack(sa: SurfaceAppearance): boolean
+	local b = game:GetService("SerializationService"):SerializeInstancesAsync({ sa :: Instance })
+	local i = 32 -- file header
+	while i < buffer.len(b) do
+		local kind = buffer.readstring(b, i, 4)
+		local packed, size = buffer.readu32(b, i + 4), buffer.readu32(b, i + 8)
+		i += 16
+		if kind == "PROP" then
+			local text = if packed == 0 then buffer.readstring(b, i, size) else unpackLz4(b, i, packed, size)
+			if string.find(text, "TexturePackContent", 1, true) then
+				return string.find(text, "rbxassetid://%d+") ~= nil
+			end
+		end
+		i += if packed == 0 then size else packed
+	end
+	return false
+end
+
+local function keyOf(sa: SurfaceAppearance): string
+	local mask = (sa :: any).EmissiveMaskContent
+	return sa.ColorMap .. "|" .. tostring(mask and mask.Uri)
+end
+
+local function publish(kit: Instance)
+	kit:SetAttribute("PublishDone", false)
+	local done: { [string]: SurfaceAppearance } = {}
+	local todo: { SurfaceAppearance } = {}
+	for _, d in kit:GetDescendants() do
+		if d:IsA("SurfaceAppearance") then
+			if d:GetAttribute("Packed") then
+				done[keyOf(d)] = d
 			else
-				local copy = seen[key]:Clone()
-				old:Destroy()
-				copy.Parent = parent
+				table.insert(todo, d)
 			end
 		end
 	end
-	log:Disconnect()
+	local failed: { string } = {}
+	for n, old in todo do
+		local parent = old.Parent :: Instance
+		local key = keyOf(old)
+		for try = 1, 10 do
+			if done[key] then
+				break
+			elseif try > 1 then
+				task.wait(20) -- refused: too many this minute
+			end
+			local new: any = Instance.new("SurfaceAppearance")
+			new.ColorMap = old.ColorMap
+			new.EmissiveMaskContent = (old :: any).EmissiveMaskContent
+			new.RoughnessMap = if (parent.Parent :: Instance).Name == "WaterSheet" then "" else MATT
+			new.Parent = parent
+			for _ = 1, 8 do
+				task.wait(1)
+				if hasPack(new) then
+					new:SetAttribute("Packed", true)
+					done[key] = new:Clone()
+					break
+				end
+			end
+			new:Destroy()
+		end
+		if done[key] then
+			local copy: any = done[key]:Clone()
+			copy.Color = old.Color
+			copy.EmissiveTint = (old :: any).EmissiveTint
+			copy.EmissiveStrength = (old :: any).EmissiveStrength
+			old:Destroy()
+			copy.Parent = parent
+		else
+			table.insert(failed, (parent.Parent :: Instance).Name .. "." .. parent.Name)
+		end
+		kit:SetAttribute("PublishLeft", #todo - n)
+	end
+	kit:SetAttribute("PublishFailed", table.concat(failed, " "))
 	kit:SetAttribute("PublishDone", true)
-	print("texture pack refusals, each retried:", failed)
+end
+
+local function surface(p: MeshPart, colour: string, glow: string)
+	local sa: any = Instance.new("SurfaceAppearance")
+	sa.ColorMap = colour
+	sa.EmissiveMaskContent = Content.fromUri(glow)
+	sa.EmissiveTint = GREEN
+	sa.EmissiveStrength = 0
+	sa.Parent = p
 end
 
 return function(): string
@@ -117,19 +211,14 @@ return function(): string
 			p.Anchored = true
 			p.CanCollide, p.CanQuery, p.CanTouch, p.CastShadow = false, false, false, false
 			if sort == "R" then
-				local trunk = m:FindFirstChild("Trunk") :: MeshPart
 				p.Name = "Ridge"
-				p.TextureID = trunk.TextureID;
-				(trunk:FindFirstChildOfClass("SurfaceAppearance") :: SurfaceAppearance):Clone().Parent = p
+				p.TextureID = RIDGE
+				p:SetAttribute("Tint", RIDGE_TINT[name])
+				surface(p, RIDGE, RIDGE_GLOW)
 			else
 				p.Name = "Vein" .. string.sub(sort, 2)
 				p.TextureID = CORE
-				local sa: any = Instance.new("SurfaceAppearance")
-				sa.ColorMap = CORE
-				sa.EmissiveMaskContent = Content.fromUri(CORE_GLOW)
-				sa.EmissiveTint = GREEN
-				sa.EmissiveStrength = 0
-				sa.Parent = p
+				surface(p, CORE, CORE_GLOW)
 			end
 			p.Parent = m
 			n += 1

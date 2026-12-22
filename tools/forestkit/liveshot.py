@@ -16,7 +16,10 @@ with bpy.data.libraries.load(KIT+n+'Veins.blend') as (a,b): b.objects=a.objects
 T_=[o for o in bpy.data.objects if o.type=='MESH' and 'Trunk' in o.name][0]
 for o in b.objects:
     bpy.context.scene.collection.objects.link(o); tag=o.name.split('_')[-1]; o.data.materials.clear()
-    if tag=='R': o.data.materials.append(T_.data.materials[0]); continue
+    if tag=='R':
+        import json; m=bpy.data.materials.new('ridge'); m.use_nodes=True; nt=m.node_tree; bs=nt.nodes['Principled BSDF']; bs.inputs['Roughness'].default_value=1; x=nt.nodes.new('ShaderNodeTexImage'); x.image=bpy.data.images.load(KIT+'RidgeBark_Color.png'); q=nt.nodes.new('ShaderNodeMixRGB'); q.blend_type='MULTIPLY'; q.inputs[0].default_value=1; q.inputs[1].default_value=[c**2.2 for c in json.load(open(KIT+'ridge_tints.json'))[n]]+[1]; nt.links.new(x.outputs[0],q.inputs[2]); nt.links.new(q.outputs[0],bs.inputs['Base Color'])
+        if night: y=nt.nodes.new('ShaderNodeTexImage'); y.image=bpy.data.images.load(KIT+'RidgeBark_Glow.png'); w=nt.nodes.new('ShaderNodeMixRGB'); w.blend_type='MULTIPLY'; w.inputs[0].default_value=1; w.inputs[1].default_value=(.02,.12,.07,1); nt.links.new(y.outputs[0],w.inputs[2]); nt.links.new(w.outputs[0],bs.inputs['Emission Color']); bs.inputs['Emission Strength'].default_value=.6
+        o.data.materials.append(m); continue
     v=g(int(tag[1:])-1,10); m=bpy.data.materials.new(o.name); m.use_nodes=True; nt=m.node_tree; bs=nt.nodes['Principled BSDF']; bs.inputs['Roughness'].default_value=.5
     im=[]
     for f in ('Color','Glow'): x=nt.nodes.new('ShaderNodeTexImage'); x.image=bpy.data.images.load(f'{KIT}VeinCore_{f}.png'); im.append(x)
