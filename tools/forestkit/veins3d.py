@@ -53,12 +53,12 @@ def run(n):
     for dp,l in lines:
         m=max(4,int(round((l[-1][3]-l[0][3])/step))+1); sel=[l[int(round(j))] for j in np.linspace(0,len(l)-1,m)]; b0=len(vs); r0=len(rv); pa,pb=rng.random(2)*30; V0=lambda j:pa+sel[j][3]/22
         for j,(q,nm,r,s,h) in enumerate(sel):
-            d=sel[min(j+1,m-1)][0]-sel[max(j-1,0)][0]; d/=np.linalg.norm(d)+1e-6; sd=np.cross(d,nm); sd/=np.linalg.norm(sd)+1e-6; t=j/(m-1); end=min(1,min(t,1-t)*m/2.2); r=max(r,.07); o=1-h; L=1+.22*wob(s,pa,1.1); Rr=1+.22*wob(s,pb,1.1); H=(1.6+1.9*end)*r*(.8+.2*end)
+            d=sel[min(j+1,m-1)][0]-sel[max(j-1,0)][0]; d/=np.linalg.norm(d)+1e-6; sd=np.cross(d,nm); sd/=np.linalg.norm(sd)+1e-6; t=j/(m-1); end=min(1,(min(t,1-t)*m/3.4)**.8); r=max(r,.07); o=1-h; L=1+.22*wob(s,pa,1.1); Rr=1+.22*wob(s,pb,1.1); H=(1.6+1.9*end)*r*(.8+.2*end)
             if end==0: H=-.6*r
-            up=lambda c,hh: q+sd*c*r*(.35+.65*end)+nm*hh
+            up=lambda c,hh: q+sd*c*r*(.12+.88*end)+nm*hh
             #   foot        crest                      inner wall of the cut (closed where the bark has grown over)
-            rv+=[up(-4.0*L,-.7*r),up(-2.5*L,.68*H),up(-(.40+.75*o)*L,H*L),up(-(.02+.40*o),H*(.98-.62*o)),up(.02+.40*o,H*(.98-.62*o)),up((.40+.75*o)*Rr,H*Rr),up(2.5*Rr,.68*H),up(4.0*Rr,-.7*r)]
-            z=H*(.42*o-.25*h); vs+=[up(-.62,z),up(0,z+.36*r*o),up(.62,z)]; uv+=[(.02,s/9),(.5,s/9),(.98,s/9)]
+            rv+=[up(-4.0*L,-.7*r),up(-2.5*L,.68*H),up(-(.40+.95*o)*L,H*L),up(-(.02+.68*o),H*(.98-.40*o)),up(.02+.68*o,H*(.98-.40*o)),up((.40+.95*o)*Rr,H*Rr),up(2.5*Rr,.68*H),up(4.0*Rr,-.7*r)]
+            z=H*(.60*o-.25*h); vs+=[up(-.82,z),up(0,z+.5*r*o),up(.82,z)]; uv+=[(.02,s/9),(.5,s/9),(.98,s/9)]
         for j in range(m-1):
             hid=sel[j][4]>.8 and sel[j+1][4]>.8
             for c in range(7):
