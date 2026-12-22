@@ -60,6 +60,7 @@ def fbm(p, s, seed=0):
 
 def hexc(h): return np.array([int(h[i:i + 2], 16) / 255 for i in (0, 2, 4)])
 
+BARK = ('3a281d', '5e4230', '8d6748', 'c09a70', 'a06e45')      # deep, dark, base, light, warm
 def build_trunk(name, strands, tris, tex=1024, voxel=.17, moss=1.0, outdir='/tmp/bl/out', grooves=True):
     V, F, off = [], [], 0
     for s in strands:
@@ -92,7 +93,7 @@ def build_trunk(name, strands, tris, tex=1024, voxel=.17, moss=1.0, outdir='/tmp
     # ---- painted colour
     big = fbm(co, .13, 5); mid = fbm(co, .45, 9); fine = fbm(co, 1.3, 2)
     h = co[:, 2]; H = h.max()
-    deep, dark, base, light, warm = [hexc(c) for c in ('3a281d', '5e4230', '8d6748', 'c09a70', 'a06e45')]
+    deep, dark, base, light, warm = [hexc(c) for c in BARK]
     c = base[None] * np.ones((len(co), 1))
     mixc = lambda c, t, w: c + (t[None] - c) * np.clip(w, 0, 1)[:, None]
     c = mixc(c, warm, smooth(-.1, .5, big) * .6)
