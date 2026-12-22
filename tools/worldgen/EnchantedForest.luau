@@ -1,8 +1,9 @@
 --!strict
 -- Enchanted Forest biome generator (2026-12-22 rebuild, dan's approved references). Run in Studio Edit mode.
 -- Uses ServerStorage.ForestKit (models from tools/forestkit, origin on the ground). One continuous forest on the
--- wedge +X +-45 deg, r 300..1060, with seven areas joined by winding paths and a waterway:
--- Willow Woods, Flower Meadow, Lotus Lake (centre), Waterfall Glade, Mushroom Hollow, Root Passage, Ancient Grove.
+-- wedge +X +-45 deg, r 300..1060. No themed zones (dan's composition rules): soft fields for density, moisture and
+-- light decide what grows where, small compositions are scattered unevenly and a few landmarks grow out of the land.
+-- Fixed places are only the water (lake, ponds, brooks, falls) and the paths.
 -- Leaves never collide (owner rule); trunks, arches and rocks do. The hub is not touched.
 
 local ServerStorage = game:GetService("ServerStorage")
@@ -16,17 +17,30 @@ local function polar(r: number, deg: number): Vector3
 	local a = math.rad(deg)
 	return Vector3.new(math.cos(a) * r, 0, math.sin(a) * r)
 end
-local AREAS = {
-	Willow = { c = polar(455, 20), r = 125 },
-	Meadow = { c = polar(500, -25), r = 82 },
-	Lake = { c = polar(655, 1), r = 112 },
-	Falls = { c = polar(812, 27), r = 78 },
-	Hollow = { c = polar(765, -31), r = 70 },
-	Passage = { c = polar(880, -21), r = 70 },
-	Grove = { c = polar(945, 2), r = 120 },
+local LAKE, LAKE_R = polar(655, 1), 112
+-- ponds: centre, radius; most feed a brook
+local PONDS = {
+	{ c = polar(700, -39), r = 20 },
+	{ c = polar(962, -13), r = 23 },
+	{ c = polar(415, 34), r = 17 },
+	{ c = polar(560, -35), r = 13 },
+	{ c = polar(905, 21), r = 25 },
+	{ c = polar(392, -29), r = 12 },
+	{ c = polar(1000, 31), r = 15 },
 }
-EF.areas = AREAS
-local LAKE = AREAS.Lake.c
+-- clearings of very different size and shape; trees thin out towards them
+local CLEARINGS = {
+	{ c = polar(492, -24), r = 64, long = 1.5, turn = 0.6 },
+	{ c = polar(930, 5), r = 46, long = 1.2, turn = 2.0 },
+	{ c = polar(765, -30), r = 38, long = 1.4, turn = 1.1 },
+	{ c = polar(405, 22), r = 30, long = 1.7, turn = 2.6 },
+	{ c = polar(745, 33), r = 27, long = 1.3, turn = 0.2 },
+	{ c = polar(850, -36), r = 34, long = 1.6, turn = 1.7 },
+	{ c = polar(1010, 14), r = 24, long = 1.1, turn = 0.9 },
+	{ c = polar(600, 33), r = 22, long = 1.8, turn = 2.2 },
+	{ c = polar(455, -8), r = 18, long = 1.4, turn = 0.4 },
+	{ c = polar(985, -27), r = 26, long = 1.3, turn = 1.4 },
+}
 
 local function smooth(a: number, b: number, x: number): number
 	local t = math.clamp((x - a) / (b - a), 0, 1)
@@ -60,7 +74,7 @@ local function curve(pts: { Vector3 }, step: number): { Vector3 }
 	return out
 end
 local PATHS = {
-	-- entrance -> Willow Woods -> lake north shore -> Waterfall Glade -> Ancient Grove
+	-- entrance -> north woods -> lake north shore -> falls -> eastern clearing
 	{
 		polar(282, 0),
 		polar(330, 3),
@@ -76,7 +90,7 @@ local PATHS = {
 		polar(880, 10),
 		polar(925, 4),
 	},
-	-- entrance -> Flower Meadow -> Mushroom Hollow -> Root Passage -> Ancient Grove
+	-- entrance -> south woods -> eastern clearing
 	{
 		polar(330, 3),
 		polar(375, -9),
@@ -92,7 +106,7 @@ local PATHS = {
 		polar(925, -6),
 		polar(925, 4),
 	},
-	-- meadow -> lake south shore; lake shore walk -> Root Passage
+	-- southern clearing -> lake south shore -> east woods
 	{
 		polar(490, -23),
 		polar(520, -14),
@@ -127,6 +141,21 @@ local STREAMS = {
 		polar(268, -13),
 	},
 }
+-- narrow brooks from the ponds, shallow enough to wade anywhere
+local BROOKS = {
+	{ polar(700, -38), polar(688, -31), polar(668, -25), polar(655, -17), polar(640, -10), polar(642, -6) },
+	{
+		polar(960, -13),
+		polar(925, -11),
+		polar(890, -13),
+		polar(850, -9),
+		polar(815, -10),
+		polar(775, -5),
+		polar(735, -4),
+	},
+	{ polar(415, 33), polar(428, 26), polar(422, 18), polar(446, 9), polar(470, 2) },
+	{ polar(905, 20), polar(880, 23), polar(862, 26), polar(846, 28) },
+}
 type Grid = { [number]: { Vector3 } }
 local CELL = 32
 local function key(x: number, z: number): number
@@ -143,7 +172,7 @@ local function gridOf(lines: { { Vector3 } }): Grid
 	end
 	return g
 end
-local pathGrid, streamGrid = gridOf(PATHS), gridOf(STREAMS)
+local pathGrid, streamGrid, brookGrid = gridOf(PATHS), gridOf(STREAMS), gridOf(BROOKS)
 local function gridDist(g: Grid, x: number, z: number): number
 	local best = 1e9
 	for dx = -1, 1 do
@@ -164,18 +193,48 @@ end
 local function pathDist(x: number, z: number): number
 	return gridDist(pathGrid, x, z)
 end
-local function streamDist(x: number, z: number): number
+local function riverDist(x: number, z: number): number
 	return gridDist(streamGrid, x, z)
+end
+local function brookDist(x: number, z: number): number -- from the winding middle line
+	return gridDist(brookGrid, x + math.noise(z / 19, 4.4) * 7, z + math.noise(x / 19, 8.1) * 7)
+end
+local function streamDist(
+	x: number,
+	z: number
+): number -- any running water, on the river's scale (bank at ~14)
+	return math.min(riverDist(x, z), brookDist(x, z) + 7)
 end
 EF.pathDist = pathDist
 
--- Signed distance to the lake shore (negative = water): elongated, lobed
-local function lakeDist(x: number, z: number): number
+-- Signed distance to standing water (negative = water): lobed shapes; bigLake is the lake alone
+local function bigLake(x: number, z: number): number
 	local dx, dz = x - LAKE.X, z - LAKE.Z
 	local a = math.atan2(dz, dx)
-	local r = AREAS.Lake.r
+	local r = LAKE_R
 		* (1 + 0.22 * math.cos(2 * (a - 1.2)) + 0.30 * math.noise(math.cos(a) * 1.4, math.sin(a) * 1.4, 4.2))
 	return math.sqrt(dx * dx + dz * dz) - r
+end
+local function pondDist(x: number, z: number): number
+	local best = 1e9
+	for i, q in PONDS do
+		local dx, dz = x - q.c.X, z - q.c.Z
+		local d = math.sqrt(dx * dx + dz * dz)
+		if d < q.r + 90 then
+			local a = math.atan2(dz, dx)
+			local r = q.r
+				* (
+					1
+					+ 0.25 * math.cos(2 * a + i * 1.7)
+					+ 0.35 * math.noise(math.cos(a) * 1.6, math.sin(a) * 1.6, i * 3.3)
+				)
+			best = math.min(best, d - r)
+		end
+	end
+	return best
+end
+local function lakeDist(x: number, z: number): number
+	return math.min(bigLake(x, z), pondDist(x, z))
 end
 EF.lakeDist = lakeDist
 local function edgeIn(x: number, z: number): number -- studs inside the wedge border (negative = outside)
@@ -195,7 +254,7 @@ local function cliffLift(x: number, z: number): number -- two rock steps behind 
 	local curl = across * across / 230 + math.noise(across / 26, 3.1) * 5 -- the wall wraps round the pool
 	local fade = 1 - smooth(75, 125, math.abs(across))
 	if along < 2 then
-		fade *= smooth(11, 24, streamDist(x, z)) -- keep the pool and the stream open
+		fade *= smooth(11, 24, riverDist(x, z)) -- keep the pool and the stream open
 	end
 	return (18 * smooth(-1, 4, along + curl) + 19 * smooth(15, 20, along + curl)) * fade
 end
@@ -204,18 +263,9 @@ local function height(x: number, z: number): number
 	local hum = math.abs(math.noise(x / 34, z / 34, 9.3)) * 9 -- mossy hummocks
 	local pd = pathDist(x, z)
 	local h = 6 + n * smooth(4, 60, pd) * 0.75 + n * 0.25 + hum * smooth(7, 26, pd)
-	local dm = flatDist(x, z, AREAS.Meadow.c)
-	h += (6 + math.noise(x / 60, z / 60, 5) * 3 - h) * (1 - smooth(
-		AREAS.Meadow.r * 0.7,
-		AREAS.Meadow.r * 1.25,
-		dm
-	))
-	local dh = flatDist(x, z, AREAS.Hollow.c) -- the hollow is a bowl
-	h += 10 * smooth(AREAS.Hollow.r * 0.75, AREAS.Hollow.r * 1.15, dh) * (1 - smooth(
-		AREAS.Hollow.r * 1.3,
-		AREAS.Hollow.r * 1.9,
-		dh
-	)) * smooth(6, 24, pd)
+	-- knolls and hollows that the paths wind between
+	h += 13 * math.max(0, math.noise(x / 58, z / 58, 14.7) - 0.12) * smooth(9, 34, pd) * 2.2
+	h -= 9 * math.max(0, math.noise(x / 74, z / 74, 21.3) - 0.16) * smooth(6, 28, pd) * 2
 	h = math.max(h, 2.6)
 	h += cliffLift(x, z)
 	-- border ridge hides the unbuilt regions
@@ -232,9 +282,16 @@ local function height(x: number, z: number): number
 	local shore = 1 - smooth(0, 26, ld)
 	h += (2.2 - h) * shore
 	if ld < 3 then
-		h = math.min(h, 2.2 - smooth(3, -26, ld) * 13)
+		h = math.min(h, 2.2 - smooth(3, -26, ld) * (if bigLake(x, z) < 3 then 13 else 9))
 	end
-	local sd = streamDist(x, z)
+	local bd = brookDist(x, z)
+	if cliffLift(x, z) < 1 then -- brooks: a shallow bed between low banks
+		h += (2.0 - h) * (1 - smooth(5, 21 + math.noise(x / 30, z / 30, 6.1) * 10, bd)) * smooth(-2, 5, ld)
+		if bd < 8 then
+			h = math.min(h, -2.2 + 4.2 * smooth(1.5, 7.5, bd))
+		end
+	end
+	local sd = riverDist(x, z)
 	if cliffLift(x, z) < 1 then
 		h += (2.2 - h) * (1 - smooth(12, 28, sd)) * smooth(-2, 5, ld) -- banks, but not through the lake
 		if sd < 16 then
@@ -248,6 +305,34 @@ local function height(x: number, z: number): number
 	return h
 end
 EF.height = height
+
+-- Soft fields, all 0..1. Nothing in the forest has a border; everything fades into its neighbour. --------------------
+local function open(x: number, z: number): number -- 1 in the middle of a clearing
+	local best = 0
+	for i, c in CLEARINGS do
+		local dx, dz = x - c.c.X, z - c.c.Z
+		local ca, sa = math.cos(c.turn), math.sin(c.turn)
+		local u, v = (dx * ca + dz * sa) / c.long, -dx * sa + dz * ca
+		local d = math.sqrt(u * u + v * v) / c.r + math.noise(x / 24, z / 24, i * 2.7) * 0.55
+		best = math.max(best, 1 - smooth(0.55, 1.35, d))
+	end
+	return best
+end
+local function density(x: number, z: number): number -- how closely the trees stand
+	local n = 0.5
+		+ math.noise(x / 170, z / 170, 5.31) * 0.75
+		+ math.noise(x / 62, z / 62, 1.7) * 0.45
+		+ math.noise(x / 27, z / 27, 11.9) * 0.2
+	return math.clamp(n, 0, 1) * (1 - open(x, z))
+end
+local function moisture(x: number, z: number): number
+	local d = math.min(math.max(lakeDist(x, z), 0), math.max(streamDist(x, z) - 14, 0))
+	return math.clamp(math.exp(-d / 26) + 0.34 + math.noise(x / 95, z / 95, 17.7) * 0.7, 0, 1)
+end
+local function quiet(x: number, z: number): number -- 0 = only moss and ferns here, 1 = usual
+	return smooth(-0.42, -0.12, math.noise(x / 88, z / 88, 31.4) + open(x, z) * 0.15)
+end
+EF.open, EF.density, EF.moisture = open, density, moisture
 
 local Y0, Y1 = -24, 104
 function EF.terrain(progress: ((string) -> ())?)
@@ -276,7 +361,8 @@ function EF.terrain(progress: ((string) -> ())?)
 							local h = height(x, z)
 							local slope = math.abs(height(x + 4, z) - h) + math.abs(height(x, z + 4) - h)
 							local pd = pathDist(x, z)
-							local wet = lakeDist(x, z) < 4 or (streamDist(x, z) < 14 and cliffLift(x, z) < 1)
+							local wet = lakeDist(x, z) < 4
+								or (cliffLift(x, z) < 1 and (riverDist(x, z) < 14 or brookDist(x, z) < 7.5))
 							local n = math.noise(x / 26, z / 26, 3.3)
 							local top = if wet and h < -2.5
 								then M.Mud
@@ -359,7 +445,16 @@ local function place(kind: string, cf: CFrame, scale: number, folder: string): M
 	return m
 end
 local SOLID = { Trunk = true }
-local ROCKS = { MossRockA = true, MossRockB = true, MossMound = true, MossCliff = true }
+local ROCKS = {
+	MossRockA = true,
+	MossRockB = true,
+	MossMound = true,
+	MossCliff = true,
+	BoulderBig = true,
+	RockSlabs = true,
+	RockBareA = true,
+	RockBareB = true,
+}
 local SMALL = {
 	FlowersPink = true,
 	FlowersViolet = true,
@@ -368,6 +463,14 @@ local SMALL = {
 	Lotus = true,
 	LilyPads = true,
 	Bush = true,
+	Pebbles = true,
+	Reeds = true,
+	Clover = true,
+	MossPatch = true,
+	FlowersBells = true,
+	FlowersWhite = true,
+	FernBig = true,
+	TallGrass = true,
 }
 -- Tints over the shared atlas: dusky greens like the references, saturated glow colours that do not wash to white
 local GREEN = Color3.fromRGB(206, 216, 196)
@@ -375,6 +478,11 @@ local TINT: { [string]: { any } } = { -- { surface tint, emissive tint, emissive
 	FlowersPink = { Color3.fromRGB(255, 176, 226), Color3.fromRGB(255, 150, 220), 0.7 },
 	FlowersViolet = { Color3.fromRGB(226, 182, 255), Color3.fromRGB(205, 160, 255), 0.7 },
 	Lotus = { Color3.fromRGB(246, 218, 232), Color3.fromRGB(255, 150, 214), 0.8 },
+	FlowersBells = { Color3.fromRGB(214, 222, 255), Color3.fromRGB(150, 180, 255), 0.5 },
+	FlowersWhite = { Color3.fromRGB(255, 246, 236), Color3.fromRGB(255, 240, 214), 0.35 },
+	RockBareA = { Color3.fromRGB(206, 206, 196), Color3.new(), 0 },
+	RockBareB = { Color3.fromRGB(196, 200, 188), Color3.new(), 0 },
+	Pebbles = { Color3.fromRGB(200, 200, 192), Color3.new(), 0 },
 	WaterSheet = { Color3.fromRGB(150, 200, 255), Color3.fromRGB(90, 160, 255), 0.6 },
 }
 -- Mushrooms (kit models <shape><colour>, tools/worldgen/KitPass2): { share of clumps, emissive tint, light colour }
@@ -386,17 +494,6 @@ local MUSH: { [string]: { any } } = {
 	Amber = { 0.07, Color3.fromRGB(255, 214, 150), Color3.fromRGB(255, 196, 120) },
 }
 local MUSH_GLOW = 0.4
-local SAP = Color3.fromRGB(96, 214, 255) -- life veins
-local VEIN_FLOW = "rbxassetid://75862105728737"
-local SAP_GLOW: { [string]: number } = {
-	AncientTree = 1.5,
-	WillowA = 1.1,
-	WillowB = 1.1,
-	BroadA = 0.9,
-	BroadB = 0.9,
-	RootArchA = 1.2,
-	RootArchB = 1.2,
-}
 local function mushColour(name: string): string?
 	for c in MUSH do
 		if string.sub(name, 1, 4) == "Mush" and string.sub(name, -#c) == c then
@@ -412,16 +509,16 @@ local function prepareKit()
 		for _, p in m:GetDescendants() do
 			if p:IsA("MeshPart") then
 				local solid = SOLID[p.Name] or ROCKS[m.Name] or false
+				local vein = (string.match(p.Name, "^Vein%d+$") or string.match(p.Name, "^Lav%d$")) ~= nil
 				p.CanCollide = solid
 				p.CanQuery = solid
 				p.CanTouch = false
-				p.CastShadow = not (SMALL[m.Name] or colour) or m.Name == "Bush"
-				p.Material = Enum.Material.SmoothPlastic
+				p.CastShadow = not (SMALL[m.Name] or colour or vein) or m.Name == "Bush"
+				p.Material = if vein then Enum.Material.Neon else Enum.Material.SmoothPlastic
 				local sa: any = p:FindFirstChildOfClass("SurfaceAppearance")
 				if sa and p.Name == "Trunk" then
 					sa.Color = Color3.fromRGB(196, 200, 220)
-					sa.EmissiveTint = SAP
-					sa.EmissiveStrength = SAP_GLOW[m.Name] or 0
+					sa.EmissiveStrength = 0
 				elseif sa and colour then
 					-- the light is painted in the texture, so the whole pattern shines, not a flat colour over it
 					sa.Color = Color3.new(1, 1, 1)
@@ -480,11 +577,100 @@ local function claim(x: number, z: number, r: number)
 	occ[k] = occ[k] or {}
 	table.insert(occ[k], { x, z, r })
 end
-local trees: { { any } } = {}
-local PERCH = { AncientTree = 93, BroadA = 66, BroadB = 82, WillowA = 51, WillowB = 46.5 }
-local FOOT = { AncientTree = 25, BroadA = 13, BroadB = 14, WillowA = 12, WillowB = 13 } -- root spread radius
-local function tree(kind: string, x: number, z: number, scale: number, gap: number, yaw: number?): Model?
-	local foot = (FOOT :: any)[kind] * scale
+local trees: { { any } } = {} -- x, z, root radius, kind, y, scale, model
+-- every tree the generator knows; kinds that are not in ServerStorage.ForestKit are skipped
+-- foot = root spread, perch = crown height, w = how common, s0..s1 = scale, seed = its own groves, eco(density, moisture)
+type Kind = {
+	foot: number,
+	perch: number,
+	w: number,
+	s0: number,
+	s1: number,
+	vein: number,
+	eco: (number, number) -> number,
+}
+local function always(): any
+	return 1
+end
+local function wet(_: number, m: number): number
+	return m ^ 2 * 2.4
+end
+local function edge(d: number): number -- light-loving: thin woods and the rims of clearings
+	return math.max(0, 1.5 - d * 1.9)
+end
+local function deep(d: number): number
+	return d * 1.6
+end
+local KINDS: { [string]: Kind } = {
+	BroadA = { foot = 13, perch = 66, w = 1, s0 = 0.62, s1 = 1.5, vein = 0.28, eco = always },
+	BroadB = { foot = 14, perch = 82, w = 0.9, s0 = 0.62, s1 = 1.35, vein = 0.28, eco = always },
+	WillowA = { foot = 12, perch = 51, w = 0.95, s0 = 0.75, s1 = 1.6, vein = 0.5, eco = wet },
+	WillowB = { foot = 13, perch = 46.5, w = 0.8, s0 = 0.75, s1 = 1.5, vein = 0.5, eco = wet },
+	WillowGrand = { foot = 21, perch = 72, w = 0.14, s0 = 0.7, s1 = 1.1, vein = 1, eco = wet },
+	AncientTree = { foot = 25, perch = 93, w = 0.1, s0 = 0.62, s1 = 1.35, vein = 1, eco = always },
+	CrookedA = { foot = 12, perch = 41, w = 0.6, s0 = 0.6, s1 = 1.35, vein = 0.35, eco = always },
+	CrookedB = { foot = 15, perch = 68, w = 0.4, s0 = 0.6, s1 = 1.25, vein = 0.4, eco = always },
+	Slim = { foot = 5, perch = 53, w = 0.85, s0 = 0.45, s1 = 1.3, vein = 0.14, eco = deep },
+	Twin = { foot = 13, perch = 66, w = 0.25, s0 = 0.7, s1 = 1.25, vein = 0.6, eco = always },
+	Stilt = { foot = 22, perch = 100, w = 0.08, s0 = 0.6, s1 = 1.05, vein = 1, eco = wet },
+	Oak = { foot = 17, perch = 56, w = 0.2, s0 = 0.65, s1 = 1.25, vein = 0.9, eco = edge },
+	Ash = { foot = 10, perch = 77, w = 0.6, s0 = 0.6, s1 = 1.2, vein = 0.25, eco = always },
+	Hawthorn = { foot = 7, perch = 24, w = 0.7, s0 = 0.7, s1 = 1.35, vein = 0.2, eco = edge },
+	Rowan = { foot = 6, perch = 37, w = 0.55, s0 = 0.65, s1 = 1.25, vein = 0.18, eco = edge },
+	Yew = { foot = 15, perch = 36, w = 0.12, s0 = 0.7, s1 = 1.15, vein = 0.8, eco = deep },
+	Cedar = { foot = 20, perch = 92, w = 0.09, s0 = 0.6, s1 = 1.1, vein = 0.8, eco = deep },
+	Hazel = { foot = 5, perch = 19, w = 0.5, s0 = 0.6, s1 = 1.3, vein = 0, eco = always },
+	Snag = { foot = 10, perch = 24, w = 0.16, s0 = 0.5, s1 = 1.4, vein = 0.35, eco = always },
+}
+-- how strongly the life veins of a tree glow: old trees carry most of it, young ones only a trace
+local FORCE: { [string]: number } = {
+	AncientTree = 1,
+	WillowGrand = 0.95,
+	Oak = 1,
+	Cedar = 0.85,
+	Yew = 0.85,
+	Stilt = 0.85,
+	Twin = 0.7,
+	WillowA = 0.65,
+	WillowB = 0.65,
+	CrookedA = 0.55,
+	CrookedB = 0.6,
+	BroadA = 0.5,
+	BroadB = 0.5,
+	Ash = 0.35,
+	Slim = 0.3,
+	Rowan = 0.3,
+	Hawthorn = 0.35,
+	Snag = 0.4,
+}
+-- keeps the raised life veins of a model, or takes them off
+local function veins(m: Model, chance: number, force: number?): boolean
+	local keep = RNG:NextNumber() < chance
+	if not keep then
+		for _, c in m:GetChildren() do
+			if string.match(c.Name, "^Vein%d+$") or string.match(c.Name, "^Lav%d$") then
+				c:Destroy()
+			end
+		end
+	else
+		m:SetAttribute("Veins", (force or 0.6) * RNG:NextNumber(0.75, 1.1))
+	end
+	return keep
+end
+local function tree(
+	kind: string,
+	x: number,
+	z: number,
+	scale: number,
+	gap: number,
+	yaw: number?,
+	lean: number?
+): Model?
+	local k = KINDS[kind]
+	if not k or not kit:FindFirstChild(kind) then
+		return nil
+	end
+	local foot = k.foot * scale
 	if
 		not free(x, z, foot * 0.5 + gap)
 		or pathDist(x, z) < foot * 1.05 + 5
@@ -505,13 +691,17 @@ local function tree(kind: string, x: number, z: number, scale: number, gap: numb
 	end
 	claim(x, z, foot * 0.5)
 	local y = math.max(low, g.Y - 3.2 * scale)
+	local a = RNG:NextNumber(0, 6.283)
 	local m = place(
 		kind,
-		CFrame.new(x, y, z) * CFrame.Angles(0, yaw or RNG:NextNumber(0, 6.283), 0),
+		CFrame.new(x, y, z)
+			* CFrame.fromAxisAngle(Vector3.new(math.cos(a), 0, math.sin(a)), lean or 0)
+			* CFrame.Angles(0, yaw or RNG:NextNumber(0, 6.283), 0),
 		scale,
 		"Trees"
 	)
-	m:SetAttribute("PerchHeight", (PERCH :: any)[kind] * scale)
+	m:SetAttribute("PerchHeight", k.perch * scale)
+	veins(m, k.vein, FORCE[kind])
 	table.insert(trees, { x, z, foot, kind, y, scale, m })
 	return m
 end
@@ -523,10 +713,6 @@ local function randWedge(): (number, number)
 	local r = math.sqrt(RNG:NextNumber(R_IN ^ 2, R_OUT ^ 2))
 	local p = polar(r, RNG:NextNumber(-HALF, HALF))
 	return p.X, p.Z
-end
-local function near(name: string, x: number, z: number): number -- 0 at the centre, 1 at the area radius
-	local a = (AREAS :: any)[name]
-	return flatDist(x, z, a.c) / a.r
 end
 
 -- Plants grow in drifts, never on a grid: a few big patches, many small ones, dense hearts with the largest plants,
@@ -581,154 +767,513 @@ local function drift(
 	end
 end
 
-function EF.trees()
-	-- keep the creatures' spawn points open
-	for _, s in require(game:GetService("ReplicatedStorage").Shared.Content.SpawnPools) :: any do
-		claim(s.x, s.z, 12)
+-- Compositions ---------------------------------------------------------------------------------------------
+-- Damp wood and stone attract moss, ferns and mushrooms later on: { x, z, radius }
+local wood: { { number } } = {}
+local stone: { { number } } = {}
+
+-- a log lies on the ground along its own +X
+local function log(kind: string, x: number, z: number, s: number, yaw: number): boolean
+	local len = (if kind == "LogA" then 36 else 17) * s
+	local dir = Vector3.new(math.cos(yaw), 0, math.sin(yaw))
+	for t = -0.5, 0.5, 0.25 do
+		local px, pz = x + dir.X * len * t, z + dir.Z * len * t
+		if
+			pathDist(px, pz) < 6 + 3 * s
+			or lakeDist(px, pz) < -4
+			or edgeIn(px, pz) < 20
+			or not free(px, pz, 3 * s)
+		then
+			return false
+		end
 	end
-	-- hero trees that frame the views (kind, r, deg, scale, yaw deg)
-	local hero = {
-		{ "AncientTree", 352, 11, 0.95, 200 },
-		{ "AncientTree", 372, -20, 1.0, 20 },
-		{ "AncientTree", 548, 11.5, 1.05, 190 },
-		{ "AncientTree", 548, -17.5, 0.95, 10 },
-		{ "AncientTree", 778, 5, 1.15, 120 },
-		{ "AncientTree", 742, -20, 1.0, 60 },
-		{ "AncientTree", 902, 12, 1.35, 300 },
-		{ "AncientTree", 975, 8, 1.5, 30 },
-		{ "AncientTree", 990, -5, 1.45, 160 },
-		{ "AncientTree", 905, -7, 1.25, 80 },
-		{ "AncientTree", 1010, 1.5, 1.6, 240 },
-		{ "AncientTree", 855, 3, 1.2, 0 },
-		{ "AncientTree", 590, -34, 1.1, 90 },
-		{ "AncientTree", 455, -34, 1.0, 45 },
-		{ "AncientTree", 700, 28, 1.05, 250 },
-		{ "AncientTree", 690, -38, 1.1, 130 },
-	}
-	for _, h in hero do
-		local p = polar(h[2] :: number, h[3] :: number)
-		for _ = 1, 14 do
-			local x, z = p.X + RNG:NextNumber(-10, 10), p.Z + RNG:NextNumber(-10, 10)
-			if tree(h[1] :: string, x, z, h[4] :: number, 2, math.rad(h[5] :: number)) then
-				break
+	local a, b =
+		ground(x - dir.X * len * 0.4, z - dir.Z * len * 0.4),
+		ground(x + dir.X * len * 0.4, z + dir.Z * len * 0.4)
+	local mid = ground(x, z)
+	if math.abs(a.Y - b.Y) > len * 0.32 or math.abs((a.Y + b.Y) / 2 - mid.Y) > 2.2 * s + 1 then
+		return false
+	end
+	local along = (b - a).Unit
+	local side = along:Cross(Vector3.yAxis).Unit
+	local at = (a + b) / 2 - Vector3.new(0, 0.5 * s, 0)
+	local m = place(
+		kind,
+		CFrame.fromMatrix(at, along, side:Cross(along)) * CFrame.Angles(RNG:NextNumber(-0.25, 0.25), 0, 0),
+		s,
+		"Wood"
+	)
+	veins(m, 0.15)
+	for t = -0.4, 0.4, 0.2 do
+		claim(x + dir.X * len * t, z + dir.Z * len * t, 2.4 * s)
+		table.insert(wood, { x + dir.X * len * t, z + dir.Z * len * t, 3.4 * s })
+	end
+	return true
+end
+local function rock(kind: string, x: number, z: number, s: number, sink: number, keep: number?): boolean
+	if pathDist(x, z) < 6 + 5 * s or edgeIn(x, z) < 10 or not free(x, z, (keep or 3) * s) then
+		return false
+	end
+	local g, n = ground(x, z)
+	local up = Vector3.yAxis:Lerp(n, 0.5).Unit
+	place(
+		kind,
+		CFrame.new(g - up * sink * s)
+			* CFrame.fromRotationBetweenVectors(Vector3.yAxis, up)
+			* CFrame.Angles(
+				RNG:NextNumber(-0.14, 0.14),
+				RNG:NextNumber(0, 6.283),
+				RNG:NextNumber(-0.14, 0.14)
+			),
+		s,
+		"Rocks"
+	)
+	claim(x, z, (keep or 3) * s)
+	table.insert(stone, { x, z, (keep or 3) * s * 1.2 })
+	return true
+end
+-- bare where it is dry, mossy where it is damp
+local function smallRock(x: number, z: number): string
+	return if RNG:NextNumber() < 0.15 + moisture(x, z) * 0.8
+		then (if RNG:NextNumber() < 0.5 then "MossRockA" else "MossRockB")
+		else (if RNG:NextNumber() < 0.6 then "RockBareA" else "RockBareB")
+end
+local function boulders(x: number, z: number, big: number, n: number): boolean
+	if not rock(if RNG:NextNumber() < 0.7 then "BoulderBig" else "RockSlabs", x, z, big, 1.6, 11) then
+		return false
+	end
+	local a = RNG:NextNumber(0, 6.283)
+	for _ = 1, n do -- fallen pieces, most of them on one side
+		a += RNG:NextNumber(-0.9, 0.9)
+		local d = big * RNG:NextNumber(11, 24)
+		local px, pz = x + math.cos(a) * d, z + math.sin(a) * d
+		local s = big * RNG:NextNumber(0.35, 1.0) * (if RNG:NextNumber() < 0.2 then 1.5 else 0.8)
+		rock(smallRock(px, pz), px, pz, s, 0.9, 4)
+	end
+	return true
+end
+-- nearest point of a set of lines and its direction
+local function snap(lines: { { Vector3 } }, p: Vector3): (Vector3, Vector3, number)
+	local best, bd, dir = p, 1e9, Vector3.xAxis
+	for _, line in lines do
+		local c = curve(line, 4)
+		for i = 2, #c - 1 do
+			local d = flatDist(p.X, p.Z, c[i])
+			if d < bd then
+				best, bd, dir = c[i], d, (c[i + 1] - c[i - 1]).Unit
 			end
 		end
 	end
-	-- willows round the lake, leaning over the water
-	for deg = 0, 359, 5 do
-		local a = math.rad(deg + RNG:NextNumber(-2, 2))
-		local r = 60
-		while lakeDist(LAKE.X + math.cos(a) * r, LAKE.Z + math.sin(a) * r) < 9 do
-			r += 3
+	return best, dir, bd
+end
+local ARCH: { [string]: { number } } = { RootArchA = { 24, 13 }, RootArchB = { 24, 13 }, ArchC = { 12, 5 } } -- half span, foot radius
+local archAt: { Vector3 } = {}
+-- dir = the way you walk through it
+local function arch(kind: string, at: Vector3, dir: Vector3, s: number, sink: number, vein: number): boolean
+	local half, foot = ARCH[kind][1] * s, ARCH[kind][2] * s
+	for _, k in { -1, 1 } do
+		local x, z = at.X + dir.Z * half * k, at.Z - dir.X * half * k
+		if not free(x, z, foot * 0.8) or lakeDist(x, z) < -6 then
+			return false
 		end
-		local x, z = LAKE.X + math.cos(a) * r, LAKE.Z + math.sin(a) * r
-		-- WillowB leans along its local +X: turn it to the water
-		local yaw = math.atan2(z - LAKE.Z, -(x - LAKE.X))
-		tree(if RNG:NextNumber() < 0.6 then "WillowB" else "WillowA", x, z, RNG:NextNumber(0.95, 1.3), 9, yaw)
 	end
-	-- Willow Woods: enormous willows, close together
-	for _ = 1, 900 do
-		local x, z = randIn(AREAS.Willow.c, AREAS.Willow.r)
-		tree(if RNG:NextNumber() < 0.7 then "WillowA" else "WillowB", x, z, RNG:NextNumber(1.05, 1.75), 9)
+	local g = ground(at.X, at.Z) - Vector3.new(0, sink * s, 0)
+	local tilt = (
+		ground(at.X + dir.Z * half, at.Z - dir.X * half).Y
+		- ground(at.X - dir.Z * half, at.Z + dir.X * half).Y
+	) / (2 * half)
+	if math.abs(tilt) > 0.4 then
+		return false
 	end
-	-- the forest itself: broad trees in stands, a few willows and giants
+	local m = place(kind, CFrame.lookAt(g, g + Vector3.new(dir.X, 0, dir.Z)) * CFrame.Angles(
+		RNG:NextNumber(-0.06, 0.06),
+		RNG:NextNumber(-0.22, 0.22),
+		-- the foot on the higher ground stays level with it
+		math.atan(tilt)
+			* (if CFrame.lookAt(g, g + dir).RightVector:Dot(Vector3.new(dir.Z, 0, -dir.X)) > 0 then 1 else -1)
+	), s, "RootArches")
+	veins(m, vein)
+	for _, k in { -1, 1 } do
+		claim(at.X + dir.Z * half * k, at.Z - dir.X * half * k, foot)
+		table.insert(wood, { at.X + dir.Z * half * k, at.Z - dir.X * half * k, foot * 0.9 })
+	end
+	table.insert(archAt, at)
+	return true
+end
+local function tangle(x: number, z: number, s: number, yaw: number): boolean
+	if pathDist(x, z) < 11 * s + 5 or lakeDist(x, z) < 2 or edgeIn(x, z) < 20 then
+		return false
+	end
+	local g, n = ground(x, z)
+	if n.Y < 0.86 then
+		return false
+	end
+	local m = place(
+		"Tangle",
+		CFrame.new(g - Vector3.new(0, 0.5 * s, 0))
+			* CFrame.fromRotationBetweenVectors(Vector3.yAxis, n)
+			* CFrame.Angles(0, yaw, 0),
+		s,
+		"Wood"
+	)
+	veins(m, 0.5)
+	table.insert(wood, { x, z, 11 * s })
+	return true
+end
+-- a spot that fits, not too close to the others of its sort
+local function spots(
+	n: number,
+	tries: number,
+	apart: number,
+	ok: (number, number) -> number,
+	build: (number, number) -> boolean
+): number
+	local got: { Vector2 } = {}
+	for _ = 1, tries do
+		if #got >= n then
+			break
+		end
+		local x, z = randWedge()
+		local p = Vector2.new(x, z)
+		if edgeIn(x, z) > 24 and RNG:NextNumber() < ok(x, z) then
+			local clear = true
+			local d = apart * RNG:NextNumber(0.25, 1.4)
+			for _, q in got do
+				if (q - p).Magnitude < d then
+					clear = false
+					break
+				end
+			end
+			if clear and build(x, z) then
+				table.insert(got, p)
+			end
+		end
+	end
+	return #got
+end
+
+-- Landmarks and the bigger pieces of the land come first; the trees then grow round them.
+function EF.compose(): string
+	table.clear(wood)
+	table.clear(stone)
+	table.clear(archAt)
+	for _, s in require(game:GetService("ReplicatedStorage").Shared.Content.SpawnPools) :: any do
+		claim(s.x, s.z, 12) -- keep the creatures' spawn points open
+	end
+	local function hero(
+		kinds: { string },
+		c: Vector3,
+		spread: number,
+		s: number,
+		yaw: number?
+	): (number?, number?)
+		for _, kind in kinds do
+			if kit:FindFirstChild(kind) then
+				for _ = 1, 40 do
+					local x, z = randIn(c, spread)
+					if tree(kind, x, z, s, 1, yaw) then
+						return x, z
+					end
+				end
+				return nil, nil
+			end
+		end
+		return nil, nil
+	end
+	-- 1 an enormous willow over a glowing pond
+	do
+		local q = PONDS[5]
+		local a = 2.1
+		local d = q.r + 20
+		hero({ "WillowGrand", "WillowA" }, q.c + Vector3.new(math.cos(a) * d, 0, math.sin(a) * d), 9, 1.3)
+	end
+	-- 2 the oldest tree, its roots running far through the ground
+	do
+		local x, z = hero({ "AncientTree" }, polar(1000, 1), 14, 1.65)
+		if x and z then
+			for i = 0, 4 do
+				local a = i * 1.26 + RNG:NextNumber(-0.3, 0.3)
+				tangle(x + math.cos(a) * 46, z + math.sin(a) * 46, RNG:NextNumber(0.9, 1.4), -a)
+			end
+		end
+	end
+	-- 3 a giant that fell long ago
+	for _ = 1, 60 do
+		local x, z = randIn(polar(560, -31), 26)
+		if log("LogA", x, z, 2.1, RNG:NextNumber(0, 6.283)) then
+			break
+		end
+	end
+	-- 4 a small clearing ringed by tall crooked trees
+	do
+		local c = CLEARINGS[4].c
+		for i = 0, 8 do
+			local a = i / 9 * 6.283 + RNG:NextNumber(-0.25, 0.25)
+			local d = RNG:NextNumber(31, 42)
+			local kind = if i % 3 == 1 then "CrookedA" else "CrookedB"
+			tree(
+				kind,
+				c.X + math.cos(a) * d,
+				c.Z + math.sin(a) * d,
+				RNG:NextNumber(0.8, 1.25),
+				0,
+				RNG:NextNumber(0, 6.283)
+			)
+		end
+	end
+	-- 5 a heap of enormous boulders
+	for _ = 1, 40 do
+		local x, z = randIn(polar(835, -8), 24)
+		if boulders(x, z, 1.9, 9) then
+			break
+		end
+	end
+	-- 6 passages under hanging willow branches
+	for _, at in { polar(620, 16), polar(717, -12), polar(420, 13) } do
+		local p, dir = snap(PATHS, at)
+		for _, k in { -1, 1 } do
+			for _ = 1, 12 do
+				local s = RNG:NextNumber(0.95, 1.25)
+				local d = 12 * s * 1.05 + RNG:NextNumber(5.5, 8)
+				local t = RNG:NextNumber(-8, 8)
+				if
+					tree(
+						if k < 0 then "WillowA" else "WillowB",
+						p.X + dir.Z * d * k + dir.X * t,
+						p.Z - dir.X * d * k + dir.Z * t,
+						s,
+						0,
+						-- WillowB leans along its +X: over the path
+						if k < 0 then nil else math.atan2(dir.X * k, dir.Z * k) + math.pi / 2
+					)
+				then
+					break
+				end
+			end
+		end
+	end
+	-- 7 single old giants, far apart and of different kinds
+	for _, h in
+		{
+			{ { "Stilt", "AncientTree" }, polar(690, 30), 1.0 },
+			{ { "Oak", "AncientTree" }, polar(520, -12), 1.2 },
+			{ { "Cedar", "AncientTree" }, polar(915, -31), 1.15 },
+			{ { "Yew", "AncientTree" }, polar(585, 25), 1.1 },
+			{ { "AncientTree" }, polar(352, 13), 1.05 },
+			{ { "AncientTree" }, polar(790, 7), 1.3 },
+			{ { "AncientTree" }, polar(455, -36), 1.0 },
+			{ { "AncientTree" }, polar(745, -20), 1.15 },
+		} :: any
+	do
+		hero(h[1], h[2], 24, h[3])
+	end
+
+	-- arches all through the forest: some you walk through, many half sunk among the trees
 	local n = 0
-	for _ = 1, 26000 do
-		if n >= 350 then
+	for _, r in { 408, 476, 566, 655, 742, 824, 892, 610, 700, 790, 868 } do
+		local line = PATHS[if n % 2 == 0 then 1 else 2]
+		n += 1
+		local c = curve(line, 4)
+		local pick: Vector3? = nil
+		local best = 1e9
+		for _, p in c do
+			local d = math.abs(math.sqrt(p.X * p.X + p.Z * p.Z) - r - RNG:NextNumber(-22, 22))
+			if d < best then
+				best, pick = d, p
+			end
+		end
+		local clear = true
+		for _, q in archAt do
+			clear = clear and ((pick :: Vector3) - q).Magnitude > RNG:NextNumber(28, 70)
+		end
+		if clear and streamDist((pick :: Vector3).X, (pick :: Vector3).Z) > 16 then
+			local p, dir = snap({ line }, pick :: Vector3)
+			local roll = RNG:NextNumber()
+			if roll < 0.36 then
+				arch("ArchC", p, dir, RNG:NextNumber(1.45, 1.9), 0.6, 0.6)
+			else
+				arch(
+					if roll < 0.68 then "RootArchA" else "RootArchB",
+					p,
+					dir,
+					RNG:NextNumber(1.0, 1.5),
+					1.5,
+					0.6
+				)
+			end
+		end
+	end
+	local hidden = spots(24, 900, 60, function(x, z)
+		return 0.25 + density(x, z) * 0.7
+	end, function(x, z)
+		if pathDist(x, z) < 34 then
+			return false
+		end
+		local a = RNG:NextNumber(0, 6.283)
+		local kind = if RNG:NextNumber() < 0.6
+			then "ArchC"
+			else (if RNG:NextNumber() < 0.5 then "RootArchA" else "RootArchB")
+		local s = if kind == "ArchC" then RNG:NextNumber(0.5, 1.6) else RNG:NextNumber(0.4, 1.1)
+		return arch(
+			kind,
+			Vector3.new(x, 0, z),
+			Vector3.new(math.cos(a), 0, math.sin(a)),
+			s,
+			RNG:NextNumber(0.5, 3.5),
+			0.3
+		)
+	end)
+	-- fallen trunks over the river
+	for _, b in
+		{
+			{ "RootArchB", polar(505, 9), 1.0 },
+			{ "RootArchB", polar(385, -6), 0.95 },
+			{ "RootArchA", polar(756, 20), 0.8 },
+		} :: any
+	do
+		local p, dir = snap(STREAMS, b[2])
+		place(
+			b[1],
+			CFrame.lookAt(Vector3.new(p.X, -5, p.Z), Vector3.new(p.X, -5, p.Z) + dir),
+			b[3],
+			"RootArches"
+		)
+	end
+	-- boulders: a few heaps, more single stones, on dry knolls as well as in wet hollows
+	local heaps = spots(17, 700, 75, function(x, z)
+		return 0.35 + open(x, z) * 0.3
+	end, function(x, z)
+		return boulders(x, z, 0.4 + 1.0 * RNG:NextNumber() ^ 1.8, clumpSize(8))
+	end)
+	-- old wood
+	local logs = spots(24, 1400, 45, function(x, z)
+		return 0.2 + moisture(x, z) * 0.7
+	end, function(x, z)
+		local s = 0.55 + 0.95 * RNG:NextNumber() ^ 1.6
+		return log("LogA", x, z, s, RNG:NextNumber(0, 6.283))
+	end)
+	local small = spots(34, 1400, 26, function(x, z)
+		return 0.15 + density(x, z) * 0.8
+	end, function(x, z)
+		return log("LogB", x, z, RNG:NextNumber(0.6, 1.7), RNG:NextNumber(0, 6.283))
+	end)
+	local stumps = spots(20, 700, 40, function(x, z)
+		return 0.3 + open(x, z) * 0.4
+	end, function(x, z)
+		local s = RNG:NextNumber(0.5, 1.5)
+		if
+			pathDist(x, z) < 9 * s + 5
+			or lakeDist(x, z) < 6
+			or streamDist(x, z) < 16
+			or not free(x, z, 5 * s)
+		then
+			return false
+		end
+		local g = ground(x, z)
+		place(
+			"Stump",
+			CFrame.new(g - Vector3.new(0, 0.6 * s, 0))
+				* CFrame.Angles(RNG:NextNumber(-0.1, 0.1), RNG:NextNumber(0, 6.283), 0),
+			s,
+			"Wood"
+		)
+		claim(x, z, 4 * s)
+		table.insert(wood, { x, z, 6 * s })
+		return true
+	end)
+	return `path arches={#archAt - hidden} hidden arches={hidden} heaps={heaps} logs={logs}+{small} stumps={stumps}`
+end
+
+-- The woods: each kind has its own wandering groves and likes; stands close up, thin out and stop, single trees stay
+function EF.trees(): string
+	local names: { string } = {}
+	for name in KINDS do
+		if kit:FindFirstChild(name) then
+			table.insert(names, name)
+		end
+	end
+	table.sort(names)
+	local function pick(x: number, z: number): string
+		local d, m = density(x, z), moisture(x, z)
+		local total, w = 0, {}
+		for i, name in names do
+			local k = KINDS[name]
+			local v = k.w * k.eco(d, m) * math.exp(3.4 * math.noise(x / 105, z / 105, 40 + i * 7.31))
+			w[i] = v
+			total += v
+		end
+		local roll = RNG:NextNumber() * total
+		for i, v in w do
+			roll -= v
+			if roll <= 0 then
+				return names[i]
+			end
+		end
+		return names[1]
+	end
+	local n = 0
+	for _ = 1, 24000 do
+		if n >= 455 then
 			break
 		end
 		local x, z = randWedge()
 		local e = edgeIn(x, z)
-		if
-			e > 6
-			and near("Meadow", x, z) > 1.05
-			and near("Hollow", x, z) > 0.95
-			and near("Falls", x, z) > 0.42
-			and near("Lake", x, z) > 1
-			and cliffLift(x, z) < 24
-		then
-			local stand = math.noise(x / 150, z / 150, 5.31) + math.noise(x / 60, z / 60, 1.7) * 0.4
-			if stand > -0.18 or e < 90 or RNG:NextNumber() < 0.25 then
-				local roll = RNG:NextNumber()
-				local kind = if roll < 0.46
-					then "BroadA"
-					elseif roll < 0.88 then "BroadB"
-					elseif roll < 0.96 then "WillowA"
-					else "AncientTree"
-				if
-					tree(
-						kind,
-						x,
-						z,
-						RNG:NextNumber(0.72, 1.35) * (if kind == "AncientTree" then 0.75 else 1),
-						if e < 90 then 5 else 16
-					)
-				then
-					n += 1
+		local d = density(x, z)
+		if e > 6 and cliffLift(x, z) < 24 and RNG:NextNumber() < (if e < 80 then 1 else 0.02 + d ^ 1.5) then
+			local kind = pick(x, z)
+			local k = KINDS[kind]
+			-- many middling trees, some saplings, now and then a giant
+			local t = RNG:NextNumber()
+			local s = k.s0 + (k.s1 - k.s0) * (if RNG:NextNumber() < 0.25 then t else t * t)
+			local gap = if e < 80 then 4 else (1.5 + 17 * (1 - d) ^ 1.4) * RNG:NextNumber(0.3, 1.5)
+			local lean = if RNG:NextNumber() < 0.18
+				then RNG:NextNumber(0.07, 0.2)
+				else RNG:NextNumber(0, 0.05)
+			if tree(kind, x, z, s, gap, nil, if k.foot * s > 17 then 0 else lean) then
+				n += 1
+				if RNG:NextNumber() < 0.3 and d > 0.45 then -- a close neighbour or two of the same kind
+					for _ = 1, RNG:NextInteger(1, 3) do
+						local a = RNG:NextNumber(0, 6.283)
+						local r = k.foot * s * RNG:NextNumber(0.75, 1.4)
+						if
+							tree(
+								kind,
+								x + math.cos(a) * r,
+								z + math.sin(a) * r,
+								s * RNG:NextNumber(0.5, 0.95),
+								0,
+								nil,
+								lean
+							)
+						then
+							n += 1
+						end
+					end
 				end
 			end
 		end
 	end
-	return #trees
-end
-
--- Root Passage: arches and leaning trunks straddle the path
-function EF.arches()
-	local function arch(kind: string, r: number, deg: number, scale: number)
-		local p = polar(r, deg)
-		local best, bd, dir = p, 1e9, Vector3.xAxis
-		for _, line in PATHS do
-			local c = curve(line, 4)
-			for i = 2, #c - 1 do
-				local d = flatDist(p.X, p.Z, c[i])
-				if d < bd then
-					best, bd, dir = c[i], d, (c[i + 1] - c[i - 1]).Unit
-				end
+	-- root tangles creep out from some of the bigger trunks
+	local loops = 0
+	for _, t in trees do
+		if t[3] > 9 and RNG:NextNumber() < 0.5 then
+			local a = RNG:NextNumber(0, 6.283)
+			local s = RNG:NextNumber(0.5, 1.1)
+			local d = t[3] * 0.8 + 9 * s
+			if tangle(t[1] + math.cos(a) * d, t[2] + math.sin(a) * d, s, -a) then
+				loops += 1
 			end
 		end
-		local g = ground(best.X, best.Z)
-		place(
-			kind,
-			CFrame.lookAt(
-				g - Vector3.new(0, 1.5 * scale, 0),
-				g - Vector3.new(0, 1.5 * scale, 0) + Vector3.new(dir.X, 0, dir.Z)
-			) * CFrame.Angles(0, RNG:NextNumber(-0.18, 0.18), 0),
-			scale,
-			"RootArches"
-		)
-		claim(best.X + dir.Z * 24 * scale, best.Z - dir.X * 24 * scale, 13 * scale)
-		claim(best.X - dir.Z * 24 * scale, best.Z + dir.X * 24 * scale, 13 * scale)
 	end
-	arch("RootArchA", 822, -26, 1.1)
-	arch("RootArchB", 845, -23.5, 1.35)
-	arch("RootArchA", 868, -21, 1.25)
-	arch("RootArchB", 886, -18, 1.4)
-	arch("RootArchA", 905, -14, 1.15)
-	arch("RootArchA", 408, 13, 1.1) -- gate into the Willow Woods
-	arch("RootArchB", 660, -14, 1.35)
-	arch("RootArchB", 742, 21, 1.4)
-	-- fallen-trunk bridges over the stream
-	for _, b in
-		{ { "RootArchB", 505, 9, 1.0 }, { "RootArchB", 385, -6, 0.95 }, { "RootArchA", 756, 20, 0.8 } }
-	do
-		local p = polar(b[2] :: number, b[3] :: number)
-		local best, bd, dir = p, 1e9, Vector3.xAxis
-		for _, line in STREAMS do
-			local c = curve(line, 4)
-			for i = 2, #c - 1 do
-				local d = flatDist(p.X, p.Z, c[i])
-				if d < bd then
-					best, bd, dir = c[i], d, (c[i + 1] - c[i - 1]).Unit
-				end
-			end
-		end
-		place(
-			b[1] :: string,
-			CFrame.lookAt(Vector3.new(best.X, -5, best.Z), Vector3.new(best.X, -5, best.Z) + dir),
-			b[4] :: number,
-			"RootArches"
-		)
+	local by: { [string]: number } = {}
+	for _, t in trees do
+		by[t[4]] = (by[t[4]] or 0) + 1
 	end
+	local s = `{#trees} tangles={loops}`
+	for k, v in by do
+		s ..= ` {k}={v}`
+	end
+	return s
 end
 
 -- Waterfall Glade: rock steps, two falls, spray
@@ -877,7 +1422,7 @@ function EF.lake()
 	for gx = -200, 200, 20 do
 		for gz = -200, 200, 20 do
 			local x, z = LAKE.X + gx, LAKE.Z + gz
-			if lakeDist(x, z) < -16 then
+			if bigLake(x, z) < -16 then
 				local p = Instance.new("Part")
 				p.Name = "BedGlow"
 				p.Size = Vector3.new(20, 0.4, 20)
@@ -895,7 +1440,7 @@ function EF.lake()
 		local a = k / 18 * 6.283
 		for _, t in { 0.3, 0.68 } do
 			local r = 40
-			while lakeDist(LAKE.X + math.cos(a) * r, LAKE.Z + math.sin(a) * r) < 0 do
+			while bigLake(LAKE.X + math.cos(a) * r, LAKE.Z + math.sin(a) * r) < 0 do
 				r += 4
 			end
 			if t > 0.5 or k % 3 == 0 then
@@ -934,7 +1479,7 @@ function EF.lake()
 	local function shorePoint(depth: number): (number, number, number)
 		local a = RNG:NextNumber(0, 6.283)
 		local r = 160
-		while r > 10 and lakeDist(LAKE.X + math.cos(a) * r, LAKE.Z + math.sin(a) * r) > -depth do
+		while r > 10 and bigLake(LAKE.X + math.cos(a) * r, LAKE.Z + math.sin(a) * r) > -depth do
 			r -= 2
 		end
 		return LAKE.X + math.cos(a) * r, LAKE.Z + math.sin(a) * r, a + math.pi / 2 -- along the shore
@@ -987,7 +1532,7 @@ function EF.lake()
 	for deg = 0, 359, 7 do
 		local a = math.rad(deg + RNG:NextNumber(-6, 6))
 		local r = 40
-		while lakeDist(LAKE.X + math.cos(a) * r, LAKE.Z + math.sin(a) * r) < RNG:NextNumber(-3, 4) do
+		while bigLake(LAKE.X + math.cos(a) * r, LAKE.Z + math.sin(a) * r) < RNG:NextNumber(-3, 4) do
 			r += 2
 		end
 		local x, z = LAKE.X + math.cos(a) * r, LAKE.Z + math.sin(a) * r
@@ -1001,254 +1546,316 @@ function EF.lake()
 			)
 		end
 	end
+	-- ponds: a glowing heart, a little lotus or only pads
+	for i, q in PONDS do
+		local p = Instance.new("Part")
+		p.Name = "BedGlow"
+		p.Shape = Enum.PartType.Cylinder
+		p.Size = Vector3.new(0.4, q.r * 1.3, q.r * 1.3)
+		p.CFrame = CFrame.new(q.c.X, -4.6, q.c.Z) * CFrame.Angles(0, 0, math.pi / 2)
+		p.Color = if i % 3 == 0 then Color3.fromRGB(18, 92, 120) else Color3.fromRGB(20, 66, 170)
+		p.Material = Enum.Material.Neon
+		p.Transparency = 0.5
+		p.Anchored = true
+		p.CanCollide, p.CanQuery, p.CanTouch, p.CastShadow = false, false, false, false
+		p.Parent = f
+		light(f, Vector3.new(q.c.X, 3, q.c.Z), BLUE, q.r * 1.7, 1.4)
+		local a = RNG:NextNumber(0, 6.283)
+		local x, z = q.c.X + math.cos(a) * q.r * 0.5, q.c.Z + math.sin(a) * q.r * 0.5
+		if i % 2 == 1 then
+			drift(x, z, RNG:NextInteger(2, 6), 4, 3, function(px, pz, k)
+				return float("Lotus", px, pz, 0.4 + 1.1 * k)
+			end)
+		end
+		drift(x, z, RNG:NextInteger(3, 11), 5, 3, function(px, pz, k)
+			return float("LilyPads", px, pz, 0.35 + 0.8 * k)
+		end)
+	end
 end
 
--- Forest floor
-function EF.floor()
-	local count: { [string]: number } = {}
-	-- one plant on the ground; false when the spot is taken, too steep, on a path or in the water
-	local function put(x: number, z: number, s: number, kind: string, folder: string, o: any): boolean
-		if
-			edgeIn(x, z) <= 4
-			or pathDist(x, z) <= (o.path or 6)
-			or lakeDist(x, z) <= (o.lake or 3)
-			or streamDist(x, z) <= (o.stream or 10)
-			or (o.clear and not free(x, z, o.clear * s))
-		then
-			return false
-		end
-		local g, nrm = ground(x, z)
-		if nrm.Y <= (o.flat or 0.72) then
-			return false
-		end
-		local up = Vector3.yAxis:Lerp(nrm, o.tilt or 0.7).Unit
-		local m = place(
-			kind,
-			CFrame.new(g - up * ((o.sink or 0.05) * s))
-				* CFrame.fromRotationBetweenVectors(Vector3.yAxis, up)
-				* CFrame.Angles(0, RNG:NextNumber(0, 6.283), 0),
-			s,
-			folder
-		)
-		m:SetAttribute("Floor", true)
-		if o.claim then
-			claim(x, z, o.claim * s)
-		end
-		count[folder] = (count[folder] or 0) + 1
-		return true
+local count: { [string]: number } = {}
+-- one plant on the ground; false when the spot is taken, too steep, on a path or in the water
+local function put(x: number, z: number, s: number, kind: string, folder: string, o: any): boolean
+	if
+		edgeIn(x, z) <= 4
+		or pathDist(x, z) <= (o.path or 6)
+		or lakeDist(x, z) <= (o.lake or 3)
+		or streamDist(x, z) <= (o.stream or 10)
+		or (o.clear and not free(x, z, o.clear * s))
+	then
+		return false
 	end
-	-- n plants in drifts: each drift is mostly one kind; o.max plants at most, o.spread studs per plant,
-	-- o.light: one light per that many plants, at the heart of the drift
-	local function scatter(
-		n: number,
-		kinds: { string },
-		s0: number,
-		s1: number,
-		folder: string,
-		where: () -> (number, number),
-		ok: (number, number) -> boolean,
-		opts: any?
+	local g, nrm = ground(x, z)
+	if nrm.Y <= (o.flat or 0.72) then
+		return false
+	end
+	local up = Vector3.yAxis:Lerp(nrm, o.tilt or 0.7).Unit
+	local m = place(
+		kind,
+		CFrame.new(g - up * ((o.sink or 0.05) * s))
+			* CFrame.fromRotationBetweenVectors(Vector3.yAxis, up)
+			* CFrame.Angles(0, RNG:NextNumber(0, 6.283), 0),
+		s,
+		folder
 	)
-		local o = opts or {}
-		local c, owed = 0, 0
-		for _ = 1, n * 8 do
-			if c >= n then
-				break
-			end
-			local x, z = where()
-			if ok(x, z) then
-				local main = kinds[RNG:NextInteger(1, #kinds)]
-				local lit = false
-				drift(x, z, clumpSize(o.max or 14), o.spread or 3, o.gap or 2, function(px, pz, k)
-					local kind = if RNG:NextNumber() < 0.14 then kinds[RNG:NextInteger(1, #kinds)] else main
-					local s = s0 + (s1 - s0) * k
-					if not put(px, pz, s, kind, folder, o) then
-						return false
-					end
-					c += 1
-					owed += 1
-					if o.light and not lit and owed >= o.light then
-						lit, owed = true, 0
-						light(
-							into("Lights"),
-							(ground(px, pz)) + Vector3.new(0, 2.6 * s, 0),
-							o.color,
-							o.range * math.sqrt(s),
-							o.bright or 1.8
-						)
-					end
-					return true
-				end)
-			end
+	m:SetAttribute("Floor", true)
+	if o.claim then
+		claim(x, z, o.claim * s)
+	end
+	count[folder] = (count[folder] or 0) + 1
+	return true
+end
+-- n plants in drifts: each drift is mostly one kind; o.max plants at most, o.spread studs per plant,
+-- o.light: one light per that many plants, at the heart of the drift
+local function scatter(
+	n: number,
+	kinds: { string },
+	s0: number,
+	s1: number,
+	folder: string,
+	where: () -> (number, number),
+	ok: (number, number) -> boolean,
+	opts: any?
+)
+	local o = opts or {}
+	local c, owed = 0, 0
+	for _ = 1, n * 8 do
+		if c >= n then
+			break
 		end
-	end
-	-- mushrooms: a clump shares one shape and one colour, small sprouts of that colour round the edge
-	local SHAPES = {
-		{ "MushParasol", 0.3 },
-		{ "MushBell", 0.24 },
-		{ "MushTrumpet", 0.17 },
-		{ "MushPuff", 0.13 },
-		{ "MushSprout", 0.16 },
-	}
-	local function pick(list: { { any } }): any
-		local roll = RNG:NextNumber()
-		for _, e in list do
-			roll -= e[2]
-			if roll <= 0 then
-				return e[1]
-			end
-		end
-		return list[1][1]
-	end
-	local HUES = {}
-	for _, c in { "Cyan", "Teal", "Violet", "Pink", "Amber" } do
-		table.insert(HUES, { c, MUSH[c][1] })
-	end
-	local function mushrooms(
-		n: number,
-		s0: number,
-		s1: number,
-		where: () -> (number, number),
-		max: number,
-		opts: any?
-	)
-		local o = opts or {}
-		o.tilt, o.path = o.tilt or 0.4, o.path or 6.5
-		local c = 0
-		for _ = 1, n * 8 do
-			if c >= n then
-				break
-			end
-			local x, z = where()
-			local shape, hue = pick(SHAPES), pick(HUES)
-			local first = true
-			drift(x, z, clumpSize(max), 2.7, 2.6, function(px, pz, k)
+		local x, z = where()
+		if ok(x, z) then
+			local main = kinds[RNG:NextInteger(1, #kinds)]
+			local lit = false
+			drift(x, z, clumpSize(o.max or 14), o.spread or 3, o.gap or 2, function(px, pz, k)
+				local kind = if RNG:NextNumber() < 0.14 then kinds[RNG:NextInteger(1, #kinds)] else main
 				local s = s0 + (s1 - s0) * k
-				local kind = if not first and k < 0.3 then "MushSprout" else shape
-				if not put(px, pz, s, kind .. hue, "Mushrooms", o) then
+				if not put(px, pz, s, kind, folder, o) then
 					return false
 				end
-				if first then
-					first = false
+				c += 1
+				owed += 1
+				if o.light and not lit and owed >= o.light then
+					lit, owed = true, 0
 					light(
 						into("Lights"),
-						(ground(px, pz)) + Vector3.new(0, 2.8 * s, 0),
-						MUSH[hue][3],
-						23 * math.sqrt(s),
-						1.25
+						(ground(px, pz)) + Vector3.new(0, 2.6 * s, 0),
+						o.color,
+						o.range * math.sqrt(s),
+						o.bright or 1.8
 					)
 				end
-				c += 1
 				return true
 			end)
 		end
 	end
-	local any = function()
-		return true
-	end
-	local function area(name: string, k: number): () -> (number, number)
-		return function()
-			return randIn((AREAS :: any)[name].c, (AREAS :: any)[name].r * k)
+end
+-- mushrooms: a clump shares one shape and one colour, small sprouts of that colour round the edge
+local SHAPES = {
+	{ "MushParasol", 0.3 },
+	{ "MushBell", 0.24 },
+	{ "MushTrumpet", 0.17 },
+	{ "MushPuff", 0.13 },
+	{ "MushSprout", 0.16 },
+}
+local function pick(list: { { any } }): any
+	local roll = RNG:NextNumber()
+	for _, e in list do
+		roll -= e[2]
+		if roll <= 0 then
+			return e[1]
 		end
 	end
-	-- a band beside the paths: this is what the player sees up close
+	return list[1][1]
+end
+local HUES = {}
+for _, c in { "Cyan", "Teal", "Violet", "Pink", "Amber" } do
+	table.insert(HUES, { c, MUSH[c][1] })
+end
+local function mushrooms(
+	n: number,
+	s0: number,
+	s1: number,
+	where: () -> (number, number),
+	max: number,
+	opts: any?
+)
+	local o = opts or {}
+	o.tilt, o.path = o.tilt or 0.4, o.path or 6.5
+	local c = 0
+	for _ = 1, n * 8 do
+		if c >= n then
+			break
+		end
+		local x, z = where()
+		if o.ok and not o.ok(x, z) then
+			continue
+		end
+		local shape, hue = pick(SHAPES), pick(HUES)
+		local first = true
+		drift(x, z, clumpSize(max), 2.7, 2.6, function(px, pz, k)
+			local s = s0 + (s1 - s0) * k
+			local kind = if not first and k < 0.3 then "MushSprout" else shape
+			if not put(px, pz, s, kind .. hue, "Mushrooms", o) then
+				return false
+			end
+			if first then
+				first = false
+				light(
+					into("Lights"),
+					(ground(px, pz)) + Vector3.new(0, 2.8 * s, 0),
+					MUSH[hue][3],
+					23 * math.sqrt(s),
+					1.25
+				)
+			end
+			c += 1
+			return true
+		end)
+	end
+end
+
+-- Undergrowth ----------------------------------------------------------------------------------------------
+-- Every plant has a reason to stand where it stands: light, damp, old wood, stone or water.
+function EF.floor()
+	table.clear(count)
 	local pts: { Vector3 } = {}
 	for _, l in PATHS do
 		for _, p in curve(l, 5) do
 			table.insert(pts, p)
 		end
 	end
-	local function verge(w0: number, w1: number): () -> (number, number)
+	local function verge(w0: number, w1: number): () -> (number, number) -- beside the paths: seen up close
 		return function()
 			local p = pts[RNG:NextInteger(1, #pts)]
 			local a, d = RNG:NextNumber(0, 6.283), RNG:NextNumber(w0, w1)
 			return p.X + math.cos(a) * d, p.Z + math.sin(a) * d
 		end
 	end
-	local lakeShore = function()
-		local a = RNG:NextNumber(0, 6.283)
-		local r = 40
-		while lakeDist(LAKE.X + math.cos(a) * r, LAKE.Z + math.sin(a) * r) < 5 do
-			r += 4
+	local function beside(list: { { number } }, k0: number, k1: number): () -> (number, number)
+		return function()
+			local w = list[RNG:NextInteger(1, #list)]
+			local a, d = RNG:NextNumber(0, 6.283), w[3] * RNG:NextNumber(k0, k1)
+			return w[1] + math.cos(a) * d, w[2] + math.sin(a) * d
 		end
-		r += RNG:NextNumber(0, 26)
-		return LAKE.X + math.cos(a) * r, LAKE.Z + math.sin(a) * r
 	end
-	-- moss mounds and boulders first (they claim ground)
-	scatter(
-		210,
-		{ "MossMound" },
-		0.6,
-		1.5,
-		"Rocks",
-		randWedge,
-		any,
-		{ path = 13, clear = 8, claim = 7, sink = 1.2, stream = 14, max = 6, spread = 10, gap = 7 }
-	)
-	scatter(
-		120,
-		{ "MossMound", "MossRockA" },
-		0.55,
-		1.1,
-		"Rocks",
-		verge(12, 28),
-		any,
-		{ path = 11, clear = 6, claim = 6, sink = 1.0, stream = 14, max = 5, spread = 8, gap = 5 }
-	)
-	scatter(
-		210,
-		{ "MossRockA", "MossRockB" },
-		0.6,
-		1.9,
-		"Rocks",
-		randWedge,
-		any,
-		{ path = 10, clear = 5, claim = 5, sink = 0.9, max = 7, spread = 7, gap = 4 }
-	)
-	-- Mushroom Hollow: giants in uneven groups
-	local hollow = area("Hollow", 1.05)
-	local giants = 0
-	for _ = 1, 400 do
-		if giants >= 19 then
-			break
-		end
-		local x, z = hollow()
-		local hue = pick({ { "Cyan", 0.62 }, { "Violet", 0.2 }, { "Teal", 0.18 } })
-		local shape = if RNG:NextNumber() < 0.6 then "MushGiant" else "MushGiantBell"
-		drift(x, z, RNG:NextInteger(1, 4), 9, 7, function(px, pz, k)
-			local s = 0.3 + 1.05 * k
-			if
-				not put(
-					px,
-					pz,
-					s,
-					shape .. hue,
-					"Mushrooms",
-					{ path = 5 + 9 * s, clear = 6, claim = 6, sink = 0.6, tilt = 0.2 }
-				)
-			then
-				return false
-			end
-			giants += 1
-			light(
-				into("Lights"),
-				(ground(px, pz)) + Vector3.new(0, 9 * s, 0),
-				MUSH[hue][3],
-				46 * math.sqrt(s),
-				1.4
-			)
-			return true
-		end)
-	end
-	mushrooms(75, 0.6, 1.7, area("Hollow", 1.15), 9)
-	-- mushrooms everywhere: at path edges, and round the tree roots
-	mushrooms(220, 0.5, 1.6, verge(6.5, 26), 8)
-	mushrooms(200, 0.5, 1.6, function()
+	local function roots(): (number, number)
 		local t = trees[RNG:NextInteger(1, #trees)]
 		local a = RNG:NextNumber(0, 6.283)
-		return t[1] + math.cos(a) * t[3] * 1.05, t[2] + math.sin(a) * t[3] * 1.05
-	end, 7)
-	mushrooms(45, 0.5, 1.7, area("Grove", 0.9), 8)
+		return t[1] + math.cos(a) * t[3] * RNG:NextNumber(0.55, 1.15),
+			t[2] + math.sin(a) * t[3] * RNG:NextNumber(0.55, 1.15)
+	end
+	local banks: { { number } } = {} -- points on every shore and bank
+	for _ = 1, 60000 do
+		if #banks >= 1500 then
+			break
+		end
+		local x, z = randWedge()
+		local l, r = lakeDist(x, z), streamDist(x, z) - 14
+		if math.min(l, r) > -1.5 and math.min(l, r) < 7 and cliffLift(x, z) < 1 then
+			table.insert(banks, { x, z, 4 })
+		end
+	end
+	local function chance(p: number): boolean
+		return RNG:NextNumber() < p
+	end
+	local function light01(x: number, z: number): number
+		return 1 - density(x, z)
+	end
+
+	-- moss: soft mounds and carpets where it is damp or shaded, over the feet of rocks and old wood
+	scatter(150, { "MossMound" }, 0.45, 1.6, "Rocks", randWedge, function(x, z)
+		return chance(moisture(x, z) * (0.35 + 0.65 * density(x, z)))
+	end, { path = 13, clear = 8, claim = 7, sink = 1.2, stream = 14, max = 6, spread = 10, gap = 7 })
+	local mossy = { max = 9, spread = 5, gap = 4, stream = 13, path = 5, sink = 0.12, tilt = 1, flat = 0.6 }
+	scatter(330, { "MossPatch" }, 0.5, 1.7, "Greens", beside(wood, 0.5, 1.6), always :: any, mossy)
+	scatter(200, { "MossPatch" }, 0.5, 1.6, "Greens", beside(stone, 0.8, 1.7), function(x, z)
+		return chance(moisture(x, z) + 0.15)
+	end, mossy)
+	scatter(320, { "MossPatch" }, 0.5, 2.1, "Greens", roots, function(x, z)
+		return chance(0.2 + moisture(x, z) * density(x, z))
+	end, mossy)
+	-- loose stones
+	scatter(
+		150,
+		{ "MossRockA", "MossRockB", "RockBareA", "RockBareB" },
+		0.3,
+		1.1,
+		"Rocks",
+		randWedge,
+		function(x, z)
+			return chance(0.5)
+		end,
+		{ path = 8, clear = 4, claim = 4, sink = 0.8, max = 5, spread = 5, gap = 3 }
+	)
+	scatter(
+		130,
+		{ "Pebbles", "Pebbles", "RockBareB" },
+		0.4,
+		1.3,
+		"Rocks",
+		beside(banks, 0, 1.4),
+		always :: any,
+		{
+			stream = 8,
+			lake = -2,
+			max = 7,
+			spread = 4,
+			gap = 3,
+			sink = 0.2,
+		}
+	)
+	scatter(70, { "Pebbles" }, 0.4, 1.0, "Rocks", verge(4, 13), function(x, z)
+		return chance(0.4)
+	end, { path = 3.6, max = 4, spread = 4 })
+
+	-- mushrooms: rotting wood first, then damp roots, banks, and a few along the paths; giants stand anywhere damp
+	mushrooms(230, 0.4, 1.6, beside(wood, 0.55, 1.35), 9)
+	mushrooms(170, 0.4, 1.7, roots, 7, {
+		ok = function(x: number, z: number)
+			return chance(moisture(x, z) ^ 1.5 * 1.3)
+		end,
+	})
+	mushrooms(90, 0.4, 1.4, beside(banks, 0.5, 3), 6)
+	mushrooms(110, 0.4, 1.5, verge(6.5, 26), 8, {
+		ok = function(x: number, z: number)
+			return chance(moisture(x, z) * quiet(x, z))
+		end,
+	})
+	local giants = 0
+	for _ = 1, 2500 do
+		if giants >= 30 then
+			break
+		end
+		local x, z = randWedge()
+		if chance(moisture(x, z) ^ 2 * quiet(x, z) * 0.8) and edgeIn(x, z) > 30 then
+			local hue = pick({ { "Cyan", 0.5 }, { "Violet", 0.18 }, { "Teal", 0.22 }, { "Amber", 0.1 } })
+			local shape = if chance(0.6) then "MushGiant" else "MushGiantBell"
+			drift(x, z, if chance(0.55) then 1 else RNG:NextInteger(2, 4), 9, 7, function(px, pz, k)
+				local s = 0.22 + 1.0 * k * RNG:NextNumber(0.5, 1)
+				if
+					not put(px, pz, s, shape .. hue, "Mushrooms", {
+						path = 5 + 9 * s,
+						clear = 6,
+						claim = 6,
+						sink = 0.6,
+						tilt = 0.2,
+					})
+				then
+					return false
+				end
+				giants += 1
+				light(
+					into("Lights"),
+					(ground(px, pz)) + Vector3.new(0, 9 * s, 0),
+					MUSH[hue][3],
+					46 * math.sqrt(s),
+					1.4
+				)
+				return true
+			end)
+		end
+	end
 	-- bracket fungi climbing some trunks
 	local bark = RaycastParams.new()
 	bark.FilterType = Enum.RaycastFilterType.Include
@@ -1283,175 +1890,168 @@ function EF.floor()
 			end
 		end
 	end
-	-- flowers: the meadow, path edges, shore, drifts
-	local FL = { "FlowersPink", "FlowersViolet" }
+	-- flowers where light breaks through: carpets in the clearings, thin threads in the woods
+	local MIX = { "FlowersPink", "FlowersViolet", "FlowersWhite", "FlowersBells" }
+	local function sunny(x: number, z: number): boolean
+		return chance((light01(x, z) ^ 2 + open(x, z)) * quiet(x, z))
+	end
+	local glowing =
+		{ path = 5.5, light = 24, color = PINK, range = 17, bright = 1.1, max = 46, spread = 2.1, gap = 1.7 }
+	scatter(760, MIX, 0.45, 1.35, "Flowers", randWedge, sunny, glowing)
+	scatter(430, MIX, 0.4, 1.2, "Flowers", verge(5.5, 24), sunny, glowing)
 	scatter(
-		560,
-		FL,
-		0.45,
-		1.35,
-		"Flowers",
-		area("Meadow", 1.15),
-		any,
-		{ path = 5.5, light = 26, color = PINK, range = 18, bright = 1.1, max = 60, spread = 2.1, gap = 1.7 }
-	)
-	scatter(
-		520,
-		FL,
-		0.45,
-		1.25,
-		"Flowers",
-		verge(5.5, 22),
-		any,
-		{ path = 5.5, light = 22, color = PINK, range = 16, bright = 1.1, max = 26, spread = 2.1, gap = 1.7 }
-	)
-	scatter(170, FL, 0.4, 1.2, "Flowers", lakeShore, any, { max = 24, spread = 2.1, gap = 1.7 })
-	scatter(420, FL, 0.6, 1.3, "Flowers", randWedge, function(x, z)
-		return math.noise(x / 40, z / 40, 8.8) > 0.05
-	end, { max = 34, spread = 2.1, gap = 1.7 })
-	-- the glade round the falls: moss, flowers and mushrooms up the rock steps
-	local ar = area("Falls", 0.95)
-	scatter(
-		34,
-		{ "MossMound", "MossRockA" },
+		210,
+		MIX,
 		0.4,
-		1.25,
-		"Rocks",
-		ar,
-		any,
-		{ path = 9, clear = 4, claim = 5, sink = 1.0, stream = 13, flat = 0.55 }
+		1.2,
+		"Flowers",
+		beside(banks, 1, 5),
+		always :: any,
+		{ max = 16, spread = 2.1, gap = 1.7 }
 	)
-	scatter(150, FL, 0.6, 1.15, "Flowers", ar, any, {
-		flat = 0.55,
-		light = 20,
-		color = PINK,
-		range = 16,
-		bright = 1.1,
-		stream = 13,
-		max = 22,
-		spread = 2.1,
-		gap = 1.7,
-	})
-	mushrooms(46, 0.5, 1.5, ar, 6, { flat = 0.6, stream = 13 })
+	scatter(150, { "FlowersBells" }, 0.5, 1.2, "Flowers", roots, function(x, z) -- bluebells like the shade
+		return chance(density(x, z) * 0.6)
+	end, { max = 18, spread = 2, gap = 1.5 })
 	scatter(
 		260,
-		{ "GrassTuft", "Fern" },
-		0.6,
+		{ "Clover" },
+		0.45,
+		1.3,
+		"Greens",
+		randWedge,
+		sunny,
+		{ max = 12, spread = 4, gap = 3.2, sink = 0.02 }
+	)
+
+	-- greens
+	scatter(170, { "Reeds" }, 0.5, 1.35, "Greens", beside(banks, 0, 0.9), always :: any, {
+		stream = 8.5,
+		lake = -2.5,
+		flat = 0.55,
+		tilt = 0,
+		max = 12,
+		spread = 3,
+		gap = 2,
+	})
+	scatter(
+		560,
+		{ "GrassTuft", "Fern", "TallGrass" },
+		0.5,
+		1.4,
+		"Greens",
+		beside(banks, 0.6, 4),
+		always :: any,
+		{
+			stream = 11,
+			max = 18,
+			spread = 2.4,
+		}
+	)
+	scatter(170, { "FernBig" }, 0.45, 1.35, "Greens", randWedge, function(x, z)
+		return chance(moisture(x, z) * density(x, z) * 1.3)
+	end, { path = 9, max = 7, spread = 6, gap = 5 })
+	scatter(
+		420,
+		{ "Fern" },
+		0.45,
+		1.5,
+		"Greens",
+		beside(wood, 0.6, 1.7),
+		always :: any,
+		{ max = 8, spread = 3, gap = 2.2 }
+	)
+	scatter(1050, { "Fern", "GrassTuft" }, 0.4, 1.4, "Greens", randWedge, function(x, z)
+		return chance(0.15 + density(x, z) * 0.6)
+	end, { max = 24, spread = 2.6 })
+	scatter(
+		900,
+		{ "TallGrass", "GrassTuft" },
+		0.35,
+		1.25,
+		"Greens",
+		randWedge,
+		sunny,
+		{ max = 30, spread = 2.5, gap = 1.9 }
+	)
+	scatter(1250, { "GrassTuft", "GrassTuft", "Fern" }, 0.35, 1.05, "Greens", verge(5.2, 32), function(x, z)
+		return chance(0.3 + 0.7 * quiet(x, z))
+	end, { path = 5.2, max = 22, spread = 2.3, gap = 1.8 })
+	scatter(480, { "Bush" }, 0.55, 1.8, "Greens", randWedge, function(x, z)
+		return chance(1 - math.abs(density(x, z) - 0.45) * 1.8)
+	end, { path = 9, sink = 0.5, clear = 2, max = 10, spread = 4.2, gap = 3 })
+	scatter(120, { "Sapling" }, 0.5, 1.5, "Greens", randWedge, function(x, z)
+		return chance(1 - math.abs(density(x, z) - 0.35) * 2)
+	end, { path = 8, clear = 3, max = 5, spread = 7, gap = 5, tilt = 0.1 })
+	-- the rock steps by the falls carry the same plants
+	local ar = function()
+		return randIn(FALLS, 74)
+	end
+	scatter(26, { "MossMound", "MossRockA", "RockBareA" }, 0.4, 1.25, "Rocks", ar, always :: any, {
+		path = 9,
+		clear = 4,
+		claim = 5,
+		sink = 1.0,
+		stream = 13,
+		flat = 0.55,
+	})
+	scatter(
+		280,
+		{ "GrassTuft", "Fern", "FlowersWhite", "MossPatch" },
+		0.5,
 		1.2,
 		"Greens",
 		ar,
-		any,
-		{ flat = 0.5, stream = 13, max = 16, spread = 2.4 }
-	)
-	-- greens
-	scatter(
-		1900,
-		{ "GrassTuft", "GrassTuft", "Fern" },
-		0.35,
-		1.1,
-		"Greens",
-		verge(5.2, 34),
-		any,
-		{ path = 5.2, max = 22, spread = 2.3, gap = 1.8 }
-	)
-	scatter(
-		1700,
-		{ "GrassTuft", "Fern", "GrassTuft" },
-		0.45,
-		1.45,
-		"Greens",
-		randWedge,
-		any,
-		{ max = 26, spread = 2.6 }
-	)
-	scatter(330, { "GrassTuft", "Fern" }, 0.5, 1.5, "Greens", lakeShore, any, { max = 20, spread = 2.4 })
-	scatter(620, { "Bush" }, 0.7, 1.7, "Greens", randWedge, function(x, z)
-		return near("Meadow", x, z) > 0.9
-	end, { path = 9, sink = 0.5, clear = 2, max = 12, spread = 4.2, gap = 3 })
-	scatter(
-		260,
-		{ "Bush" },
-		0.6,
-		1.15,
-		"Greens",
-		verge(9, 30),
-		any,
-		{ path = 8.5, sink = 0.5, clear = 2, max = 9, spread = 4, gap = 3 }
+		always :: any,
+		{
+			flat = 0.5,
+			stream = 13,
+			max = 14,
+			spread = 2.4,
+		}
 	)
 	return count
 end
 
--- Life veins: from the old giants the sap runs on through the ground for a few steps. Flat scrolling beams on the
--- terrain (client Controllers/GlowPulse breathes them); only the largest trees have them.
+-- Life veins in the ground: from some veined trees the sap runs on through the soil. Raised pieces that dip in and out
+-- of the earth; Band = where in the travelling light each piece lies (client Controllers/VeinPulse).
 function EF.veins(): number
-	local f = into("LifeVeins")
 	local n = 0
 	for _, t in trees do
-		local s = t[6] :: number
-		if t[4] == "AncientTree" and s > 0.9 then
-			local hold = Instance.new("Part")
-			hold.Name = "Vein"
-			hold.Size = Vector3.one
-			hold.Position = Vector3.new(t[1], t[5], t[2])
-			hold.Transparency = 1
-			hold.Anchored = true
-			hold.CanCollide, hold.CanQuery, hold.CanTouch, hold.CastShadow = false, false, false, false
-			hold.Parent = f
-			local count = RNG:NextInteger(2, 3)
-			local a0 = RNG:NextNumber(0, 6.283)
-			for v = 1, count do
-				local a = a0 + v / count * 6.283 + RNG:NextNumber(-0.6, 0.6)
-				local d = (t[3] :: number) * RNG:NextNumber(0.55, 0.7)
-				local p = Vector2.new(t[1] + math.cos(a) * d, t[2] + math.sin(a) * d)
-				-- walk outward in short wandering steps, then lay a beam between each pair
-				local pts: { Vector3 } = {}
-				local ups: { Vector3 } = {}
-				local steps = RNG:NextInteger(6, 10)
-				for _ = 0, steps do
-					if lakeDist(p.X, p.Y) < 3 or streamDist(p.X, p.Y) < 12 then
+		local m = t[7] :: Model
+		if m:GetAttribute("Veins") and t[3] > 12 and RNG:NextNumber() < 0.55 then
+			local a = RNG:NextNumber(0, 6.283)
+			for _ = 1, RNG:NextInteger(1, 3) do
+				a += RNG:NextNumber(1.4, 2.8)
+				local dir = a
+				local d = (t[3] :: number) * RNG:NextNumber(0.75, 0.95)
+				local p = Vector2.new(t[1] + math.cos(dir) * d, t[2] + math.sin(dir) * d)
+				local steps = RNG:NextInteger(4, 11)
+				local w = RNG:NextNumber(0.8, 1.5)
+				local hold = Instance.new("Model")
+				hold.Name = "GroundVein"
+				hold:SetAttribute("Veins", (m:GetAttribute("Veins") :: number) * 0.8)
+				hold:SetAttribute("Origin", m:GetPivot().Position) -- pulses in step with its tree
+				for i = 0, steps do
+					local step = Vector2.new(math.cos(dir), math.sin(dir)) * 5.2
+					local q = p + step
+					if lakeDist(q.X, q.Y) < 2 or streamDist(q.X, q.Y) < 14 then
 						break
 					end
-					local g, nrm = ground(p.X, p.Y)
-					table.insert(pts, g + nrm * 0.22)
-					table.insert(ups, nrm)
-					a += RNG:NextNumber(-0.55, 0.55)
-					p += Vector2.new(math.cos(a), math.sin(a)) * RNG:NextNumber(3.5, 5.5)
+					local g0, g1 = ground(p.X, p.Y), ground(q.X, q.Y)
+					local _, nrm = ground((p.X + q.X) / 2, (p.Y + q.Y) / 2)
+					local along = (g1 - g0).Unit
+					local side = along:Cross(nrm).Unit
+					local v = ((kit:FindFirstChild("GroundVein") :: any).Vein01 :: MeshPart):Clone()
+					local thin = w * (1 - 0.65 * i / steps)
+					v.Name = string.format("Vein%02d", 1 + (-math.round((i + 1) * 5.2 / 4.5)) % 10) -- the light runs towards the tree
+					v.Size = Vector3.new(v.Size.X * 1.0, v.Size.Y * thin, v.Size.Z * thin)
+					v.CFrame = CFrame.fromMatrix((g0 + g1) / 2 + nrm * 0.02, along, side:Cross(along))
+					v.Parent = hold
+					n += 1
+					p = q
+					dir += RNG:NextNumber(-0.5, 0.5)
 				end
-				if #pts >= 4 then
-					local prev: Attachment? = nil
-					local w0 = RNG:NextNumber(1.5, 2.3)
-					for i, q in pts do
-						local along = pts[math.min(i + 1, #pts)] - pts[math.max(i - 1, 1)]
-						local side = along:Cross(ups[i]).Unit
-						local at = Instance.new("Attachment")
-						at.Parent = hold
-						at.WorldCFrame = CFrame.fromMatrix(q, along.Unit, side) -- the beam's width follows Y
-						if prev then
-							local u0, u1 = (i - 2) / (#pts - 1), (i - 1) / (#pts - 1)
-							local len = (q - pts[i - 1]).Magnitude
-							local b = Instance.new("Beam")
-							b.Name = "LifeVein"
-							b.Attachment0, b.Attachment1 = prev, at
-							b.CurveSize0, b.CurveSize1 = len / 3, len / 3
-							b.Width0, b.Width1 = w0 * (1 - 0.7 * u0), w0 * (1 - 0.7 * u1)
-							b.Texture = VEIN_FLOW
-							b.TextureMode = Enum.TextureMode.Wrap
-							b.TextureLength = 14
-							b.TextureSpeed = 0.1
-							b.Color = ColorSequence.new(SAP)
-							b.Transparency =
-								NumberSequence.new(0.15 + 0.85 * u0 ^ 1.5, 0.15 + 0.85 * u1 ^ 1.5)
-							b.LightEmission = 1
-							b.LightInfluence = 0
-							b.Brightness = 1.6
-							b.Segments = 4
-							b.FaceCamera = false
-							b.Parent = hold
-							n += 1
-						end
-						prev = at
-					end
-				end
+				hold.Parent = into("LifeVeins")
 			end
 		end
 	end
@@ -1481,7 +2081,7 @@ function EF.ambience()
 	end
 	local n = 0
 	for i, t in trees do
-		if (t[4] == "WillowA" or t[4] == "WillowB" or t[4] == "AncientTree") and i % 2 == 0 and n < 70 then
+		if t[3] > 9 and i % 5 == 0 and n < 70 then
 			n += 1
 			local s = t[6] :: number
 			local _, e = box("Fireflies", Vector3.new(t[1], t[5] + 22 * s, t[2]), Vector3.new(44, 26, 44) * s)
@@ -1516,14 +2116,14 @@ function EF.ambience()
 		})
 	end
 	-- places on the shore where the fairies' light circles open (server Systems/FairyRitual)
-	local spots = into("RitualSpots")
+	local shore = into("RitualSpots")
 	local found: { Vector3 } = {}
 	for _ = 1, 2500 do
 		if #found >= 12 then
 			break
 		end
 		local x, z = randIn(LAKE, 210)
-		local d = lakeDist(x, z)
+		local d = bigLake(x, z)
 		if d > 9 and d < 24 and streamDist(x, z) > 16 and free(x, z, 7) then
 			local g, nrm = ground(x, z)
 			local ok = nrm.Y > 0.9
@@ -1541,20 +2141,9 @@ function EF.ambience()
 				p.Transparency = 1
 				p.Anchored = true
 				p.CanCollide, p.CanQuery, p.CanTouch = false, false, false
-				p.Parent = spots
+				p.Parent = shore
 			end
 		end
-	end
-	local zones = into("Areas")
-	for name, a in AREAS :: any do
-		local p = Instance.new("Part")
-		p.Name = name
-		p.Size = Vector3.new(a.r * 2, 80, a.r * 2)
-		p.Position = Vector3.new(a.c.X, 25, a.c.Z)
-		p.Transparency = 1
-		p.Anchored = true
-		p.CanCollide, p.CanQuery, p.CanTouch = false, false, false
-		p.Parent = zones
 	end
 end
 
@@ -1582,18 +2171,16 @@ function EF.build(progress: ((string) -> ())?)
 	table.clear(trees)
 	say("terrain")
 	EF.terrain(progress)
-	say("arches")
-	EF.arches()
 	EF.falls()
-	say("trees")
+	say(EF.compose())
 	say(`trees {EF.trees()}`)
 	say("lake")
 	EF.lake()
 	say("floor")
 	local c = EF.floor()
-	local veins = EF.veins()
+	local sap = EF.veins()
 	EF.ambience()
-	local s = ` veins={veins}`
+	local s = ` ground veins={sap}`
 	for k, v in c do
 		s ..= ` {k}={v}`
 	end

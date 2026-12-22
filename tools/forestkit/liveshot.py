@@ -1,0 +1,25 @@
+"""living-vein preview: liveshot.py out name dist zaim phase night|day [az] [res]"""
+import sys; sys.path.insert(0,'/tmp/bl')
+from render import *
+import trees as T
+out,n,dist,z,ph,mode=sys.argv[1],sys.argv[2],float(sys.argv[3]),float(sys.argv[4]),float(sys.argv[5]),sys.argv[6]; az=float(sys.argv[7]) if len(sys.argv)>7 else .2; res=int(sys.argv[8]) if len(sys.argv)>8 else 600
+KIT='/tmp/bl/kit/'; T.fresh(); bpy.ops.import_scene.gltf(filepath=f'{KIT}{n}.glb'); scene(); night=mode=='night'; bpy.data.objects['sun'].rotation_euler=(math.radians(48),0,math.radians(28))
+if night:
+    bpy.data.objects['sun'].data.energy=.35; bpy.data.objects['sun'].data.color=(.55,.7,1)
+    bpy.context.scene.world.use_nodes=True
+    for nd in bpy.context.scene.world.node_tree.nodes:
+        if nd.type=='BACKGROUND': nd.inputs[1].default_value=.16; [bpy.context.scene.world.node_tree.links.remove(l) for l in list(nd.inputs[0].links)]; nd.inputs[0].default_value=(.10,.16,.34,1)
+lin=lambda c:[(x/255)**2.2 for x in c]
+def g(k,N): d=((ph-k/N+.5)%1)-.5; return math.exp(-(d/.08)**2) if d<0 else math.exp(-(d/.22)**1.5)
+def lerp3(a,b,t): return [x+(y-x)*t for x,y in zip(a,b)]
+with bpy.data.libraries.load(KIT+n+'Veins.blend') as (a,b): b.objects=a.objects
+for o in b.objects:
+    bpy.context.scene.collection.objects.link(o); tag=o.name.split('_')[-1]; L=tag[0]=='L'; k=int(tag[1:])-1; v=g(k+.5*L,5 if L else 10)
+    c=(lerp3((74,72,124),(176,160,255),v) if L else lerp3((30,104,112),lerp3((84,238,216),(92,196,255),.5+.5*math.sin(k*.63)),v)) if night else (lerp3((92,88,104),(150,144,186),v) if L else lerp3((74,96,84),(116,176,164),v))
+    m=bpy.data.materials.new(o.name); m.use_nodes=True; nt=m.node_tree; nt.nodes.clear(); e=nt.nodes.new('ShaderNodeEmission'); e.inputs[0].default_value=(*lin(c),1); e.inputs[1].default_value=1; ou=nt.nodes.new('ShaderNodeOutputMaterial'); nt.links.new(e.outputs[0],ou.inputs[0]); o.data.materials.clear(); o.data.materials.append(m)
+t=[o for o in bpy.data.objects if o.name.startswith(n+'_Trunk') or (o.type=='MESH' and 'Trunk' in o.name)][0]
+for m in t.data.materials:
+    nt=m.node_tree; bs=[x for x in nt.nodes if x.type=='BSDF_PRINCIPLED'][0]; src=bs.inputs['Base Color'].links[0].from_socket; i=nt.nodes.new('ShaderNodeTexImage'); i.image=bpy.data.images.load(f'{KIT}{n}_Halo.png'); i.image.colorspace_settings.name='Non-Color'
+    mx=nt.nodes.new('ShaderNodeMixRGB'); mx.blend_type='MULTIPLY'; mx.inputs[0].default_value=1; mx.inputs[1].default_value=(.10,.62,.72,1); nt.links.new(i.outputs[0],mx.inputs[2]); m2=nt.nodes.new('ShaderNodeMixRGB'); m2.blend_type='MULTIPLY'; m2.inputs[0].default_value=1; nt.links.new(src,m2.inputs[1]); nt.links.new(mx.outputs[0],m2.inputs[2])
+    nt.links.new(m2.outputs[0],bs.inputs['Emission Color']); bs.inputs['Emission Strength'].default_value=2.2 if night else .25
+dummy(dist*.11,-dist*.16); shot(out,(dist*math.sin(az),-dist*math.cos(az),max(5,z*.75)),(0,0,z),40,(res,res),8)
