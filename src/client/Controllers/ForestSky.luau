@@ -10,6 +10,7 @@ local Moods = require(Shared.Config.ForestSky)
 local DayCycle = require(Shared.Logic.DayCycle)
 
 local STEP = 0.25
+local EASE = 0.4 -- most the darkness may change per second: a forced day or night (test button) fades in
 local BIOME_IN, BIOME_OUT, BIOME_HALF = 300, 1090, 47 -- dust falls only inside the biome wedge
 
 local ForestSky = {}
@@ -98,8 +99,16 @@ function ForestSky.start()
 	local shown = -1 -- darkness last applied
 	local shownRitual = -1
 	local nightSky: boolean? = nil
+	local eased: number? = nil
+	local last = os.clock()
 	while true do
-		local _, _, dark = DayCycle.now()
+		local _, _, target = DayCycle.now()
+		local now = os.clock()
+		local limit = EASE * (now - last)
+		last = now
+		local from = eased or target
+		local dark = from + math.clamp(target - from, -limit, limit)
+		eased = dark
 		local ritual = ForestSky.Ritual
 		if math.abs(dark - shown) > 0.002 or math.abs(ritual - shownRitual) > 0.01 then
 			shown, shownRitual = dark, ritual
@@ -153,7 +162,7 @@ function ForestSky.start()
 		for _, l in layers do
 			l.e.Rate = l.rate * k
 		end
-		task.wait(STEP)
+		task.wait(if dark ~= target and limit < STEP then 0 else STEP)
 	end
 end
 

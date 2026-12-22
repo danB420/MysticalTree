@@ -15,6 +15,7 @@ local SCALED = {
 	Hatchery = true,
 	SettingsGui = true,
 	PickupFeed = true,
+	DevTime = true,
 }
 
 local player = Players.LocalPlayer :: Player

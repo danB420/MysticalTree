@@ -361,8 +361,6 @@ end
 local SOLID = { Trunk = true }
 local ROCKS = { MossRockA = true, MossRockB = true, MossMound = true, MossCliff = true }
 local SMALL = {
-	Mushrooms = true,
-	MushroomsSmall = true,
 	FlowersPink = true,
 	FlowersViolet = true,
 	Fern = true,
@@ -374,27 +372,62 @@ local SMALL = {
 -- Tints over the shared atlas: dusky greens like the references, saturated glow colours that do not wash to white
 local GREEN = Color3.fromRGB(206, 216, 196)
 local TINT: { [string]: { any } } = { -- { surface tint, emissive tint, emissive strength }
-	Mushrooms = { Color3.fromRGB(196, 230, 255), Color3.fromRGB(110, 200, 255), 0.42 },
-	MushroomsSmall = { Color3.fromRGB(196, 230, 255), Color3.fromRGB(110, 200, 255), 0.42 },
-	MushroomGiant = { Color3.fromRGB(186, 222, 255), Color3.fromRGB(110, 200, 255), 0.36 },
-	FlowersPink = { Color3.fromRGB(255, 176, 226), Color3.fromRGB(255, 120, 210), 0.4 },
-	FlowersViolet = { Color3.fromRGB(226, 182, 255), Color3.fromRGB(190, 120, 255), 0.4 },
-	Lotus = { Color3.fromRGB(246, 218, 232), Color3.fromRGB(255, 96, 190), 0.7 },
+	FlowersPink = { Color3.fromRGB(255, 176, 226), Color3.fromRGB(255, 150, 220), 0.7 },
+	FlowersViolet = { Color3.fromRGB(226, 182, 255), Color3.fromRGB(205, 160, 255), 0.7 },
+	Lotus = { Color3.fromRGB(246, 218, 232), Color3.fromRGB(255, 150, 214), 0.8 },
 	WaterSheet = { Color3.fromRGB(150, 200, 255), Color3.fromRGB(90, 160, 255), 0.6 },
 }
+-- Mushrooms (kit models <shape><colour>, tools/worldgen/KitPass2): { share of clumps, emissive tint, light colour }
+local MUSH: { [string]: { any } } = {
+	Cyan = { 0.5, Color3.fromRGB(150, 226, 255), Color3.fromRGB(96, 206, 255) },
+	Teal = { 0.16, Color3.fromRGB(150, 255, 232), Color3.fromRGB(90, 240, 214) },
+	Violet = { 0.15, Color3.fromRGB(206, 176, 255), Color3.fromRGB(176, 130, 255) },
+	Pink = { 0.12, Color3.fromRGB(255, 176, 230), Color3.fromRGB(255, 140, 216) },
+	Amber = { 0.07, Color3.fromRGB(255, 214, 150), Color3.fromRGB(255, 196, 120) },
+}
+local MUSH_GLOW = 0.4
+local SAP = Color3.fromRGB(96, 214, 255) -- life veins
+local VEIN_FLOW = "rbxassetid://75862105728737"
+local SAP_GLOW: { [string]: number } = {
+	AncientTree = 1.5,
+	WillowA = 1.1,
+	WillowB = 1.1,
+	BroadA = 0.9,
+	BroadB = 0.9,
+	RootArchA = 1.2,
+	RootArchB = 1.2,
+}
+local function mushColour(name: string): string?
+	for c in MUSH do
+		if string.sub(name, 1, 4) == "Mush" and string.sub(name, -#c) == c then
+			return c
+		end
+	end
+	return nil
+end
 local function prepareKit()
 	kit = ServerStorage:FindFirstChild("ForestKit") :: Folder
 	for _, m in kit:GetChildren() do
+		local colour = mushColour(m.Name)
 		for _, p in m:GetDescendants() do
 			if p:IsA("MeshPart") then
 				local solid = SOLID[p.Name] or ROCKS[m.Name] or false
 				p.CanCollide = solid
 				p.CanQuery = solid
 				p.CanTouch = false
-				p.CastShadow = not SMALL[m.Name] or m.Name == "Bush"
+				p.CastShadow = not (SMALL[m.Name] or colour) or m.Name == "Bush"
 				p.Material = Enum.Material.SmoothPlastic
 				local sa: any = p:FindFirstChildOfClass("SurfaceAppearance")
-				if sa then
+				if sa and p.Name == "Trunk" then
+					sa.Color = Color3.fromRGB(196, 200, 220)
+					sa.EmissiveTint = SAP
+					sa.EmissiveStrength = SAP_GLOW[m.Name] or 0
+				elseif sa and colour then
+					-- the light is painted in the texture, so the whole pattern shines, not a flat colour over it
+					sa.Color = Color3.new(1, 1, 1)
+					sa.EmissiveTint = MUSH[colour][2]
+					sa.EmissiveStrength = MUSH_GLOW
+				elseif sa then
 					local t = TINT[m.Name]
 					sa.Color = if t then t[1] else GREEN
 					sa.EmissiveStrength = 0
@@ -402,11 +435,6 @@ local function prepareKit()
 						sa.EmissiveTint = t[2]
 						sa.EmissiveStrength = t[3]
 					end
-				elseif p.TextureID ~= "" then -- bark: same map through a SurfaceAppearance, cooled down a little
-					sa = Instance.new("SurfaceAppearance")
-					sa.ColorMap = p.TextureID
-					sa.Color = Color3.fromRGB(196, 200, 220)
-					sa.Parent = p
 				end
 			end
 		end
@@ -429,8 +457,7 @@ local function light(parent: Instance, at: Vector3, color: Color3, range: number
 	l.Parent = a
 	a.Parent = parent
 end
-local CYAN, PINK, BLUE =
-	Color3.fromRGB(96, 206, 255), Color3.fromRGB(255, 150, 226), Color3.fromRGB(70, 140, 255)
+local PINK, BLUE = Color3.fromRGB(255, 150, 226), Color3.fromRGB(70, 140, 255)
 
 local occ: { [number]: { { any } } } = {}
 local function free(x: number, z: number, r: number): boolean
@@ -485,7 +512,7 @@ local function tree(kind: string, x: number, z: number, scale: number, gap: numb
 		"Trees"
 	)
 	m:SetAttribute("PerchHeight", (PERCH :: any)[kind] * scale)
-	table.insert(trees, { x, z, foot, kind, y, scale })
+	table.insert(trees, { x, z, foot, kind, y, scale, m })
 	return m
 end
 local function randIn(c: Vector3, r: number): (number, number)
@@ -500,6 +527,58 @@ end
 local function near(name: string, x: number, z: number): number -- 0 at the centre, 1 at the area radius
 	local a = (AREAS :: any)[name]
 	return flatDist(x, z, a.c) / a.r
+end
+
+-- Plants grow in drifts, never on a grid: a few big patches, many small ones, dense hearts with the largest plants,
+-- thin ragged edges and bare ground between.
+local function gauss(): number
+	return math.sqrt(-2 * math.log(RNG:NextNumber(1e-6, 1))) * math.cos(RNG:NextNumber(0, 6.283))
+end
+local function clumpSize(max: number): number -- heavy-tailed: mostly 1..4, now and then the full patch
+	return math.clamp(math.floor(0.05 * max / RNG:NextNumber(0.015, 1) ^ 0.85 + 0.6), 1, max)
+end
+-- Calls put(x, z, size 0..1) for each plant of a drift of n round x, z; gap = least distance between two plants.
+local function drift(
+	x: number,
+	z: number,
+	n: number,
+	spread: number,
+	gap: number,
+	put: (number, number, number) -> boolean,
+	angle: number?
+)
+	local a = angle or RNG:NextNumber(0, 6.283)
+	local ca, sa = math.cos(a), math.sin(a)
+	local long, wide =
+		spread * math.sqrt(n) * RNG:NextNumber(0.8, 1.5), spread * math.sqrt(n) * RNG:NextNumber(0.4, 0.85)
+	local spots: { Vector2 } = {}
+	for i = 1, n do
+		for _ = 1, 6 do
+			local u, v = gauss() * 0.55, gauss() * 0.55
+			if i == 1 then
+				u, v = 0, 0
+			elseif RNG:NextNumber() < 0.08 then -- a stray
+				u, v = u * 2.4, v * 2.4
+			end
+			local p = Vector2.new(x + ca * u * long - sa * v * wide, z + sa * u * long + ca * v * wide)
+			local crowded = false
+			for _, q in spots do
+				if (q - p).Magnitude < gap * RNG:NextNumber(0.55, 1.2) then
+					crowded = true
+					break
+				end
+			end
+			if not crowded then
+				local heart = math.exp(-(u * u + v * v) * 1.1)
+				if
+					put(p.X, p.Y, math.clamp(heart * RNG:NextNumber(0.45, 1) + RNG:NextNumber(0, 0.18), 0, 1))
+				then
+					table.insert(spots, p)
+					break
+				end
+			end
+		end
+	end
 end
 
 function EF.trees()
@@ -830,46 +909,89 @@ function EF.lake()
 			end
 		end
 	end
-	local spots: { { number } } = {}
-	local function water(n: number, kind: string, s0: number, s1: number, gap: number, y: number)
-		local c = 0
-		for _ = 1, 3000 do
-			if c >= n then
-				break
-			end
-			local x, z = randIn(LAKE, 160)
-			local d = lakeDist(x, z)
-			local ok = d < -7 and (d > -60 or RNG:NextNumber() < 0.3)
-			for _, q in spots do
-				if (q[1] - x) ^ 2 + (q[2] - z) ^ 2 < (q[3] + gap) ^ 2 then
-					ok = false
-				end
-			end
-			if ok then
-				c += 1
-				table.insert(spots, { x, z, gap })
-				place(
-					kind,
-					CFrame.new(x, y, z) * CFrame.Angles(0, RNG:NextNumber(0, 6.28), 0),
-					RNG:NextNumber(s0, s1),
-					"LakeLife"
-				)
-				if kind == "Lotus" and c % 3 == 0 then
-					light(f, Vector3.new(x, 2.5, z), PINK, 16, 1.6)
-				end
+	-- lotus and pads: a few uneven rafts drifted against the shores, some lone plants, open water in the middle
+	local taken: { { number } } = {}
+	local function float(kind: string, x: number, z: number, scale: number): boolean
+		if lakeDist(x, z) > -4.5 * scale or streamDist(x, z) < 7 then
+			return false
+		end
+		local r = (if kind == "Lotus" then 2.7 else 3.6) * scale
+		for _, q in taken do
+			if (q[1] - x) ^ 2 + (q[2] - z) ^ 2 < ((q[3] + r) * 0.86) ^ 2 then
+				return false
 			end
 		end
+		table.insert(taken, { x, z, r })
+		place(
+			kind,
+			CFrame.new(x, if kind == "Lotus" then 0.12 else RNG:NextNumber(0.01, 0.05), z)
+				* CFrame.Angles(0, RNG:NextNumber(0, 6.28), 0),
+			scale,
+			"LakeLife"
+		)
+		return true
 	end
-	water(46, "Lotus", 0.9, 1.9, 6, 0.12)
-	water(60, "LilyPads", 0.8, 1.5, 6.5, 0.02)
+	local function shorePoint(depth: number): (number, number, number)
+		local a = RNG:NextNumber(0, 6.283)
+		local r = 160
+		while r > 10 and lakeDist(LAKE.X + math.cos(a) * r, LAKE.Z + math.sin(a) * r) > -depth do
+			r -= 2
+		end
+		return LAKE.X + math.cos(a) * r, LAKE.Z + math.sin(a) * r, a + math.pi / 2 -- along the shore
+	end
+	local rafts: { Vector2 } = {}
+	for _, raft in
+		{ -- { lotus, pads, distance from the shore }
+			{ 17, 20, 18 },
+			{ 10, 15, 15 },
+			{ 7, 5, 22 },
+			{ 4, 10, 10 },
+			{ 5, 4, 32 },
+			{ 0, 11, 11 },
+			{ 3, 8, 12 },
+			{ 0, 5, 14 },
+			{ 1, 2, 12 },
+			{ 1, 0, 44 },
+			{ 0, 3, 26 },
+			{ 1, 1, 8 },
+		}
+	do
+		local x, z, along = 0, 0, 0
+		for _ = 1, 40 do
+			x, z, along = shorePoint(raft[3])
+			local clear = true
+			for _, q in rafts do
+				clear = clear and (q - Vector2.new(x, z)).Magnitude > 34
+			end
+			if clear then
+				break
+			end
+		end
+		table.insert(rafts, Vector2.new(x, z))
+		along += RNG:NextNumber(-0.4, 0.4)
+		local lotus = 0
+		drift(x, z, raft[1], 5.2, 3, function(px, pz, k)
+			local ok = float("Lotus", px, pz, 0.45 + 1.5 * k * k)
+			if ok then
+				lotus += 1
+				if lotus % 5 == 1 then
+					light(f, Vector3.new(px, 2.5, pz), PINK, 18, 1.7)
+				end
+			end
+			return ok
+		end, along)
+		drift(x, z, raft[2], 6.5, 3, function(px, pz, k)
+			return float("LilyPads", px, pz, 0.4 + 1.0 * k)
+		end, along)
+	end
 	for deg = 0, 359, 7 do
-		local a = math.rad(deg + RNG:NextNumber(-3, 3))
+		local a = math.rad(deg + RNG:NextNumber(-6, 6))
 		local r = 40
 		while lakeDist(LAKE.X + math.cos(a) * r, LAKE.Z + math.sin(a) * r) < RNG:NextNumber(-3, 4) do
 			r += 2
 		end
 		local x, z = LAKE.X + math.cos(a) * r, LAKE.Z + math.sin(a) * r
-		if pathDist(x, z) > 15 and streamDist(x, z) > 9 and RNG:NextNumber() < 0.8 then
+		if pathDist(x, z) > 15 and streamDist(x, z) > 9 and math.noise(a * 3.1, 7.7) > -0.12 then
 			local kind = if RNG:NextNumber() < 0.5 then "MossRockA" else "MossRockB"
 			place(
 				kind,
@@ -884,6 +1006,39 @@ end
 -- Forest floor
 function EF.floor()
 	local count: { [string]: number } = {}
+	-- one plant on the ground; false when the spot is taken, too steep, on a path or in the water
+	local function put(x: number, z: number, s: number, kind: string, folder: string, o: any): boolean
+		if
+			edgeIn(x, z) <= 4
+			or pathDist(x, z) <= (o.path or 6)
+			or lakeDist(x, z) <= (o.lake or 3)
+			or streamDist(x, z) <= (o.stream or 10)
+			or (o.clear and not free(x, z, o.clear * s))
+		then
+			return false
+		end
+		local g, nrm = ground(x, z)
+		if nrm.Y <= (o.flat or 0.72) then
+			return false
+		end
+		local up = Vector3.yAxis:Lerp(nrm, o.tilt or 0.7).Unit
+		local m = place(
+			kind,
+			CFrame.new(g - up * ((o.sink or 0.05) * s))
+				* CFrame.fromRotationBetweenVectors(Vector3.yAxis, up)
+				* CFrame.Angles(0, RNG:NextNumber(0, 6.283), 0),
+			s,
+			folder
+		)
+		m:SetAttribute("Floor", true)
+		if o.claim then
+			claim(x, z, o.claim * s)
+		end
+		count[folder] = (count[folder] or 0) + 1
+		return true
+	end
+	-- n plants in drifts: each drift is mostly one kind; o.max plants at most, o.spread studs per plant,
+	-- o.light: one light per that many plants, at the heart of the drift
 	local function scatter(
 		n: number,
 		kinds: { string },
@@ -895,47 +1050,98 @@ function EF.floor()
 		opts: any?
 	)
 		local o = opts or {}
-		local c = 0
-		for _ = 1, n * 14 do
+		local c, owed = 0, 0
+		for _ = 1, n * 8 do
 			if c >= n then
 				break
 			end
 			local x, z = where()
-			if
-				edgeIn(x, z) > 4
-				and pathDist(x, z) > (o.path or 6)
-				and lakeDist(x, z) > (o.lake or 3)
-				and streamDist(x, z) > (o.stream or 10)
-				and ok(x, z)
-			then
-				local s = RNG:NextNumber(s0, s1)
-				if not o.clear or free(x, z, o.clear * s) then
-					local g, nrm = ground(x, z)
-					if nrm.Y > (o.flat or 0.72) then
-						local up = Vector3.yAxis:Lerp(nrm, o.tilt or 0.7).Unit
-						local cf = CFrame.new(g - up * ((o.sink or 0.05) * s))
-							* CFrame.fromRotationBetweenVectors(Vector3.yAxis, up)
-							* CFrame.Angles(0, RNG:NextNumber(0, 6.283), 0)
-						local m = place(kinds[RNG:NextInteger(1, #kinds)], cf, s, folder)
-						if o.claim then
-							claim(x, z, o.claim * s)
-						end
-						c += 1
-						if o.light and c % o.light == 0 then
-							light(
-								into("Lights"),
-								g + Vector3.new(0, 2.6 * s, 0),
-								o.color,
-								o.range * math.sqrt(s),
-								o.bright or 1.8
-							)
-						end
-						m:SetAttribute("Floor", true)
+			if ok(x, z) then
+				local main = kinds[RNG:NextInteger(1, #kinds)]
+				local lit = false
+				drift(x, z, clumpSize(o.max or 14), o.spread or 3, o.gap or 2, function(px, pz, k)
+					local kind = if RNG:NextNumber() < 0.14 then kinds[RNG:NextInteger(1, #kinds)] else main
+					local s = s0 + (s1 - s0) * k
+					if not put(px, pz, s, kind, folder, o) then
+						return false
 					end
-				end
+					c += 1
+					owed += 1
+					if o.light and not lit and owed >= o.light then
+						lit, owed = true, 0
+						light(
+							into("Lights"),
+							(ground(px, pz)) + Vector3.new(0, 2.6 * s, 0),
+							o.color,
+							o.range * math.sqrt(s),
+							o.bright or 1.8
+						)
+					end
+					return true
+				end)
 			end
 		end
-		count[folder] = (count[folder] or 0) + c
+	end
+	-- mushrooms: a clump shares one shape and one colour, small sprouts of that colour round the edge
+	local SHAPES = {
+		{ "MushParasol", 0.3 },
+		{ "MushBell", 0.24 },
+		{ "MushTrumpet", 0.17 },
+		{ "MushPuff", 0.13 },
+		{ "MushSprout", 0.16 },
+	}
+	local function pick(list: { { any } }): any
+		local roll = RNG:NextNumber()
+		for _, e in list do
+			roll -= e[2]
+			if roll <= 0 then
+				return e[1]
+			end
+		end
+		return list[1][1]
+	end
+	local HUES = {}
+	for _, c in { "Cyan", "Teal", "Violet", "Pink", "Amber" } do
+		table.insert(HUES, { c, MUSH[c][1] })
+	end
+	local function mushrooms(
+		n: number,
+		s0: number,
+		s1: number,
+		where: () -> (number, number),
+		max: number,
+		opts: any?
+	)
+		local o = opts or {}
+		o.tilt, o.path = o.tilt or 0.4, o.path or 6.5
+		local c = 0
+		for _ = 1, n * 8 do
+			if c >= n then
+				break
+			end
+			local x, z = where()
+			local shape, hue = pick(SHAPES), pick(HUES)
+			local first = true
+			drift(x, z, clumpSize(max), 2.7, 2.6, function(px, pz, k)
+				local s = s0 + (s1 - s0) * k
+				local kind = if not first and k < 0.3 then "MushSprout" else shape
+				if not put(px, pz, s, kind .. hue, "Mushrooms", o) then
+					return false
+				end
+				if first then
+					first = false
+					light(
+						into("Lights"),
+						(ground(px, pz)) + Vector3.new(0, 2.8 * s, 0),
+						MUSH[hue][3],
+						23 * math.sqrt(s),
+						1.25
+					)
+				end
+				c += 1
+				return true
+			end)
+		end
 	end
 	local any = function()
 		return true
@@ -977,7 +1183,7 @@ function EF.floor()
 		"Rocks",
 		randWedge,
 		any,
-		{ path = 13, clear = 8, claim = 7, sink = 1.2, stream = 14 }
+		{ path = 13, clear = 8, claim = 7, sink = 1.2, stream = 14, max = 6, spread = 10, gap = 7 }
 	)
 	scatter(
 		120,
@@ -987,7 +1193,7 @@ function EF.floor()
 		"Rocks",
 		verge(12, 28),
 		any,
-		{ path = 11, clear = 6, claim = 6, sink = 1.0, stream = 14 }
+		{ path = 11, clear = 6, claim = 6, sink = 1.0, stream = 14, max = 5, spread = 8, gap = 5 }
 	)
 	scatter(
 		210,
@@ -997,123 +1203,259 @@ function EF.floor()
 		"Rocks",
 		randWedge,
 		any,
-		{ path = 10, clear = 5, claim = 5, sink = 0.9 }
+		{ path = 10, clear = 5, claim = 5, sink = 0.9, max = 7, spread = 7, gap = 4 }
 	)
-	-- Mushroom Hollow
-	scatter(17, { "MushroomGiant" }, 0.55, 1.35, "Mushrooms", area("Hollow", 1.05), any, {
-		path = 13,
-		clear = 7,
-		claim = 6,
-		sink = 0.6,
-		tilt = 0.2,
-		light = 1,
-		color = CYAN,
-		range = 44,
-		bright = 2.2,
-	})
-	scatter(
-		52,
-		{ "Mushrooms" },
-		0.8,
-		1.9,
-		"Mushrooms",
-		area("Hollow", 1.1),
-		any,
-		{ path = 6.5, tilt = 0.4, light = 3, color = CYAN, range = 20 }
-	)
-	-- mushrooms everywhere: at tree roots and path edges
-	scatter(
-		230,
-		{ "Mushrooms", "MushroomsSmall", "Mushrooms" },
-		0.7,
-		1.5,
-		"Mushrooms",
-		verge(6.5, 26),
-		any,
-		{ path = 6.5, tilt = 0.4, light = 2, color = CYAN, range = 22 }
-	)
-	scatter(200, { "Mushrooms", "MushroomsSmall" }, 0.8, 1.6, "Mushrooms", function()
+	-- Mushroom Hollow: giants in uneven groups
+	local hollow = area("Hollow", 1.05)
+	local giants = 0
+	for _ = 1, 400 do
+		if giants >= 19 then
+			break
+		end
+		local x, z = hollow()
+		local hue = pick({ { "Cyan", 0.62 }, { "Violet", 0.2 }, { "Teal", 0.18 } })
+		local shape = if RNG:NextNumber() < 0.6 then "MushGiant" else "MushGiantBell"
+		drift(x, z, RNG:NextInteger(1, 4), 9, 7, function(px, pz, k)
+			local s = 0.3 + 1.05 * k
+			if
+				not put(
+					px,
+					pz,
+					s,
+					shape .. hue,
+					"Mushrooms",
+					{ path = 5 + 9 * s, clear = 6, claim = 6, sink = 0.6, tilt = 0.2 }
+				)
+			then
+				return false
+			end
+			giants += 1
+			light(
+				into("Lights"),
+				(ground(px, pz)) + Vector3.new(0, 9 * s, 0),
+				MUSH[hue][3],
+				46 * math.sqrt(s),
+				1.4
+			)
+			return true
+		end)
+	end
+	mushrooms(75, 0.6, 1.7, area("Hollow", 1.15), 9)
+	-- mushrooms everywhere: at path edges, and round the tree roots
+	mushrooms(220, 0.5, 1.6, verge(6.5, 26), 8)
+	mushrooms(200, 0.5, 1.6, function()
 		local t = trees[RNG:NextInteger(1, #trees)]
 		local a = RNG:NextNumber(0, 6.283)
 		return t[1] + math.cos(a) * t[3] * 1.05, t[2] + math.sin(a) * t[3] * 1.05
-	end, any, { path = 6.5, tilt = 0.4, light = 3, color = CYAN, range = 22 })
+	end, 7)
+	mushrooms(45, 0.5, 1.7, area("Grove", 0.9), 8)
+	-- bracket fungi climbing some trunks
+	local bark = RaycastParams.new()
+	bark.FilterType = Enum.RaycastFilterType.Include
+	for _, t in trees do
+		if RNG:NextNumber() < (if pathDist(t[1], t[2]) < 45 then 0.4 else 0.1) then
+			local trunk = (t[7] :: Model):FindFirstChild("Trunk") :: BasePart
+			bark.FilterDescendantsInstances = { trunk }
+			local hue = pick(HUES)
+			local a = RNG:NextNumber(0, 6.283)
+			local y = (t[5] :: number) + RNG:NextNumber(5, 9) * (t[6] :: number)
+			for i = 1, RNG:NextInteger(1, 2) do
+				local out = Vector3.new(math.cos(a), 0, math.sin(a))
+				local from = Vector3.new(t[1], y, t[2]) + out * 60
+				local hit = workspace:Raycast(from, -out * 60, bark)
+				if hit then
+					local n = Vector3.new(hit.Normal.X, 0, hit.Normal.Z)
+					if n.Magnitude > 0.4 then
+						-- the bracket grows along the model's +Z
+						place(
+							"MushShelf" .. hue,
+							CFrame.lookAt(hit.Position, hit.Position - n) * CFrame.new(0, 0, -0.35),
+							RNG:NextNumber(0.8, 1.5) * (if i == 1 then 1.2 else 0.7),
+							"Mushrooms"
+						)
+						if i == 1 then
+							light(into("Lights"), hit.Position + n.Unit * 3, MUSH[hue][3], 18, 1.5)
+						end
+					end
+				end
+				a += RNG:NextNumber(0.5, 1.2)
+				y += RNG:NextNumber(3, 9)
+			end
+		end
+	end
 	-- flowers: the meadow, path edges, shore, drifts
 	local FL = { "FlowersPink", "FlowersViolet" }
 	scatter(
 		560,
 		FL,
-		0.6,
-		1.25,
+		0.45,
+		1.35,
 		"Flowers",
 		area("Meadow", 1.15),
 		any,
-		{ path = 5.5, light = 26, color = PINK, range = 18, bright = 1.1 }
+		{ path = 5.5, light = 26, color = PINK, range = 18, bright = 1.1, max = 60, spread = 2.1, gap = 1.7 }
 	)
 	scatter(
 		520,
 		FL,
-		0.6,
-		1.2,
+		0.45,
+		1.25,
 		"Flowers",
 		verge(5.5, 22),
 		any,
-		{ path = 5.5, light = 22, color = PINK, range = 16, bright = 1.1 }
+		{ path = 5.5, light = 22, color = PINK, range = 16, bright = 1.1, max = 26, spread = 2.1, gap = 1.7 }
 	)
-	scatter(170, FL, 0.6, 1.1, "Flowers", lakeShore, any, {})
+	scatter(170, FL, 0.4, 1.2, "Flowers", lakeShore, any, { max = 24, spread = 2.1, gap = 1.7 })
 	scatter(420, FL, 0.6, 1.3, "Flowers", randWedge, function(x, z)
-		return math.noise(x / 40, z / 40, 8.8) > 0.12
-	end, {})
+		return math.noise(x / 40, z / 40, 8.8) > 0.05
+	end, { max = 34, spread = 2.1, gap = 1.7 })
 	-- the glade round the falls: moss, flowers and mushrooms up the rock steps
 	local ar = area("Falls", 0.95)
 	scatter(
 		34,
 		{ "MossMound", "MossRockA" },
-		0.5,
-		1.15,
+		0.4,
+		1.25,
 		"Rocks",
 		ar,
 		any,
 		{ path = 9, clear = 4, claim = 5, sink = 1.0, stream = 13, flat = 0.55 }
 	)
+	scatter(150, FL, 0.6, 1.15, "Flowers", ar, any, {
+		flat = 0.55,
+		light = 20,
+		color = PINK,
+		range = 16,
+		bright = 1.1,
+		stream = 13,
+		max = 22,
+		spread = 2.1,
+		gap = 1.7,
+	})
+	mushrooms(46, 0.5, 1.5, ar, 6, { flat = 0.6, stream = 13 })
 	scatter(
-		150,
-		FL,
+		260,
+		{ "GrassTuft", "Fern" },
 		0.6,
-		1.15,
-		"Flowers",
+		1.2,
+		"Greens",
 		ar,
 		any,
-		{ flat = 0.55, light = 20, color = PINK, range = 16, bright = 1.1, stream = 13 }
+		{ flat = 0.5, stream = 13, max = 16, spread = 2.4 }
 	)
-	scatter(
-		46,
-		{ "Mushrooms", "MushroomsSmall" },
-		0.7,
-		1.5,
-		"Mushrooms",
-		ar,
-		any,
-		{ flat = 0.6, tilt = 0.4, light = 2, color = CYAN, range = 22, stream = 13 }
-	)
-	scatter(260, { "GrassTuft", "Fern" }, 0.6, 1.2, "Greens", ar, any, { flat = 0.5, stream = 13 })
 	-- greens
 	scatter(
 		1900,
 		{ "GrassTuft", "GrassTuft", "Fern" },
-		0.45,
-		0.95,
+		0.35,
+		1.1,
 		"Greens",
 		verge(5.2, 34),
 		any,
-		{ path = 5.2 }
+		{ path = 5.2, max = 22, spread = 2.3, gap = 1.8 }
 	)
-	scatter(1700, { "GrassTuft", "Fern", "GrassTuft" }, 0.6, 1.3, "Greens", randWedge, any, {})
-	scatter(330, { "GrassTuft", "Fern" }, 0.7, 1.4, "Greens", lakeShore, any, {})
+	scatter(
+		1700,
+		{ "GrassTuft", "Fern", "GrassTuft" },
+		0.45,
+		1.45,
+		"Greens",
+		randWedge,
+		any,
+		{ max = 26, spread = 2.6 }
+	)
+	scatter(330, { "GrassTuft", "Fern" }, 0.5, 1.5, "Greens", lakeShore, any, { max = 20, spread = 2.4 })
 	scatter(620, { "Bush" }, 0.7, 1.7, "Greens", randWedge, function(x, z)
 		return near("Meadow", x, z) > 0.9
-	end, { path = 9, sink = 0.5, clear = 2 })
-	scatter(260, { "Bush" }, 0.6, 1.15, "Greens", verge(9, 30), any, { path = 8.5, sink = 0.5, clear = 2 })
+	end, { path = 9, sink = 0.5, clear = 2, max = 12, spread = 4.2, gap = 3 })
+	scatter(
+		260,
+		{ "Bush" },
+		0.6,
+		1.15,
+		"Greens",
+		verge(9, 30),
+		any,
+		{ path = 8.5, sink = 0.5, clear = 2, max = 9, spread = 4, gap = 3 }
+	)
 	return count
+end
+
+-- Life veins: from the old giants the sap runs on through the ground for a few steps. Flat scrolling beams on the
+-- terrain (client Controllers/GlowPulse breathes them); only the largest trees have them.
+function EF.veins(): number
+	local f = into("LifeVeins")
+	local n = 0
+	for _, t in trees do
+		local s = t[6] :: number
+		if t[4] == "AncientTree" and s > 0.9 then
+			local hold = Instance.new("Part")
+			hold.Name = "Vein"
+			hold.Size = Vector3.one
+			hold.Position = Vector3.new(t[1], t[5], t[2])
+			hold.Transparency = 1
+			hold.Anchored = true
+			hold.CanCollide, hold.CanQuery, hold.CanTouch, hold.CastShadow = false, false, false, false
+			hold.Parent = f
+			local count = RNG:NextInteger(2, 3)
+			local a0 = RNG:NextNumber(0, 6.283)
+			for v = 1, count do
+				local a = a0 + v / count * 6.283 + RNG:NextNumber(-0.6, 0.6)
+				local d = (t[3] :: number) * RNG:NextNumber(0.55, 0.7)
+				local p = Vector2.new(t[1] + math.cos(a) * d, t[2] + math.sin(a) * d)
+				-- walk outward in short wandering steps, then lay a beam between each pair
+				local pts: { Vector3 } = {}
+				local ups: { Vector3 } = {}
+				local steps = RNG:NextInteger(6, 10)
+				for _ = 0, steps do
+					if lakeDist(p.X, p.Y) < 3 or streamDist(p.X, p.Y) < 12 then
+						break
+					end
+					local g, nrm = ground(p.X, p.Y)
+					table.insert(pts, g + nrm * 0.22)
+					table.insert(ups, nrm)
+					a += RNG:NextNumber(-0.55, 0.55)
+					p += Vector2.new(math.cos(a), math.sin(a)) * RNG:NextNumber(3.5, 5.5)
+				end
+				if #pts >= 4 then
+					local prev: Attachment? = nil
+					local w0 = RNG:NextNumber(1.5, 2.3)
+					for i, q in pts do
+						local along = pts[math.min(i + 1, #pts)] - pts[math.max(i - 1, 1)]
+						local side = along:Cross(ups[i]).Unit
+						local at = Instance.new("Attachment")
+						at.Parent = hold
+						at.WorldCFrame = CFrame.fromMatrix(q, along.Unit, side) -- the beam's width follows Y
+						if prev then
+							local u0, u1 = (i - 2) / (#pts - 1), (i - 1) / (#pts - 1)
+							local len = (q - pts[i - 1]).Magnitude
+							local b = Instance.new("Beam")
+							b.Name = "LifeVein"
+							b.Attachment0, b.Attachment1 = prev, at
+							b.CurveSize0, b.CurveSize1 = len / 3, len / 3
+							b.Width0, b.Width1 = w0 * (1 - 0.7 * u0), w0 * (1 - 0.7 * u1)
+							b.Texture = VEIN_FLOW
+							b.TextureMode = Enum.TextureMode.Wrap
+							b.TextureLength = 14
+							b.TextureSpeed = 0.1
+							b.Color = ColorSequence.new(SAP)
+							b.Transparency =
+								NumberSequence.new(0.15 + 0.85 * u0 ^ 1.5, 0.15 + 0.85 * u1 ^ 1.5)
+							b.LightEmission = 1
+							b.LightInfluence = 0
+							b.Brightness = 1.6
+							b.Segments = 4
+							b.FaceCamera = false
+							b.Parent = hold
+							n += 1
+						end
+						prev = at
+					end
+				end
+			end
+		end
+	end
+	return n
 end
 
 -- Fireflies in the willows, mist on the water, area markers (client Controllers/ForestSky drives day and night)
@@ -1249,8 +1591,9 @@ function EF.build(progress: ((string) -> ())?)
 	EF.lake()
 	say("floor")
 	local c = EF.floor()
+	local veins = EF.veins()
 	EF.ambience()
-	local s = ""
+	local s = ` veins={veins}`
 	for k, v in c do
 		s ..= ` {k}={v}`
 	end
