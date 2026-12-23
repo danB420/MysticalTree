@@ -816,7 +816,18 @@ local function followHold(w: WeaponDef, startedAt: number)
 			if bow or held > CHARGE_SHOWS_AFTER then
 				local amount = math.clamp(held / full, 0, 1)
 				CombatClient.charge = amount
-				WeaponAnim.hold(char, pose, amount)
+				local dir = aimDir()
+				local root = rootOf(char)
+				if bow and dir and root and dir.X * dir.X + dir.Z * dir.Z > 0.01 then
+					-- standing still the whole body comes round, running only the chest does
+					local v = root.AssemblyLinearVelocity
+					if v.X * v.X + v.Z * v.Z < 4 then
+						local facing =
+							CFrame.lookAt(root.Position, root.Position + Vector3.new(dir.X, 0, dir.Z))
+						root.CFrame = root.CFrame:Lerp(facing, 0.25)
+					end
+				end
+				WeaponAnim.hold(char, pose, amount, dir)
 			end
 			RunService.RenderStepped:Wait()
 		end

@@ -1,6 +1,6 @@
 --!strict
--- Subtle footsteps (dan 2026-12-20) for every character: one step each STRIDE studs walked on the ground,
--- so sprinting steps faster on its own. Soft leaf-litter steps on terrain, harder taps on stone, wood and
+-- Subtle footsteps (dan 2026-12-20) for every character: one whenever the animation puts a foot down, or each
+-- STRIDE studs where no animation runs. Soft leaf-litter steps on terrain, harder taps on stone, wood and
 -- plastic parts. Other players' steps are positional and quieter. Silent while the steps atlas id is 0.
 -- Each character keeps one preloaded Sound per clip on its root (no new instance or asset load per step).
 
@@ -11,6 +11,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local SoundService = game:GetService("SoundService")
 
 local SoundPack = require(ReplicatedStorage.Shared.Config.SoundPack)
+local WeaponAnim = require(script.Parent.WeaponAnim)
 
 local STRIDE = 6 -- studs per step
 local OWN_VOLUME = 0.09
@@ -45,6 +46,7 @@ type Walker = {
 	hum: Humanoid,
 	last: Vector3,
 	travelled: number,
+	steps: number?,
 	prev: string?,
 	sounds: { [string]: Sound },
 }
@@ -93,7 +95,10 @@ local function update()
 			continue
 		end
 		w.travelled += moved
-		if w.travelled >= STRIDE then
+		local steps = WeaponAnim.steps(char)
+		local down = if steps and w.steps then steps ~= w.steps else w.travelled >= STRIDE
+		w.steps = steps
+		if down then
 			w.travelled = 0
 			local hit = ground(w, char)
 			if hit then

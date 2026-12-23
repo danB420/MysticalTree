@@ -768,7 +768,7 @@ function Creatures.applyDamage(a: Agent, amount: number, attacker: Player?, from
 	if a.state == "Windup" and atk and atk.interruptible and applied >= a.maxHp * STAGGER_FRACTION then
 		Attacks.cancel(a)
 		a.phaseEnd = now + STAGGER_SECONDS
-		setState(a, "Recover")
+		setState(a, "Recover", a.phaseEnd - now)
 		Net.fireAll("CombatEvent", { t = "interrupt", target = a.model })
 	end
 	if attacker then
@@ -845,7 +845,7 @@ function Creatures.applyStatus(
 		Attacks.cancel(a)
 		Mover.stop(a.body)
 		a.phaseEnd = now + seconds
-		setState(a, "Recover")
+		setState(a, "Recover", a.phaseEnd - now)
 		Net.fireAll("CombatEvent", { t = "interrupt", target = a.model })
 	elseif kind == "Slow" then
 		-- refreshes; the stronger slow wins while both last
