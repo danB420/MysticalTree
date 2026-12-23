@@ -43,7 +43,8 @@ Economy.OfflineIncomeShare = 0.5 -- a grove earns at half pace while its owner i
 Economy.IncomeTickSeconds = 10
 Economy.StationedMax = 6
 Economy.PlotCreatureScale = 0.6
-Economy.PlotReachStuds = 34 -- from the plot's centre: tending and collecting
+Economy.PlotReachStuds = 26 -- from the plot's centre: tending and collecting
+Economy.PlotReachHeight = 10 -- above or below it: the plots of the tree lie over each other's ways
 
 -- Golden Apple trees: each player has their own apples on every tree.
 Economy.Gather = table.freeze({

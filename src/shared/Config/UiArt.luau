@@ -8,16 +8,16 @@ export type FrameArt = { id: number, slice: Rect, scale: number?, outset: number
 local UiArt = {}
 
 UiArt.Upload = {
-	atlas = 0, -- atlas.png
-	window = 0, -- window.png
-	panel = 0, -- panel.png
-	button = 0, -- button.png
-	card = 0, -- card.png
-	bar = 0, -- bar.png
-	slot = 0, -- slot.png
-	portrait = 0, -- portrait.png
-	divider = 0, -- divider.png
-	disc = 0, -- disc.png
+	atlas = 102337733754333, -- atlas.png
+	window = 76103679427039, -- window.png
+	panel = 101534187125582, -- panel.png
+	button = 128884065128908, -- button.png
+	card = 124987579855066, -- card.png
+	bar = 93462456372790, -- bar.png
+	slot = 75122656124935, -- slot.png
+	portrait = 79885340135641, -- portrait.png
+	divider = 73390617389125, -- divider.png
+	disc = 72632332953676, -- disc.png
 }
 
 -- 64 icons, 8 per row, 128 px each: the order they are painted in (tools/uiart/icons.py).

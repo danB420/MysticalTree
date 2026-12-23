@@ -20,6 +20,7 @@ export type Card = {
 	kind: string, -- "event" | "boss" | "discovery" | "mythic"
 	seconds: number,
 	footer: string?,
+	eyebrow: string?, -- small line above the title, instead of the kind's own
 }
 
 local WIDTH = 640
@@ -103,7 +104,7 @@ local function present(card: Card)
 	back.Parent = group
 	group.BackgroundTransparency = 1
 
-	line(group, 8, look.eyebrow, 15, look.color, false)
+	line(group, 8, card.eyebrow or look.eyebrow, 15, look.color, false)
 	line(group, 30, card.title, 46, UiKit.Color.parchment, true)
 	local bar = rule(group, 88, look.color)
 	line(group, 98, card.text, 17, UiKit.Color.parchment, false)

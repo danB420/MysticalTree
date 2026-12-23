@@ -40,10 +40,10 @@ end
 
 -- Token buckets: buckets[player][name] = { tokens, last }
 local buckets: { [Player]: { [string]: { tokens: number, last: number } } } = {}
-local violations: { [Player]: number } = {}
+local violations: { [Player]: { count: number, last: number } } = {}
 
 local function allow(player: Player, name: string): boolean
-	local rate = NetConfig.DefaultRate
+	local rate = NetConfig.Rates[name] or NetConfig.DefaultRate
 	local perPlayer = buckets[player]
 	if not perPlayer then
 		perPlayer = {}
@@ -65,8 +65,13 @@ local function allow(player: Player, name: string): boolean
 end
 
 function Net.violation(player: Player, reason: string)
-	local n = (violations[player] or 0) + 1
-	violations[player] = n
+	local now = os.clock()
+	local v = violations[player] or { count = 0, last = now }
+	violations[player] = v
+	-- old ones fade, so a long evening of fast clicking never adds up to a kick
+	v.count = math.max(0, v.count - (now - v.last) * NetConfig.ViolationsForgivenPerSecond) + 1
+	v.last = now
+	local n = math.floor(v.count)
 	if n == 1 or n % 10 == 0 then
 		warn(`[Net] violation {n} by {player.UserId}: {reason}`)
 	end

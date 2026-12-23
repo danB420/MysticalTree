@@ -4,7 +4,6 @@
 
 local HttpService = game:GetService("HttpService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local UserInputService = game:GetService("UserInputService")
 
 local Shared = ReplicatedStorage.Shared
 local Quests = require(Shared.Content.Quests)
@@ -14,7 +13,6 @@ local GuideArrow = require(script.Parent.GuideArrow)
 local State = require(script.Parent.State)
 local UiKit = require(script.Parent.UiKit)
 
-local KEY = Enum.KeyCode.J
 local GUIDE_SECONDS = 30
 
 local QuestLog = {}
@@ -273,14 +271,6 @@ function QuestLog.init()
 end
 
 function QuestLog.start()
-	UserInputService.InputBegan:Connect(function(input, handled)
-		if input.KeyCode == KEY and not handled and not UserInputService:GetFocusedTextBox() then
-			local player = State.current and State.current.player
-			if player and player.class then
-				QuestLog.toggle()
-			end
-		end
-	end)
 	-- redraw only when the quests really changed: snapshots come often and would reset the scroll
 	State.Changed:Connect(function(snap: any)
 		if not window.isOpen() then

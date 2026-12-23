@@ -33,7 +33,11 @@ local goBack: (() -> ())? = nil
 
 -- Chest model ----------------------------------------------------------------------------------------------------
 
-type ChestView = { view: ViewportFrame, body: Model, lid: Model, base: CFrame, hinge: CFrame, glow: BasePart }
+type ChestView = {
+	view: ViewportFrame,
+	glow: BasePart,
+	pose: (cf: CFrame, open: number) -> (), -- where the chest is, and how far its lid stands open (radians)
+}
 
 local function block(parent: Instance, size: Vector3, cf: CFrame, color: Color3): Part
 	local p = Instance.new("Part")
@@ -46,6 +50,20 @@ local function block(parent: Instance, size: Vector3, cf: CFrame, color: Color3)
 	return p
 end
 
+-- The same chest that stands in the world and the shop (Assets.Chests): its front looks along -Z, attribute Hinge.
+local function realChest(id: string): (Model?, Model?, Vector3)
+	local assets = ReplicatedStorage:FindFirstChild("Assets")
+	local chests = assets and assets:FindFirstChild("Chests")
+	local art = chests and chests:FindFirstChild(id)
+	local copy = if art and art:IsA("Model") then art:Clone() else nil
+	local lid = copy and copy:FindFirstChild("Lid")
+	if not copy or not lid or not lid:IsA("Model") then
+		return nil, nil, Vector3.zero
+	end
+	local hinge = copy:GetAttribute("Hinge")
+	return copy, lid, if typeof(hinge) == "Vector3" then hinge else Vector3.new(0, 2.14, 1.65)
+end
+
 local function buildChest(parent: GuiObject, def: Chests.ChestDef): ChestView
 	local view = Instance.new("ViewportFrame")
 	view.BackgroundTransparency = 1
@@ -55,6 +73,35 @@ local function buildChest(parent: GuiObject, def: Chests.ChestDef): ChestView
 	view.LightDirection = Vector3.new(-0.6, -1, -1)
 	view.ZIndex = 3
 	view.Parent = parent
+	local cam = Instance.new("Camera")
+	cam.FieldOfView = 32
+	cam.Parent = view
+	view.CurrentCamera = cam
+	local realBody, realLid, hingeAt = realChest(def.id)
+	if realBody and realLid then
+		realBody:PivotTo(CFrame.new())
+		local shut = CFrame.new(-hingeAt) * realLid:GetPivot()
+		local size = realBody:GetExtentsSize()
+		realLid.Parent = view
+		local light = block(
+			realBody,
+			Vector3.new(size.X * 0.8, 0.12, hingeAt.Z * 1.5),
+			CFrame.new(0, hingeAt.Y - 0.1, 0),
+			def.glow
+		)
+		light.Material = Enum.Material.Neon
+		light.Transparency = 1
+		realBody.Parent = view
+		cam.CFrame = CFrame.lookAt(Vector3.new(5, 5, 12.6), Vector3.new(0, 0.6, 0))
+		local stand = CFrame.new(0, -size.Y / 2, 0) * CFrame.Angles(0, math.pi, 0)
+		local function pose(cf: CFrame, open: number)
+			local at = cf * stand;
+			(realBody :: Model):PivotTo(at);
+			(realLid :: Model):PivotTo(at * CFrame.new(hingeAt) * CFrame.Angles(open, 0, 0) * shut)
+		end
+		pose(CFrame.new(), 0)
+		return { view = view, glow = light, pose = pose }
+	end
 	local body, lid = Instance.new("Model"), Instance.new("Model")
 	local wood, trim = def.wood, def.trim
 	local dark = wood:Lerp(Color3.new(0, 0, 0), 0.25)
@@ -98,12 +145,16 @@ local function buildChest(parent: GuiObject, def: Chests.ChestDef): ChestView
 	body.WorldPivot = CFrame.new()
 	lid.WorldPivot = CFrame.new(0, 1.05, -1.3) -- the hinge
 	body.Parent, lid.Parent = view, view
-	local cam = Instance.new("Camera")
-	cam.FieldOfView = 32
 	cam.CFrame = CFrame.lookAt(Vector3.new(4.2, 4, 10.5), Vector3.new(0, 0.5, 0))
-	cam.Parent = view
-	view.CurrentCamera = cam
-	return { view = view, body = body, lid = lid, base = CFrame.new(), hinge = lid.WorldPivot, glow = glow }
+	local hinge = lid.WorldPivot
+	return {
+		view = view,
+		glow = glow,
+		pose = function(cf: CFrame, open: number)
+			body:PivotTo(cf)
+			lid:PivotTo(cf * hinge * CFrame.Angles(-open, 0, 0))
+		end,
+	}
 end
 
 -- Burst ------------------------------------------------------------------------------------------------------------
@@ -207,7 +258,15 @@ local function showResult(stage: Frame, ev: any, def: any, color: Color3)
 	local stars = tonumber(ev.stars) or 1
 	local dupes = tonumber(ev.dupes) or 0
 	local need = Forge.duplicatesFor(stars)
-	if ev.isNew then
+	local gold = tonumber(ev.gold) or 0
+	if gold > 0 then
+		UiKit.text(info, `You have every copy it can use. This one turned into {gold} gold.`, {
+			size = 14,
+			color = C.gold,
+			align = CENTER,
+			order = 4,
+		})
+	elseif ev.isNew then
 		UiKit.text(info, "It is in your armory now.", { size = 14, color = C.dim, align = CENTER, order = 4 })
 	elseif need then
 		local holder = Instance.new("Frame")
@@ -305,8 +364,7 @@ local function play(ev: any)
 		local wobble = math.sin(os.clock() * 46) * 0.09 * wave
 		local hop = math.abs(math.sin(t * math.pi * 7)) * 0.28 * t
 		local cf = CFrame.new(0, hop, 0) * CFrame.Angles(0, wobble * 0.6, wobble)
-		box.body:PivotTo(cf * box.base)
-		box.lid:PivotTo(cf * box.hinge * CFrame.Angles(-0.12 * wave * t, 0, 0))
+		box.pose(cf, 0.12 * wave * t)
 		if t > LEAK_AT then
 			local k = (t - LEAK_AT) / (1 - LEAK_AT)
 			box.glow.Color = chest.glow:Lerp(color, k)
@@ -338,8 +396,7 @@ local function play(ev: any)
 	box.glow.Color, box.glow.Transparency = color, 0
 	local opened = Instance.new("NumberValue")
 	opened.Changed:Connect(function(v)
-		box.lid:PivotTo(box.hinge * CFrame.Angles(-math.rad(112) * v, 0, 0))
-		box.body:PivotTo(box.base)
+		box.pose(CFrame.new(), math.rad(108) * v)
 	end)
 	TweenService
 		:Create(opened, TweenInfo.new(0.35, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Value = 1 })

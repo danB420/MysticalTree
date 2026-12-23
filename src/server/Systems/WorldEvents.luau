@@ -88,8 +88,10 @@ end
 -- Wild surge -------------------------------------------------------------------------------------------------
 
 local function groundAt(at: Vector3): Vector3
-	local params = RaycastParams.new()
-	params.RespectCanCollide = true
+	local params = RaycastParams.new() -- the forest floor, not a crown or a log
+	params.FilterType = Enum.RaycastFilterType.Include
+	params.FilterDescendantsInstances = { Workspace.Terrain }
+	params.IgnoreWater = true
 	local hit = Workspace:Raycast(at + Vector3.new(0, 300, 0), Vector3.new(0, -600, 0), params)
 	return if hit then hit.Position else at
 end

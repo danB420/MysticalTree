@@ -11,7 +11,6 @@ local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage.Shared
 local Quests = require(Shared.Content.Quests)
-local QuestLogic = require(Shared.Logic.QuestLogic)
 local Net = require(Shared.Net.Net)
 local Fx = require(script.Parent.Fx)
 local GuideArrow = require(script.Parent.GuideArrow)

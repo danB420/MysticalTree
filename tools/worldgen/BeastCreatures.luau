@@ -1,7 +1,15 @@
 --!strict
 -- Builds ServerStorage.Creatures.RuneBear and .AncientGuardian from BeastKit/Beasts.fbx (Blender: tools/beastkit).
--- Run in Studio Edit mode: require(this).build(assetModel, { RuneBear_A = "rbxassetid://...", AncientGuardian_A = ..., ... })
+-- Run in Studio Edit mode: require(this).build() -- the uploads below, or build(assetModel, textures)
 -- Every model faces -Z with its feet on y = 0. The RIG table is written by tools/beastkit/pack.py.
+
+local SOURCE = 122883011359944 -- Beasts.fbx, uploaded 2026-12-23
+local TEXTURES: { [string]: string } = {
+	RuneBear_A = "rbxassetid://101549372720671",
+	AncientGuardian_A = "rbxassetid://101781132178216",
+	AncientGuardian_B = "rbxassetid://90804089815503",
+	AncientGuardian_C = "rbxassetid://97758043420780",
+}
 
 -- model|part|parent|pivot|centre|size|texture group (Roblox space; "Glow" parts have no texture)
 local RIG = [[
@@ -104,7 +112,9 @@ local function template(lib: Instance): Humanoid
 end
 
 local M = {}
-function M.build(source: Instance, textures: { [string]: string }): string
+function M.build(given: Instance?, pictures: { [string]: string }?): string
+	local source = given or game:GetService("AssetService"):LoadAssetAsync(SOURCE)
+	local textures = pictures or TEXTURES
 	local storage = game:GetService("ServerStorage")
 	local lib = storage:FindFirstChild("Creatures")
 	if not lib then
@@ -157,7 +167,7 @@ function M.build(source: Instance, textures: { [string]: string }): string
 			p.CanQuery = true
 			p.Massless = true
 			p.DoubleSided = false
-			p.Material = Enum.Material.SmoothPlastic
+			p.Material = Enum.Material.Fabric -- matt: SmoothPlastic facets mirror the sky and turn white
 			p.Reflectance = 0
 			local glow = spec.glow[c[2]]
 			if glow then
@@ -213,6 +223,9 @@ function M.build(source: Instance, textures: { [string]: string }): string
 		table.insert(built, name)
 	end
 	humTemplate:Destroy()
+	if not given then
+		source:Destroy()
+	end
 	return table.concat(built, " ")
 end
 return M

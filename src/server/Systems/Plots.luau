@@ -23,6 +23,7 @@ local Net = require(Shared.Net.Net)
 local Bus = require(script.Parent.Bus)
 local Character = require(script.Parent.Character)
 local PlayerData = require(script.Parent.PlayerData)
+local Progression = require(script.Parent.Progression)
 local Stations = require(script.Parent.Stations)
 local Sync = require(script.Parent.Sync)
 local Travel = require(script.Parent.Travel)
@@ -30,7 +31,7 @@ local Wallet = require(script.Parent.Wallet)
 
 local PLOT_TAG = "Plot"
 local CREATURE_TAG = "PlotCreature"
-local ROAM_RADIUS = 13
+local ROAM_RADIUS = Hub.PlotRoam
 local BOWL_R, BOWL_DEG = 16, 16 -- where the gold bowl stands, from the plot's front
 local SIGN_R, SIGN_DEG = 20, -20
 local NUGGETS = 14
@@ -82,7 +83,7 @@ end
 
 -- Income -----------------------------------------------------------------------------------------------------
 
--- Gold per minute of everything stationed.
+-- Gold per minute of everything stationed, with what rebirths add for ever.
 local function rateOf(data: any): number
 	local rate = 0
 	for _, id in data.plot.stationedIds do
@@ -91,7 +92,7 @@ local function rateOf(data: any): number
 			rate += CreatureStats.derive(c).Income
 		end
 	end
-	return rate
+	return rate * Progression.incomeShare(data)
 end
 
 local function capOf(rate: number): number
@@ -142,10 +143,12 @@ end
 
 -- A spot on the plot: r studs from the centre, deg from the front (the side away from the Mother Tree).
 local function flatSpot(plot: Plot, r: number, deg: number): Vector3
-	return plot.centre + Hub.polar(r, plot.index * 60 + 30 + deg)
+	return plot.centre + Hub.polar(r, Hub.plotAngle(plot.index) + deg)
 end
 
-local function onGround(plot: Plot, at: Vector3): Vector3
+-- The floor of the plot under a spot, or nil where the plot has ended (plots grow at different heights: the ray starts
+-- just above the pad, below the branches, and ground far under the pad doesn't count).
+local function floorAt(plot: Plot, at: Vector3): Vector3?
 	local params = RaycastParams.new()
 	params.RespectCanCollide = true
 	local skip: { Instance } = { plot.folder }
@@ -156,9 +159,26 @@ local function onGround(plot: Plot, at: Vector3): Vector3
 	end
 	params.FilterDescendantsInstances = skip
 	local hit = Workspace:Raycast(Vector3.new(at.X, plot.centre.Y + 9, at.Z), Vector3.new(0, -30, 0), params)
-	return if hit and hit.Material ~= Enum.Material.Water
-		then hit.Position
-		else Vector3.new(at.X, plot.centre.Y, at.Z)
+	if
+		hit
+		and hit.Material ~= Enum.Material.Water
+		and math.abs(hit.Position.Y - plot.centre.Y) <= Hub.PlotStep
+	then
+		return hit.Position
+	end
+	return nil
+end
+
+-- The same, moved towards the middle until there is floor.
+local function onGround(plot: Plot, at: Vector3): Vector3
+	local out = at - plot.centre
+	for i = 0, 4 do
+		local hit = floorAt(plot, plot.centre + out * (1 - i * 0.12))
+		if hit then
+			return hit
+		end
+	end
+	return Vector3.new(at.X, plot.centre.Y, at.Z)
 end
 
 local function buildSign(plot: Plot)
@@ -664,8 +684,10 @@ local function stroll(plot: Plot, r: Roamer, now: number)
 			end
 		end
 		if clear then
-			to = onGround(plot, try)
-			break
+			to = floorAt(plot, try)
+			if to then
+				break
+			end
 		end
 	end
 	if not to then
@@ -694,15 +716,14 @@ local function padFor(index: number): BasePart
 			return inst
 		end
 	end
-	-- no plots in the world yet: a plain round of grass
+	-- no plots in the world yet: a plain round of grass where the tree will carry one
 	local at = Hub.plotCentre(index)
-	local ground = Travel.findGround(at, { clear = 1, search = 10, from = 60 }) or at
 	local world = Workspace:FindFirstChild("World")
 	local pad = part(
 		(world and world:FindFirstChild("HomeTreeHub")) or world or Workspace,
 		`Plot{index}`,
-		Vector3.new(0.5, Hub.PlotSize, Hub.PlotSize),
-		CFrame.new(at.X, ground.Y, at.Z) * CFrame.Angles(0, 0, math.pi / 2),
+		Vector3.new(1, Hub.PlotFlat * 2, Hub.PlotFlat * 2),
+		CFrame.new(at.X, at.Y - 0.5, at.Z) * CFrame.Angles(0, 0, math.pi / 2),
 		Color3.fromRGB(112, 138, 78),
 		Enum.Material.Grass
 	)
@@ -713,6 +734,15 @@ local function padFor(index: number): BasePart
 	pad:SetAttribute("Index", index)
 	CollectionService:AddTag(pad, PLOT_TAG)
 	return pad
+end
+
+-- The middle of the pad's upper face, however the part is turned.
+local function topOf(pad: BasePart): Vector3
+	local cf, half = pad.CFrame, pad.Size / 2
+	local rise = math.abs(cf.RightVector.Y) * half.X
+		+ math.abs(cf.UpVector.Y) * half.Y
+		+ math.abs(cf.LookVector.Y) * half.Z
+	return pad.Position + Vector3.new(0, rise, 0)
 end
 
 local function buildPlots()
@@ -733,7 +763,7 @@ local function buildPlots()
 		creatures.Parent = folder
 		local plot: Plot = {
 			index = i,
-			centre = pad.Position,
+			centre = topOf(pad),
 			folder = folder,
 			dressing = dressing,
 			creatures = creatures,
@@ -743,7 +773,7 @@ local function buildPlots()
 			roamers = {},
 			theme = "",
 		}
-		plot.centre = onGround(plot, pad.Position)
+		plot.centre = onGround(plot, plot.centre)
 		folder:SetAttribute("Centre", plot.centre)
 		plots[i] = plot
 		buildSign(plot)
@@ -835,6 +865,7 @@ local function nearOwn(player: Player): boolean
 	end
 	local d = root.Position - plot.centre
 	return Vector3.new(d.X, 0, d.Z).Magnitude <= EconomyConfig.PlotReachStuds + 6
+		and math.abs(d.Y) <= EconomyConfig.PlotReachHeight + 4
 end
 
 local function station(player: Player, data: any, id: string)
@@ -924,7 +955,7 @@ local function goHome(player: Player)
 	if not allowed() then
 		return
 	end
-	local ground = onGround(plot, flatSpot(plot, 19, 0))
+	local ground = onGround(plot, flatSpot(plot, 12, 0))
 	task.spawn(function()
 		Travel.teleport(player, ground, plot.centre, function()
 			return plotOf[player] == plot and allowed()

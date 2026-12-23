@@ -57,11 +57,14 @@ local function rebirthLevel(p: any): number
 	)
 end
 
--- Permanent multiplier on general gold income from rebirths (1 = none).
+-- Permanent multiplier on the grove's gold income from rebirths (1 = none).
+function Progression.incomeShare(data: any): number
+	local n = data.player.rebirths or 0
+	return math.min(PlayerConfig.Rebirth.MaxIncomeMultiplier, 1 + n * PlayerConfig.Rebirth.IncomePerRebirth)
+end
 function Progression.incomeMultiplier(player: Player): number
 	local data = PlayerData.get(player)
-	local n = if data then data.player.rebirths or 0 else 0
-	return math.min(PlayerConfig.Rebirth.MaxIncomeMultiplier, 1 + n * PlayerConfig.Rebirth.IncomePerRebirth)
+	return if data then Progression.incomeShare(data) else 1
 end
 
 local function reequip(player: Player)

@@ -218,7 +218,7 @@ local function resolve(goal: string, at: Vector3): Vector3?
 			return true
 		end)
 		if anchor then
-			return anchor
+			return flat(anchor) -- the anchor is high up in the tree, the seed hangs near the ground
 		end
 		local world = Workspace:FindFirstChild("World")
 		local hub = world and world:FindFirstChild("HomeTreeHub")
@@ -328,7 +328,7 @@ params.FilterType = Enum.RaycastFilterType.Exclude
 params.RespectCanCollide = true
 
 local function groundY(at: Vector3, near: number): number
-	local hit = Workspace:Raycast(Vector3.new(at.X, near + 24, at.Z), Vector3.new(0, -90, 0), params)
+	local hit = Workspace:Raycast(Vector3.new(at.X, near + 12, at.Z), Vector3.new(0, -90, 0), params)
 	return if hit then hit.Position.Y else near - 2.5
 end
 

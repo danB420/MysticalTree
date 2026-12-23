@@ -231,7 +231,7 @@ local function floatText(model: Instance, text: string, color: Color3, seconds: 
 	local label = Instance.new("TextLabel")
 	label.BackgroundTransparency = 1
 	label.Size = UDim2.fromScale(1, 1)
-	label.Font = Enum.Font.FredokaOne
+	label.FontFace = Fx.NumberFont
 	label.TextScaled = true
 	label.Text = text
 	label.TextColor3 = color
@@ -615,7 +615,7 @@ local function predictBasic(w: WeaponDef, dir: Vector3, hold: number?)
 		Fx.sound("shoot_spirit", origin)
 	elseif kind == "Repeater" then
 		task.spawn(function()
-			for i = 1, ab.count or 3 do
+			for _ = 1, ab.count or 3 do
 				local r = rootOf(player.Character)
 				if not r or not alive() then
 					return

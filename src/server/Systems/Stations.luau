@@ -18,7 +18,7 @@ local Stations = {}
 local function groundAt(pos: Vector3): Vector3
 	local params = RaycastParams.new()
 	params.RespectCanCollide = true
-	local hit = Workspace:Raycast(pos + Vector3.new(0, 60, 0), Vector3.new(0, -200, 0), params)
+	local hit = Workspace:Raycast(pos + Vector3.new(0, 30, 0), Vector3.new(0, -100, 0), params)
 	return if hit then hit.Position else pos
 end
 
@@ -32,7 +32,7 @@ function Stations.near(player: Player, panel: string): boolean
 		if s:IsA("BasePart") and s:GetAttribute("Panel") == panel and s:IsDescendantOf(Workspace) then
 			local reach = (tonumber(s:GetAttribute("Reach")) or Hub.StationReach) + SLACK
 			local d = root.Position - s.Position
-			if Vector3.new(d.X, 0, d.Z).Magnitude <= reach and math.abs(d.Y) < 30 then
+			if Vector3.new(d.X, 0, d.Z).Magnitude <= reach and math.abs(d.Y) <= Hub.StationHeight + SLACK then
 				return true
 			end
 		end

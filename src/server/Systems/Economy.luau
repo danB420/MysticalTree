@@ -103,7 +103,8 @@ function Economy.rollChest(chestId: string, class: string): string?
 	return entry and entry.weaponId
 end
 
-local function openChest(player: Player, chestId: string)
+-- Opens one chest from the bag: the player's own click, or a chest that opens where it is found (Systems/Cave).
+function Economy.openChest(player: Player, chestId: string)
 	local data = PlayerData.get(player)
 	local chest = Chests[chestId]
 	if not data or not chest then
@@ -126,7 +127,7 @@ local function openChest(player: Player, chestId: string)
 	end
 	-- one step: the chest is gone and the weapon is there
 	bag[chestId] = if have > 1 then have - 1 else nil
-	local isNew = Weapons.grant(player, weaponId)
+	local isNew, spare = Weapons.grant(player, weaponId)
 	local rec = data.weapons[weaponId]
 	Net.fireClient("GameEvent", player, {
 		t = "chest",
@@ -136,6 +137,7 @@ local function openChest(player: Player, chestId: string)
 		isNew = isNew,
 		stars = rec.stars,
 		dupes = rec.dupes,
+		gold = spare, -- more than 0: no star needs this copy, it became gold
 	})
 	Bus.fire("chestOpened", player, chestId, weaponId)
 	Sync.push(player)
@@ -220,7 +222,7 @@ local function onAction(player: Player, action: string, id: string, quantity: nu
 	if action == "buy" then
 		buy(player, id, quantity or 1)
 	elseif action == "openChest" then
-		openChest(player, id)
+		Economy.openChest(player, id)
 	elseif action == "travel" then
 		Travel.request(player, id)
 	end

@@ -1,14 +1,18 @@
 --!strict
 -- The Home Tree hub: one place for its layout, shared by the world builder (tools/worldgen/Hub), the server and
--- the UI. Angles in degrees, 0 = +X (the Enchanted Forest bridge); y is found by raycast.
+-- the UI. Angles in degrees, 0 = +X (the Enchanted Forest bridge); y is found by raycast, except for the plots, which
+-- the tree carries at their own heights (docs/HUB_DESIGN.md).
 
 local Hub = {}
 
 Hub.SafeRadius = 262 -- the ring river (248-278) is the border of the safe zone
 Hub.StationReach = 14
 Hub.PlotCount = 6 -- APPROVED: one protected plot per player, six players
-Hub.PlotRadius = 150 -- plot centres, distance from the Mother Tree
-Hub.PlotSize = 44
+Hub.PlotSize = 34 -- the claim pad; the ground round it is walkable to PlotFlat
+Hub.PlotFlat = 22 -- usable flat radius
+Hub.PlotRoam = 17 -- how far stationed creatures stroll from the middle
+Hub.PlotStep = 4 -- the ground of a plot lies this close to the height of its pad
+Hub.StationHeight = 14 -- studs above or below a station that still count as standing at it
 Hub.StrandRadius = 92 -- the five Soul Strands hang from a great root in front of the trunk
 Hub.TrunkRadius = 60
 
@@ -29,12 +33,25 @@ Hub.Stations = table.freeze({
 	travel = table.freeze({ label = "Wayfinder", prompt = "Travel", at = polar(226, -9) }),
 }) :: { [string]: StationDef }
 
--- Plot i (1..6): centre and the direction it faces (away from the tree).
+export type PlotDef = { deg: number, r: number, y: number }
+
+-- Six places grown by the tree itself, joined by one winding root path (1 to 5 upwards, 5 to 6 and back down).
+Hub.Plots = table.freeze({
+	table.freeze({ deg = 42, r = 122, y = 9 }), -- broad root terrace
+	table.freeze({ deg = 97, r = 118, y = 21 }), -- platform of intertwined roots
+	table.freeze({ deg = 152, r = 96, y = 34 }), -- hollow in the trunk
+	table.freeze({ deg = 207, r = 106, y = 47 }), -- ledge in the bark
+	table.freeze({ deg = 262, r = 104, y = 60 }), -- saddle between two limbs
+	table.freeze({ deg = 318, r = 122, y = 13 }), -- opening in curved growth
+}) :: { PlotDef }
+
+-- Plot i (1..6): the middle of its floor, and the angle it faces (away from the tree).
 function Hub.plotCentre(i: number): Vector3
-	return polar(Hub.PlotRadius, i * 60 + 30)
+	local p = Hub.Plots[i]
+	return polar(p.r, p.deg) + Vector3.new(0, p.y, 0)
 end
-function Hub.plotFacing(i: number): Vector3
-	return polar(1, i * 60 + 30)
+function Hub.plotAngle(i: number): number
+	return Hub.Plots[i].deg
 end
 
 return table.freeze(Hub)

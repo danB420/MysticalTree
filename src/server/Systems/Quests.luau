@@ -120,7 +120,7 @@ local function announceOffers(player: Player, data: any): boolean
 	return new
 end
 
-local function rollDaily(player: Player, data: any): boolean
+local function rollDaily(data: any): boolean
 	local progress = data.progress
 	local day = QuestLogic.dayOf(os.time())
 	if day <= progress.daily.day and #progress.daily.ids > 0 then
@@ -407,7 +407,7 @@ local function onLoaded(player: Player, data: any)
 		end
 	end
 	continueStory(player, data)
-	rollDaily(player, data)
+	rollDaily(data)
 	settle(player, data)
 	local seen = {}
 	for _, id in offered(data) do
@@ -461,7 +461,7 @@ function Quests.start()
 				if #data.team.activeIds > 0 and (counters.team or 0) == 0 then
 					counters.team = 1
 				end
-				local changed = rollDaily(player, data)
+				local changed = rollDaily(data)
 				changed = settle(player, data) or changed
 				changed = Tutorial.update(player, data) or changed
 				if changed then

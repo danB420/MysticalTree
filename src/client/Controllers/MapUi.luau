@@ -6,7 +6,6 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
-local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage.Shared
@@ -19,7 +18,6 @@ local UiKit = require(script.Parent.UiKit)
 
 local player = Players.LocalPlayer :: Player
 
-local KEY = Enum.KeyCode.M
 local SCALE = 0.366 -- map pixels per stud
 local ORIGIN = Vector2.new(112, 279) -- the Mother Tree on the sheet
 local SHEET = Vector2.new(512, 558)
@@ -42,6 +40,7 @@ local mist: { [string]: Frame } = {}
 local names: { [string]: TextLabel } = {}
 local pins: { [string]: Frame } = {}
 local me: TextLabel
+local groves: { [number]: Frame } = {}
 local surgePin: TextLabel
 local friends: { [number]: TextLabel } = {}
 local side: ScrollingFrame
@@ -185,6 +184,17 @@ local function drawHub()
 	for panel, def in Hub.Stations do
 		local d = dot(at(def.at), 7, INK, 6)
 		d.Name = panel
+	end
+	-- the six groves the tree carries, along their root path
+	local last: Vector2? = nil
+	for i = 1, Hub.PlotCount do
+		local s = at(Hub.plotCentre(i))
+		if last then
+			stroke(last, s, 2, EARTH, 5)
+		end
+		last = s
+		groves[i] = dot(s, 9, GROVE:Lerp(PAPER, 0.45), 6)
+		groves[i].Name = `Grove{i}`
 	end
 end
 
@@ -348,6 +358,10 @@ end
 
 local function follow()
 	local root = rootOf(player)
+	local plot = State.current and State.current.plot
+	for i, d in groves do -- your own grove shines
+		d.BackgroundColor3 = if plot and plot.index == i then UiKit.Color.gold else GROVE:Lerp(PAPER, 0.45)
+	end
 	if place(me, root) and root then
 		local look = root.CFrame.LookVector
 		me.Rotation = math.deg(math.atan2(look.X, -look.Z))
@@ -426,14 +440,6 @@ function MapUi.init()
 end
 
 function MapUi.start()
-	UserInputService.InputBegan:Connect(function(input, handled)
-		if input.KeyCode == KEY and not handled and not UserInputService:GetFocusedTextBox() then
-			local p = State.current and State.current.player
-			if p and p.class then
-				MapUi.toggle()
-			end
-		end
-	end)
 	State.Changed:Connect(function()
 		if window.isOpen() then
 			render()

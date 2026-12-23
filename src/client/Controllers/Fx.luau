@@ -14,8 +14,11 @@ local SoundPack = require(ReplicatedStorage.Shared.Config.SoundPack)
 
 local player = Players.LocalPlayer :: Player
 local rng = Random.new()
+local NUMBER_FONT =
+	Font.new("rbxasset://fonts/families/Merriweather.json", Enum.FontWeight.Heavy, Enum.FontStyle.Normal)
 
 local Fx = {}
+Fx.NumberFont = NUMBER_FONT -- every number and word that floats in the world
 
 -- Accessibility settings (Controllers/Settings writes these attributes on the LocalPlayer).
 function Fx.reduced(): boolean
@@ -388,7 +391,7 @@ end
 local SPARK_TEX = "rbxasset://textures/particles/sparkles_main.dds"
 
 -- fewer particles with reduced effects
-local function amount(count: number): number
+local function scaled(count: number): number
 	return if Fx.reduced() then math.ceil(count * 0.35) else count
 end
 
@@ -417,7 +420,7 @@ function Fx.sparks(pos: Vector3, color: Color3, count: number, speed: number?)
 	e.Speed = NumberRange.new(sp * 0.5, sp)
 	e.SpreadAngle = Vector2.new(180, 180)
 	e.Drag = 6
-	e:Emit(amount(count))
+	e:Emit(scaled(count))
 end
 
 -- Soft rising motes (deaths, level ups, seed drops).
@@ -431,7 +434,7 @@ function Fx.motes(pos: Vector3, color: Color3, count: number)
 	e.SpreadAngle = Vector2.new(60, 60)
 	e.Acceleration = Vector3.new(0, 4, 0)
 	e.EmissionDirection = Enum.NormalId.Top
-	e:Emit(amount(count))
+	e:Emit(scaled(count))
 end
 
 -- Flat expanding ring on the ground (ability decals, impacts). Matte, not Neon (bloom washes it white).
@@ -557,7 +560,7 @@ function Fx.damageNumber(model: Instance, amount: number, style: NumberStyle, co
 	label.AnchorPoint = Vector2.new(0.5, 0.5)
 	label.Position = UDim2.fromScale(0.5, 0.5)
 	label.Size = UDim2.fromScale(1, 1)
-	label.Font = Enum.Font.FredokaOne
+	label.FontFace = NUMBER_FONT
 	label.TextScaled = true
 	local n = tostring(math.max(1, math.round(amount)))
 	label.Text = if style == "heavy"
@@ -619,7 +622,7 @@ function Fx.alert(model: Instance)
 	label.AnchorPoint = Vector2.new(0.5, 1)
 	label.Position = UDim2.fromScale(0.5, 1)
 	label.Size = UDim2.fromScale(1, 1)
-	label.Font = Enum.Font.FredokaOne
+	label.FontFace = NUMBER_FONT
 	label.TextScaled = true
 	label.Text = "!"
 	label.TextColor3 = Color3.fromRGB(255, 210, 80)
@@ -694,7 +697,7 @@ function Fx.feed(key: string, text: string, color: Color3, amount: number?)
 		local l = Instance.new("TextLabel")
 		l.BackgroundTransparency = 1
 		l.Size = UDim2.fromScale(1, 1)
-		l.Font = Enum.Font.FredokaOne
+		l.FontFace = NUMBER_FONT
 		l.TextSize = 20
 		l.TextXAlignment = Enum.TextXAlignment.Left
 		l.TextColor3 = color

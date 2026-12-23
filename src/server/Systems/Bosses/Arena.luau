@@ -119,16 +119,20 @@ end
 
 local function cliffs(m: Model, c: Vector3, rng: Random)
 	local n, rows = 30, 4
-	local heights = { [0] = -1, 9, 20, 30, 38 }
-	local outs = { [0] = 73, 75, 78, 84, 98 }
+	local heights = { -1, 9, 20, 30, 38 } -- by row, from the ground up
+	local outs = { 73, 75, 78, 84, 98 }
 	local pts: { [number]: { [number]: Vector3 } } = {}
 	for j = 0, rows do
 		pts[j] = {}
 		for i = 0, n - 1 do
 			local a = i / n * TAU
-			local r = outs[j] + (if j == 0 then rng:NextNumber(0, 2) else rng:NextNumber(0, 6))
-			pts[j][i] =
-				ring(c, r, a + rng:NextNumber(-0.03, 0.03), heights[j] + rng:NextNumber(-2.5, 2.5) * j / 2)
+			local r = outs[j + 1] + (if j == 0 then rng:NextNumber(0, 2) else rng:NextNumber(0, 6))
+			pts[j][i] = ring(
+				c,
+				r,
+				a + rng:NextNumber(-0.03, 0.03),
+				heights[j + 1] + rng:NextNumber(-2.5, 2.5) * j / 2
+			)
 		end
 	end
 	LowPoly.skin(m, n, rows, function(i, j)
@@ -279,6 +283,7 @@ function Arena.get(site: number): Arena
 	building[site] = true
 	local c = Arena.centre(site)
 	local model: Model
+	local walled = false -- the kit's court brings its own ring wall
 	local hub = ServerStorage:FindFirstChild("HubKit")
 	local src = hub and hub:FindFirstChild("BossArena")
 	local world = Workspace:FindFirstChild("World") or Workspace
@@ -286,6 +291,7 @@ function Arena.get(site: number): Arena
 		model = src:Clone()
 		model:PivotTo(CFrame.new(c))
 		model.Parent = world
+		walled = model:FindFirstChild("RingWall") ~= nil
 	else
 		model = Instance.new("Model")
 		model.Parent = world
@@ -301,7 +307,9 @@ function Arena.get(site: number): Arena
 		end
 	end
 	model.Name = `BossArena{site}`
-	invisibleWall(model, c)
+	if not walled then
+		invisibleWall(model, c)
+	end
 	for _, d in model:GetDescendants() do
 		-- world tags that only make sense on the map (discoveries, gates) must not repeat in every copy
 		for _, tag in CollectionService:GetTags(d) do

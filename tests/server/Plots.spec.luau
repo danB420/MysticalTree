@@ -27,6 +27,79 @@ return function(Harness)
 			players[3]:leave()
 			expect.equal(Plots.indexOf(rt:join("p7").player), freed)
 		end,
+		["plots hang at the heights of the Home Tree: home, reach and strolls follow"] = function(expect)
+			local rt = Harness.server({ "Plots" })
+			local Hub, Plots = rt:shared("Config.Hub"), rt:system("Plots")
+			-- the floors of the tree: solid within the flat radius, the hub's ground elsewhere
+			rt.raycast = function(origin, dir)
+				local y = 0
+				for i = 1, Hub.PlotCount do
+					local c = Hub.plotCentre(i)
+					local off = Vector3.new(origin.X - c.X, 0, origin.Z - c.Z).Magnitude
+					if off <= Hub.PlotFlat and origin.Y >= c.Y and origin.Y + dir.Y <= c.Y then
+						y = c.Y
+					end
+				end
+				if origin.Y < y or origin.Y + dir.Y > y then
+					return nil
+				end
+				return {
+					Position = Vector3.new(origin.X, y, origin.Z),
+					Normal = Vector3.yAxis,
+					Material = Enum.Material.Grass,
+					Instance = rt.workspace.Terrain,
+					Distance = origin.Y - y,
+				}
+			end
+			for i = 1, 6 do
+				local p = rt:join(`p{i}`)
+				p:act("ChooseClass", "Warrior")
+				local n = Plots.indexOf(p.player)
+				local want = Hub.plotCentre(n)
+				expect.near((Plots.centreOf(p.player) - want).Magnitude, 0, 0.6, `plot {n}`)
+				local id = Harness.addCreature(p)
+				p:act("PlotAction", "station", id)
+				p:act("PlotAction", "goHome")
+				rt:advance(2)
+				expect.truthy(
+					math.abs(p:root().Position.Y - want.Y) < 6,
+					`home of plot {n} at y {p:root().Position.Y}`
+				)
+				p:data().income.pending = 100
+				p:moveTo(Vector3.new(want.X, 3, want.Z))
+				p:act("PlotAction", "collect")
+				if want.Y > 20 then
+					expect.equal(
+						p:data().income.pending >= 100,
+						true,
+						`collected from the ground under plot {n}`
+					)
+				end
+				rt:advance(60)
+				for _, m in rt.service("CollectionService"):GetTagged("PlotCreature") do
+					if m:GetAttribute("PlotIndex") == n then
+						local to = m:GetAttribute("LegTo")
+						if to then
+							expect.truthy(
+								math.abs(to.Y - want.Y) < 8,
+								`a creature of plot {n} walks to y {to.Y}`
+							)
+						end
+					end
+				end
+			end
+		end,
+		["a rebirth raises the grove's income"] = function(expect)
+			local rt, p, id = grove()
+			p:act("PlotAction", "station", id)
+			local before = p:snapshot().plot.rate
+			p:data().player.rebirths = 2
+			rt:advance(0.1)
+			p:act("PlotAction", "visitors", "open")
+			local share = rt:system("Progression").incomeMultiplier(p.player)
+			expect.truthy(share > 1, "no bonus")
+			expect.near(p:snapshot().plot.rate, before * share, 1e-6)
+		end,
 		["stationing earns the creature's income per minute"] = function(expect)
 			local rt, p, id = grove()
 			p:act("PlotAction", "station", id)

@@ -1,7 +1,7 @@
 --!strict
 -- Prop kit (2026-12-23): 28 weapons, chests, the Guardian's Grove gate, the boss arena, the hidden cave, the toxic
 -- mushroom and the cave entrance (tools/propkit/{weapons,world}.py). Run in Studio Edit mode, once:
---   PropKit.kit({ weapons = .., props = .., arena = .., cave = .., textures = .. }) -- asset ids of the uploads
+--   PropKit.kit() -- the uploads in IDS below, or a table with other asset ids
 --   PropKit.place() -- after the forest is built: gate, cave entrance, toxic mushrooms
 --   PropKit.placeCave() -- the cave itself, far under the lake
 -- Every FBX carries three tiny marks (RefO, RefX, RefY), 40 studs apart: size, turn and origin of the import are read
@@ -23,9 +23,18 @@ export type Ids = {
 	weaponAtlas: number?, -- ... or the two pictures by themselves
 	propAtlas: number?,
 }
+-- uploads of 2026-12-23; PropKit.kit() without arguments uses these
+local IDS: Ids = {
+	weapons = 109215638070055,
+	props = 104775399889615,
+	arena = 112568300736272,
+	cave = 79995841776390,
+	weaponAtlas = 117398043067018,
+	propAtlas = 106022219550004,
+}
 type Pack = { parts: { [string]: MeshPart }, frame: CFrame, scale: number, root: Instance }
 
-local MATTE = Enum.Material.SmoothPlastic
+local MATTE = Enum.Material.Fabric -- SmoothPlastic facets mirror the sky and turn white
 -- Textured Neon is only unlit, it does not bloom into a white blob; the grey tint keeps it calm at night.
 local GLOW = Enum.Material.Neon
 local GLOW_TINT = Color3.fromRGB(190, 190, 190)
@@ -547,9 +556,9 @@ local function hiddenCave(pack: Pack, texture: string, hub: Folder)
 	gather(pack, "HiddenCave", m, texture)
 	local water = m:FindFirstChild("Water") :: MeshPart
 	water.TextureID = ""
-	water.Material = Enum.Material.Glass
-	water.Color = Color3.fromRGB(112, 92, 208)
-	water.Transparency = 0.35
+	water.Material = Enum.Material.SmoothPlastic -- Glass mirrors the pink sky, even down here
+	water.Color = Color3.fromRGB(58, 64, 140)
+	water.Transparency = 0.25
 	water.CastShadow = false
 	local solid = folder(m, "Colliders")
 	for _, f in CAVE.floor do -- x0, z0, x1, z1, top
@@ -630,7 +639,8 @@ local function smallProps(pack: Pack, texture: string, hub: Folder)
 	store(hollow, hub)
 end
 
-function PropKit.kit(ids: Ids): string
+function PropKit.kit(given: Ids?): string
+	local ids = given or IDS
 	local weaponAtlas = if ids.weaponAtlas then `rbxassetid://{ids.weaponAtlas}` else ""
 	local propAtlas = if ids.propAtlas then `rbxassetid://{ids.propAtlas}` else ""
 	if ids.textures then

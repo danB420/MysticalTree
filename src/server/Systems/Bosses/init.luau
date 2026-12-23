@@ -88,7 +88,7 @@ local function ensureGate()
 	m.Name = "BossGateStandIn"
 	m:SetAttribute("PLACEHOLDER", true)
 	local face = CFrame.lookAt(ground, Vector3.new(0, ground.Y, 0))
-	local stone, rune = Color3.fromRGB(104, 98, 126), Color3.fromRGB(178, 112, 255)
+	local stone, rune = Color3.fromRGB(104, 98, 126), Color3.fromRGB(255, 184, 92)
 	if not LowPoly.prop("GuardianShrine", face, m, { height = 20 }) then
 		LowPoly.runeStone(m, face * CFrame.new(-7, 0, 0), 15, false, stone, rune)
 		LowPoly.runeStone(m, face * CFrame.new(7, 0, 0), 13, true, stone, rune)
@@ -472,6 +472,7 @@ local function spawnBoss(
 		end
 	end
 	local height = rootHeightOf(model, root)
+	agent.radius = math.max(agent.radius, height * 0.85) -- its feet can be struck, not only its chest
 	model:PivotTo(CFrame.lookAt(at + Vector3.new(0, height, 0), at + Vector3.new(-10, height, 0)))
 	model.ModelStreamingMode = Enum.ModelStreamingMode.Atomic
 	model:SetAttribute("MaxHP", hp)
@@ -512,6 +513,7 @@ local function spawnBoss(
 		root:SetNetworkOwner(nil)
 	end)
 	nextId += 1
+	model:SetAttribute("FightId", nextId)
 	return {
 		id = nextId,
 		def = def,

@@ -314,7 +314,7 @@ function CreatureMotion.bear(state: string, t: number, speed: number): Pose
 		local paw = math.max(0, sin(t * TAU * 1.6))
 		j.Root = CFrame.new(0, -0.3, 0.5) * CFrame.Angles(rad(-9 + k), 0, 0)
 		j.Head = CFrame.Angles(rad(-24 + k), 0, 0)
-		j.Jaw = CFrame.Angles(rad(-14), 0, 0)
+		j.Jaw = CFrame.Angles(rad(-26), 0, 0)
 		j.LegFL, j.LegFR = CFrame.Angles(rad(14), 0, 0), CFrame.Angles(rad(38 * paw), 0, 0)
 		j.LegHL, j.LegHR = CFrame.Angles(rad(-14), 0, 0), CFrame.Angles(rad(-14), 0, 0)
 		return { joints = j, body = CFrame.identity, travel = 0 }
@@ -355,7 +355,7 @@ function CreatureMotion.bear(state: string, t: number, speed: number): Pose
 end
 
 -- Ancient Guardian: walks upright like a tree that learned to; every step is slow and lands hard.
--- Joints: Root, Head, Jaw (optional), ArmL, ArmR, LegL, LegR. +angle about X swings an arm or a foot forward.
+-- Joints: Root, Head, Jaw (optional), ArmL, ArmR, ForearmL, ForearmR (optional), LegL, LegR. +angle about X swings an arm or a foot forward.
 function CreatureMotion.guardian(state: string, t: number, speed: number): Pose
 	local j: { [string]: CFrame } = {}
 	if state == "Dead" then -- sinks to its knees and bows its head
@@ -371,6 +371,7 @@ function CreatureMotion.guardian(state: string, t: number, speed: number): Pose
 		j.Head = CFrame.Angles(rad(12), 0, 0)
 		j.Jaw = CFrame.Angles(rad(-16), 0, 0)
 		j.ArmL, j.ArmR = CFrame.Angles(rad(150 + k), 0, rad(-10)), CFrame.Angles(rad(150 - k), 0, rad(10))
+		j.ForearmL, j.ForearmR = CFrame.Angles(rad(32 - k), 0, 0), CFrame.Angles(rad(32 + k), 0, 0)
 		j.LegL, j.LegR = CFrame.Angles(rad(8), 0, 0), CFrame.Angles(rad(-8), 0, 0)
 		return { joints = j, body = CFrame.identity, travel = 0 }
 	end
@@ -379,6 +380,7 @@ function CreatureMotion.guardian(state: string, t: number, speed: number): Pose
 		j.Head = CFrame.Angles(rad(8), 0, 0)
 		j.Jaw = CFrame.Angles(rad(-20), 0, 0)
 		j.ArmL, j.ArmR = CFrame.Angles(rad(62), 0, rad(-4)), CFrame.Angles(rad(62), 0, rad(4))
+		j.ForearmL, j.ForearmR = CFrame.Angles(rad(8), 0, 0), CFrame.Angles(rad(8), 0, 0)
 		local f = math.max(0.6, speed / 14)
 		j.LegL = CFrame.Angles(rad(30 * sin(t * f * TAU)), 0, 0)
 		j.LegR = CFrame.Angles(rad(-30 * sin(t * f * TAU)), 0, 0)
@@ -389,6 +391,7 @@ function CreatureMotion.guardian(state: string, t: number, speed: number): Pose
 		j.Root = CFrame.new(0, -0.7 + 0.08 * b, 0) * CFrame.Angles(rad(-15 + 1.5 * b), 0, 0)
 		j.Head = CFrame.Angles(rad(-14 + 2 * b), 0, 0)
 		j.ArmL, j.ArmR = CFrame.Angles(rad(20 + 2 * b), 0, 0), CFrame.Angles(rad(20 - 2 * b), 0, 0)
+		j.ForearmL, j.ForearmR = CFrame.Angles(rad(26 + 2 * b), 0, 0), CFrame.Angles(rad(26 - 2 * b), 0, 0)
 		j.LegL, j.LegR = CFrame.Angles(rad(12), 0, 0), CFrame.Angles(rad(12), 0, 0)
 		return { joints = j, body = CFrame.identity, travel = 0 }
 	end
@@ -549,7 +552,7 @@ function CreatureMotion.special(move: string, state: string, t: number, since: n
 			j.Root = CFrame.new(0, 2.2 * k, 1.6 * k) * CFrame.Angles(rad(46 * k + 0.8 * shiver), 0, 0)
 			legs(j, 34 * k, -44 * k)
 			j.Head = CFrame.Angles(rad(-22 * k), 0, 0)
-			j.Jaw = CFrame.Angles(rad(-18 * k), 0, 0)
+			j.Jaw = CFrame.Angles(rad(-30 * k), 0, 0)
 		elseif since < 0.9 then
 			local down = 1 - rise(since, 0.14)
 			local squash = math.max(0, 1 - since / 0.9)

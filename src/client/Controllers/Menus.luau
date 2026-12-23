@@ -1064,6 +1064,7 @@ local function autoClaim()
 	for id, p in drops do
 		if (p.Position - root.Position).Magnitude <= AUTO_CLAIM then
 			Net.fire("ClaimSeed", id)
+			break -- one at a time; the next look takes the next
 		end
 	end
 end
@@ -1098,9 +1099,14 @@ local function nearestInteract(): (string?, (() -> ())?, string)
 	for _, st in CollectionService:GetTagged("Station") do
 		local panelName = st:GetAttribute("Panel")
 		if st:IsA("BasePart") and type(panelName) == "string" then
-			local d = (st.Position - root.Position) * Vector3.new(1, 0, 1)
+			local gap = st.Position - root.Position
+			local d = gap * Vector3.new(1, 0, 1)
 			local reach = tonumber(st:GetAttribute("Reach")) or HubConfig.StationReach
-			if d.Magnitude <= reach and d.Magnitude < bestD then
+			if
+				math.abs(gap.Y) <= HubConfig.StationHeight
+				and d.Magnitude <= reach
+				and d.Magnitude < bestD
+			then
 				bestText, bestD = tostring(st:GetAttribute("Prompt") or `Open {st.Name}`), d.Magnitude
 				local part = st
 				bestFn = function()

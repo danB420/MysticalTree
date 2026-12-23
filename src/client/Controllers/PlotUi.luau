@@ -380,7 +380,11 @@ end
 local function interact(at: Vector3): (string?, (() -> ())?, number?, string?)
 	for _, g in groves() do
 		local centre = g:GetAttribute("Centre")
-		if typeof(centre) ~= "Vector3" or flatDist(centre, at) > EconomyConfig.PlotReachStuds then
+		if
+			typeof(centre) ~= "Vector3"
+			or flatDist(centre, at) > EconomyConfig.PlotReachStuds
+			or math.abs(at.Y - centre.Y) > EconomyConfig.PlotReachHeight
+		then
 			continue
 		end
 		if g:GetAttribute("OwnerId") == player.UserId then

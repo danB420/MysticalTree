@@ -175,7 +175,7 @@ local function floater(
 	local l = Instance.new("TextLabel")
 	l.BackgroundTransparency = 1
 	l.Size = UDim2.fromScale(1, 1)
-	l.Font = Enum.Font.FredokaOne
+	l.FontFace = Fx.NumberFont
 	l.TextSize = size
 	l.Text = text
 	l.TextColor3 = color
@@ -505,10 +505,8 @@ local function fade(model: Model)
 	for _, d in model:GetDescendants() do
 		if d:IsA("BasePart") and d.Transparency < 1 then
 			TweenService:Create(d, TweenInfo.new(0.8), { Transparency = 1 }):Play()
-		elseif d:IsA("ParticleEmitter") then
-			d.Enabled = false
-		elseif d:IsA("Highlight") then
-			d.Enabled = false
+		elseif d:IsA("ParticleEmitter") or d:IsA("Highlight") then
+			(d :: any).Enabled = false
 		end
 	end
 end

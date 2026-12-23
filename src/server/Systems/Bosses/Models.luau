@@ -13,7 +13,7 @@ local BARK = Color3.fromRGB(84, 64, 66)
 local BARK_LIGHT = Color3.fromRGB(122, 94, 88)
 local MOSS = Color3.fromRGB(82, 122, 70)
 local STONE = Color3.fromRGB(98, 92, 118)
-local GLOW = Color3.fromRGB(186, 124, 255)
+local GLOW = Color3.fromRGB(255, 184, 92)
 local POD = Color3.fromRGB(196, 74, 190)
 
 local function joint(name: string, a: BasePart, b: BasePart, at: CFrame)

@@ -175,6 +175,122 @@ return function(Harness)
 			end
 			noWarnings(expect, rt)
 		end,
+		["the Guardian on screen: F at the gate, bar, every warning, victory, back"] = function(expect)
+			local rt, p = connected()
+			p:act("ChooseClass", "Warrior")
+			local gate = rt.service("CollectionService"):GetTagged("BossGate")[1]
+			p:moveTo(gate.Position + Vector3.new(-4, 0, 0))
+			rt:advance(1)
+			rt:press("F")
+			rt:advance(6)
+			local gui = p.player.PlayerGui
+			expect.truthy(gui.BossHud:FindFirstChild("Boss"), "no boss bar")
+			expect.equal(p.player:GetAttribute("Realm"), "Arena")
+			expect.equal(
+				gui.ScreenFade:FindFirstChildOfClass("Frame").BackgroundTransparency,
+				1,
+				"still dark"
+			)
+			local model
+			for _, m in rt.service("CollectionService"):GetTagged("Creature") do
+				model = if m:GetAttribute("Boss") then m else model
+			end
+			local at = model:GetPivot().Position
+			local list = { at + Vector3.new(12, 0, 0), at + Vector3.new(0, 0, 14) }
+			local effects = {
+				{
+					fx = "sector",
+					pos = at,
+					dir = Vector3.xAxis,
+					radius = 24,
+					angle = 200,
+					seconds = 1,
+					left = true,
+				},
+				{ fx = "ring", pos = at, radius = 16, seconds = 1, heavy = true },
+				{ fx = "ring", pos = at, radius = 9, seconds = 2, id = "pod1" },
+				{ fx = "podbroken", pos = at, radius = 12 },
+				{ fx = "impact", pos = at, radius = 16 },
+				{ fx = "impact", pos = at, radius = 9, toxic = true },
+				{ fx = "wave", pos = at, radius = 16, speed = 27, width = 5, reach = 146 },
+				{
+					fx = "lanes",
+					pos = at,
+					dirs = { Vector3.xAxis, Vector3.zAxis },
+					length = 60,
+					width = 7,
+					seconds = 1,
+					erupt = true,
+				},
+				{
+					fx = "lanes",
+					pos = at,
+					dirs = { Vector3.xAxis },
+					length = 50,
+					width = 12,
+					seconds = 1,
+					charge = true,
+				},
+				{ fx = "cast", seconds = 1, kind = "spores" },
+				{ fx = "spores", from = at, points = list, radius = 7, seconds = 1.2, linger = 2 },
+				{ fx = "vines", points = list, radius = 7, seconds = 1, thorns = 1.35 },
+				{ fx = "podfall", points = list, radius = 5, seconds = 1.5 },
+				{ fx = "bossheal", from = list[1] },
+				{ fx = "call", pos = at, radius = 73, safe = list, safeRadius = 9, seconds = 2 },
+				{ fx = "nova", pos = at, radius = 73, safe = list, safeRadius = 9 },
+				{ fx = "crash", pos = at },
+				{ fx = "hornbreak" },
+				{ fx = "stagger", seconds = 2, why = "horn" },
+			}
+			local Net = rt:shared("Net.Net")
+			for _, ev in effects do
+				ev.t, ev.phase, ev.floor, ev.model = "boss", "fx", 0, model
+				rt:call(Net.fireClient, "GameEvent", p.player, ev)
+				rt:advance(0.1)
+				p:humanoid().Health = p:humanoid().MaxHealth
+			end
+			rt:advance(1)
+			local boss = rt:system("Creatures").fromModel(model)
+			expect.truthy(boss, "no agent for the boss")
+			for _ = 1, 400 do
+				if boss.hp <= 0 then
+					break
+				end
+				rt:call(rt:system("Creatures").applyDamage, boss, boss.maxHp / 30, p.player)
+				p:humanoid().Health = p:humanoid().MaxHealth
+				rt:advance(0.5)
+			end
+			rt:advance(8)
+			local world = rt:find("Workspace")
+			rt:advance(rt:shared("Config.Boss").VictoryStaySeconds + 4)
+			local left = world:FindFirstChild("BossFx")
+			expect.equal(if left then #left:GetChildren() else 0, 0, "effects stay behind")
+			expect.equal(gui.BossHud:FindFirstChildOfClass("Frame"), nil, "the boss bar stays")
+			expect.equal(p.player:GetAttribute("Realm"), "World")
+			noWarnings(expect, rt)
+		end,
+		["the hidden cave on screen: F in, F at the chest, F out"] = function(expect)
+			local rt, p = connected()
+			p:act("ChooseClass", "Warrior")
+			local function go(tag)
+				local inst = rt.service("CollectionService"):GetTagged(tag)[1]
+				p.player.Character:PivotTo(CFrame.new(inst:GetPivot().Position + Vector3.new(2, 1, 0)))
+				rt:advance(1.2)
+				rt:press("F")
+			end
+			go("CaveEntrance")
+			rt:advance(3)
+			expect.equal(p.player:GetAttribute("Realm"), "Cave")
+			expect.truthy(p:root().Position.Y < -300, "not in the cave")
+			go("WorldChest")
+			rt:advance(9)
+			expect.truthy(p:data().progress.claimedOnce.cave_secret, "the chest stayed shut")
+			closeWindows(rt, p)
+			go("CaveExit")
+			rt:advance(3)
+			expect.equal(p.player:GetAttribute("Realm"), "World")
+			noWarnings(expect, rt)
+		end,
 		["clicking every button of every window"] = function(expect)
 			local rt, p = connected()
 			p:act("ChooseClass", "Warrior")

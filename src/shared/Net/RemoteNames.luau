@@ -2,8 +2,7 @@
 -- The single list of remotes. Server creates them; clients only look them up.
 
 export type RemoteName =
-	"RequestAttack"
-	| "CombatEvent"
+	"CombatEvent"
 	| "StateSnapshot"
 	| "UseAbility"
 	| "ChooseClass"
@@ -26,7 +25,6 @@ export type RemoteName =
 	| "GameEvent"
 
 local RemoteNames: { RemoteName } = {
-	"RequestAttack",
 	"CombatEvent",
 	"StateSnapshot",
 	"UseAbility",

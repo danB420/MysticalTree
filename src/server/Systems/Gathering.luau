@@ -60,7 +60,10 @@ local function register(inst: Instance)
 	}
 end
 
-local function gather(player: Player, nodeId: string)
+local function gather(player: Player, nodeId: any)
+	if type(nodeId) ~= "string" then
+		return
+	end
 	local node = nodes[nodeId]
 	local at = node and positionOf(node.inst)
 	local _, _, root = Character.getAlive(player)
@@ -88,6 +91,13 @@ local function gather(player: Player, nodeId: string)
 	Rewards.give(player, { food = { [node.foodId] = n } }, "gather")
 	Bus.fire("gathered", player, node.foodId, n)
 	Sync.push(player)
+end
+
+-- Everything a player does to the world arrives on one remote (WorldAction). Other systems add their own verbs in init().
+type Action = (Player, any) -> ()
+local actions: { [string]: Action } = { gather = gather }
+function Gathering.addAction(name: string, fn: Action)
+	actions[name] = fn
 end
 
 -- Stand-in trees ---------------------------------------------------------------------------------------------
@@ -267,7 +277,6 @@ local function plantStandIns()
 end
 
 function Gathering.init()
-	-- other systems answer other actions on this remote, so unknown ones are not errors here
 	Net.on("WorldAction", function(action, arg)
 		return type(action) == "string"
 			and #action <= 24
@@ -277,8 +286,9 @@ function Gathering.init()
 				or (type(arg) == "number" and arg == arg)
 			)
 	end, function(player, action, arg)
-		if action == "gather" and type(arg) == "string" then
-			gather(player, arg)
+		local answer = actions[action]
+		if answer then
+			answer(player, arg)
 		end
 	end)
 	Sync.register("gather", function(player)

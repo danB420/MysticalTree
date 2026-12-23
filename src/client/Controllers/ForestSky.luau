@@ -2,9 +2,11 @@
 -- Day and night in the Enchanted Forest: blends Config/ForestSky between Day and Night from the shared clock.
 -- The two skies cannot be blended, so they are swapped at the middle of dusk and dawn while the mist is thickest.
 -- In an opening of the leaf roof the light is a little brighter (Controllers/LeafLight).
+-- Under the lake (attribute Realm = "Cave", Controllers/CaveFx) the cave has its own fixed light.
 -- Also drives fireflies, the fairy dust that follows the camera, and the glow level GlowPulse uses.
 
 local Lighting = game:GetService("Lighting")
+local Players = game:GetService("Players")
 
 local Shared = game:GetService("ReplicatedStorage").Shared
 local Moods = require(Shared.Config.ForestSky)
@@ -20,7 +22,7 @@ ForestSky.Ritual = 0 -- 0..1 while the fairies dance (Controllers/FairyDance set
 ForestSky.Open = 0 -- 0 under the leaves .. 1 in a clearing (Controllers/LeafLight sets it)
 ForestSky.Dark = 0 -- 0 day .. 1 night, as shown on this screen
 
-local D, N, O = Moods.Day, Moods.Night, Moods.Opening
+local D, N, O, CAVE = Moods.Day, Moods.Night, Moods.Opening, Moods.Cave
 
 local function num(a: number, b: number, t: number): number
 	return a + (b - a) * t
@@ -105,7 +107,28 @@ function ForestSky.start()
 	local nightSky: boolean? = nil
 	local eased: number? = nil
 	local last = os.clock()
+	local inCave = false
 	while true do
+		local cave = (Players.LocalPlayer :: Player):GetAttribute("Realm") == "Cave"
+		if cave ~= inCave then
+			inCave = cave
+			shown = -1 -- coming back writes the whole outside mood again
+			if cave then
+				for prop, value in CAVE.Lighting do
+					(Lighting :: any)[prop] = value
+				end
+				for prop, value in CAVE.Air do
+					(air :: any)[prop] = value
+				end
+				for prop, value in CAVE.Grade do
+					(grade :: any)[prop] = value
+				end
+				ForestSky.Glow = CAVE.Glow
+				if rays then
+					rays.Intensity = 0
+				end
+			end
+		end
 		local _, _, target = DayCycle.now()
 		local now = os.clock()
 		local limit = EASE * (now - last)
@@ -115,9 +138,12 @@ function ForestSky.start()
 		eased = dark
 		local ritual, open = ForestSky.Ritual, ForestSky.Open
 		if
-			math.abs(dark - shown) > 0.002
-			or math.abs(ritual - shownRitual) > 0.01
-			or math.abs(open - shownOpen) > 0.01
+			not inCave
+			and (
+				math.abs(dark - shown) > 0.002
+				or math.abs(ritual - shownRitual) > 0.01
+				or math.abs(open - shownOpen) > 0.01
+			)
 		then
 			shown, shownRitual, shownOpen = dark, ritual, open
 			ForestSky.Dark = dark
@@ -166,7 +192,8 @@ function ForestSky.start()
 		local cam = workspace.CurrentCamera.CFrame.Position
 		dust.CFrame = CFrame.new(cam + Vector3.new(0, 4, 0))
 		local r = math.sqrt(cam.X * cam.X + cam.Z * cam.Z)
-		local inside = r > BIOME_IN
+		local inside = not inCave
+			and r > BIOME_IN
 			and r < BIOME_OUT
 			and math.abs(math.deg(math.atan2(cam.Z, cam.X))) < BIOME_HALF
 		local k = if inside then num(D.Sparkle, N.Sparkle, dark) * (1 + ritual * 0.6) else 0
