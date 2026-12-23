@@ -49,27 +49,52 @@ Fx.ShakeHurt = 0.5
 Fx.MaxParts = 160
 Fx.MaxTrails = 48
 Fx.MaxNumbers = 28
+Fx.MaxRibbons = 40 -- crescents, ground rings, cast circles
+Fx.MaxEmitters = 90 -- one-off particle bursts
 
--- Swing look per weapon type: seconds the arc takes, height of the light blade, sound pitch and volume.
+-- Swing look per weapon type: seconds the crescent takes, how far it reaches inwards (share of the weapon's
+-- reach), its sound with pitch and volume, and how hard a hit pushes the camera (degrees).
+export type SwingLook = {
+	time: number,
+	width: number,
+	sound: string,
+	pitch: number,
+	volume: number,
+	kick: number,
+}
+local function swing(time: number, width: number, sound: string, pitch: number, volume: number, kick: number)
+	return table.freeze({
+		time = time,
+		width = width,
+		sound = sound,
+		pitch = pitch,
+		volume = volume,
+		kick = kick,
+	})
+end
 Fx.Swing = table.freeze({
-	sword = table.freeze({ time = 0.16, blade = 0.3, pitch = 1, volume = 1 }),
-	dagger = table.freeze({ time = 0.1, blade = 0.2, pitch = 1.3, volume = 0.75 }),
-	axe = table.freeze({ time = 0.24, blade = 0.5, pitch = 0.82, volume = 1.05 }),
-	mace = table.freeze({ time = 0.24, blade = 0.6, pitch = 0.72, volume = 1.1 }),
-	greatsword = table.freeze({ time = 0.32, blade = 0.7, pitch = 0.64, volume = 1.2 }),
-	warstaff = table.freeze({ time = 0.22, blade = 0.45, pitch = 0.9, volume = 0.9 }),
-}) :: { [string]: { time: number, blade: number, pitch: number, volume: number } }
+	sword = swing(0.15, 0.44, "swing", 1, 1, 0.3),
+	dagger = swing(0.09, 0.36, "swing_dagger", 1, 0.9, 0.18),
+	axe = swing(0.22, 0.52, "swing_cleave", 1.12, 1, 0.45),
+	mace = swing(0.22, 0.55, "swing_crush", 1, 1.05, 0.6),
+	greatsword = swing(0.28, 0.5, "swing_cleave", 0.88, 1.15, 0.6),
+	warstaff = swing(0.2, 0.42, "swing", 0.86, 0.9, 0.3),
+}) :: { [string]: SwingLook }
 
--- Shot sound pitch and volume per weapon type.
+-- Shot sound per weapon type, with pitch and volume.
+export type ShotSound = { sound: string, pitch: number, volume: number }
+local function shot(sound: string, pitch: number, volume: number)
+	return table.freeze({ sound = sound, pitch = pitch, volume = volume })
+end
 Fx.Shot = table.freeze({
-	wand = table.freeze({ pitch = 1.12, volume = 0.85 }),
-	staff = table.freeze({ pitch = 0.8, volume = 1.1 }),
-	warstaff = table.freeze({ pitch = 0.95, volume = 0.6 }),
-	bow = table.freeze({ pitch = 1, volume = 1 }),
-	greatbow = table.freeze({ pitch = 0.75, volume = 1.25 }),
-	crossbow = table.freeze({ pitch = 1.25, volume = 0.7 }),
-	skull = table.freeze({ pitch = 1, volume = 1 }),
-}) :: { [string]: { pitch: number, volume: number } }
+	wand = shot("shoot_bolt", 1.1, 0.9),
+	staff = shot("shoot_orb", 1, 1),
+	warstaff = shot("shoot_bolt", 0.95, 0.6),
+	bow = shot("shoot_arrow", 1, 1),
+	greatbow = shot("shoot_greatbow", 1, 1),
+	crossbow = shot("shoot_crossbow", 1, 0.9),
+	skull = shot("shoot_spirit", 1, 1),
+}) :: { [string]: ShotSound }
 
 Fx.HealColor = Color3.fromRGB(150, 235, 150)
 

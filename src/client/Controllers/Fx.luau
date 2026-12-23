@@ -11,6 +11,7 @@ local TweenService = game:GetService("TweenService")
 
 local FxConfig = require(ReplicatedStorage.Shared.Config.Fx)
 local SoundPack = require(ReplicatedStorage.Shared.Config.SoundPack)
+local VfxArt = require(ReplicatedStorage.Shared.Config.VfxArt)
 
 local player = Players.LocalPlayer :: Player
 local rng = Random.new()
@@ -284,7 +285,14 @@ function Fx.owns(p: Part, name: string): boolean
 end
 
 -- Light trails: a small carrier with a Trail between two points. Used for blades, bolts and arrows.
-export type Streamer = { part: Part, a0: Attachment, a1: Attachment, trail: Trail, used: number }
+export type Streamer = {
+	part: Part,
+	a0: Attachment,
+	a1: Attachment,
+	trail: Trail,
+	halo: ParticleEmitter, -- soft light around the head (Fx.dress)
+	bits: ParticleEmitter, -- little shapes left behind (Fx.dress)
+}
 local freeStreamers: { Streamer } = {}
 local streamers = 0
 
@@ -313,13 +321,36 @@ function Fx.streamer(
 		local trail = Instance.new("Trail")
 		trail.Attachment0 = a0
 		trail.Attachment1 = a1
-		trail.LightEmission = 0.35
+		trail.Texture = VfxArt.Tex.ribbon
+		trail.TextureMode = Enum.TextureMode.Stretch
+		trail.LightEmission = 0.4
 		trail.LightInfluence = 0
 		trail.MinLength = 0.05
 		trail.Enabled = false
 		trail.Parent = part
+		local halo = Instance.new("ParticleEmitter")
+		halo.Enabled = false
+		halo.Texture = VfxArt.Tex.glow
+		halo.LightEmission = 0.5
+		halo.LightInfluence = 0
+		halo.Lifetime = NumberRange.new(0.1)
+		halo.Rate = 30
+		halo.Speed = NumberRange.new(0)
+		halo.LockedToPart = true
+		halo.Transparency = NumberSequence.new(0.45)
+		halo.Parent = part
+		local bits = Instance.new("ParticleEmitter")
+		bits.Enabled = false
+		bits.LightEmission = 0.25
+		bits.LightInfluence = 0.15
+		bits.Lifetime = NumberRange.new(0.3, 0.6)
+		bits.Speed = NumberRange.new(1, 4)
+		bits.SpreadAngle = Vector2.new(180, 180)
+		bits.Rotation = NumberRange.new(0, 360)
+		bits.RotSpeed = NumberRange.new(-200, 200)
+		bits.Parent = part
 		part.Parent = folderOf()
-		s = { part = part, a0 = a0, a1 = a1, trail = trail, used = 0 }
+		s = { part = part, a0 = a0, a1 = a1, trail = trail, halo = halo, bits = bits }
 	end
 	local st = s :: Streamer
 	st.trail.Enabled = false
@@ -331,8 +362,8 @@ function Fx.streamer(
 	st.a0.Position = offset0
 	st.a1.Position = offset1
 	st.trail.Color = ColorSequence.new(color:Lerp(Color3.new(1, 1, 1), 0.3), color)
-	st.trail.Transparency = NumberSequence.new(0.25, 1)
-	st.trail.WidthScale = NumberSequence.new(1, 0.25)
+	st.trail.Transparency = NumberSequence.new(0.05, 0.7)
+	st.trail.WidthScale = NumberSequence.new(1, 0.5)
 	st.trail.FaceCamera = false
 	st.trail.Lifetime = life
 	st.trail:Clear()
@@ -340,11 +371,38 @@ function Fx.streamer(
 	return st
 end
 
+-- A soft halo round the head, and the weapon's little shapes drifting off behind it.
+function Fx.dress(
+	s: Streamer,
+	color: Color3,
+	halo: number,
+	bitTexture: string?,
+	accent: Color3?,
+	falls: number?
+)
+	s.halo.Color = ColorSequence.new(color)
+	s.halo.Size = NumberSequence.new(halo)
+	s.halo.Enabled = halo > 0
+	if bitTexture and not Fx.reduced() then
+		s.bits.Texture = bitTexture
+		s.bits.Color = ColorSequence.new(accent or color, color)
+		s.bits.Size = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 0.2 + halo * 0.12),
+			NumberSequenceKeypoint.new(1, 0),
+		})
+		s.bits.Acceleration = Vector3.new(0, -(falls or 0), 0)
+		s.bits.Rate = 34
+		s.bits.Enabled = true
+	end
+end
+
 -- Hides the carrier and gives it back once its ribbon has faded.
 function Fx.endStreamer(s: Streamer)
 	s.trail.Enabled = false
+	s.halo.Enabled = false
+	s.bits.Enabled = false
 	s.part.Transparency = 1
-	task.delay(s.trail.Lifetime + 0.05, function()
+	task.delay(math.max(s.trail.Lifetime + 0.05, 0.6), function()
 		streamers -= 1
 		s.part.CFrame = AWAY
 		if s.part.Parent then
@@ -364,21 +422,24 @@ function Fx.streak(from: Vector3, to: Vector3, color: Color3, width: number, lif
 	a0.Parent = workspace.Terrain
 	a1.Parent = workspace.Terrain
 	local b = Instance.new("Beam")
-	b.Attachment0 = a0
-	b.Attachment1 = a1
-	b.Width0 = width * 0.6
-	b.Width1 = width
+	b.Width0 = width * 1.5
+	b.Width1 = width * 0.7
 	b.FaceCamera = true
 	b.Segments = 1
-	b.LightEmission = 0.35
+	b.LightEmission = 0.4
 	b.LightInfluence = 0
-	b.Color = ColorSequence.new(color, color:Lerp(Color3.new(1, 1, 1), 0.35))
-	b.Transparency = NumberSequence.new(0.35, 0.1)
+	b.Texture = VfxArt.Tex.ribbon
+	b.TextureMode = Enum.TextureMode.Stretch
+	b.TextureSpeed = 0
+	b.Attachment0 = a1 -- the ribbon's bright head is where it struck
+	b.Attachment1 = a0
+	b.Color = ColorSequence.new(color:Lerp(Color3.new(1, 1, 1), 0.35), color)
+	b.Transparency = NumberSequence.new(0, 0.2)
 	b.Parent = a0
 	Fx.run(life, function(alpha)
-		b.Transparency = NumberSequence.new(0.35 + 0.65 * alpha, 0.1 + 0.9 * alpha)
-		b.Width0 = width * 0.6 * (1 - alpha * 0.7)
-		b.Width1 = width * (1 - alpha * 0.7)
+		b.Transparency = NumberSequence.new(alpha, math.min(1, 0.2 + 1.4 * alpha))
+		b.Width0 = width * 1.5 * (1 - alpha * 0.7)
+		b.Width1 = width * 0.7 * (1 - alpha * 0.7)
 		return true
 	end, function()
 		a0:Destroy()
@@ -386,74 +447,207 @@ function Fx.streak(from: Vector3, to: Vector3, color: Color3, width: number, lif
 	end)
 end
 
+-- Flat textured ribbons (Beams): crescents, ground rings, cast circles ------------------------------------
+
+export type Ribbon = { a0: Attachment, a1: Attachment, beam: Beam }
+local freeRibbons: { Ribbon } = {}
+local ribbons = 0
+
+-- A pooled Beam lying flat between two attachments (their Y axis is the flat side's normal). Nil when too many
+-- are showing. Give it back with Fx.endRibbon.
+function Fx.ribbon(tex: string, emission: number): Ribbon?
+	local limit = if Fx.reduced() then FxConfig.MaxRibbons // 2 else FxConfig.MaxRibbons
+	if ribbons >= limit then
+		return nil
+	end
+	ribbons += 1
+	local r = table.remove(freeRibbons)
+	if not r or not r.beam.Parent then
+		local a0, a1 = Instance.new("Attachment"), Instance.new("Attachment")
+		a0.Name = "FxRibbon"
+		a1.Name = "FxRibbon"
+		a0.Parent = workspace.Terrain
+		a1.Parent = workspace.Terrain
+		local b = Instance.new("Beam")
+		b.Attachment0 = a0
+		b.Attachment1 = a1
+		b.FaceCamera = false
+		b.TextureMode = Enum.TextureMode.Stretch
+		b.TextureLength = 1
+		b.TextureSpeed = 0
+		b.Parent = a0
+		r = { a0 = a0, a1 = a1, beam = b }
+	end
+	local got = r :: Ribbon
+	got.beam.Texture = tex
+	got.beam.LightEmission = emission
+	got.beam.LightInfluence = 0
+	got.beam.CurveSize0 = 0
+	got.beam.CurveSize1 = 0
+	got.beam.Segments = 1
+	got.beam.ZOffset = 0
+	got.beam.Transparency = NumberSequence.new(1)
+	got.beam.Enabled = true
+	return got
+end
+
+function Fx.endRibbon(r: Ribbon)
+	ribbons -= 1
+	r.beam.Enabled = false
+	if r.beam.Parent then
+		table.insert(freeRibbons, r)
+	end
+end
+
+export type QuadSpec = {
+	tex: string,
+	cf: CFrame, -- centre; its Y axis points away from the flat side
+	size: number, -- edge length in studs
+	to: number?, -- grows or shrinks to this
+	color: Color3,
+	life: number,
+	alpha: number?, -- 1 = opaque
+	hold: number?, -- part of the life before it starts to fade
+	spin: number?, -- radians per second
+	linear: boolean?, -- even growth instead of a burst
+	emission: number?,
+	influence: number?, -- 1 = lit by the world (cracks), 0 = shines
+	follow: (() -> CFrame?)?, -- keeps it under something that moves
+}
+
+-- A textured square lying in the world: any size, unlike a particle.
+function Fx.quad(q: QuadSpec)
+	local r = Fx.ribbon(q.tex, q.emission or 0.35)
+	if not r then
+		return
+	end
+	r.beam.Color = ColorSequence.new(q.color)
+	r.beam.LightInfluence = q.influence or 0
+	r.beam.ZOffset = 0.6 -- drawn over small bumps in the ground
+	local alpha, hold, to = q.alpha or 1, q.hold or 0, q.to or q.size
+	Fx.run(q.life, function(a)
+		local cf = q.cf
+		if q.follow then
+			local now = q.follow()
+			if not now then
+				return false
+			end
+			cf = now
+		end
+		local e = if q.linear then a else 1 - (1 - a) ^ 3
+		local half = (q.size + (to - q.size) * e) / 2
+		cf *= CFrame.Angles(0, (q.spin or 0) * a * q.life, 0)
+		r.a0.WorldCFrame = cf * CFrame.new(-half, 0, 0)
+		r.a1.WorldCFrame = cf * CFrame.new(half, 0, 0)
+		r.beam.Width0 = half * 2
+		r.beam.Width1 = half * 2
+		local fade = if a <= hold then 1 else 1 - ((a - hold) / math.max(1 - hold, 1e-3)) ^ 1.5
+		r.beam.Transparency = NumberSequence.new(1 - alpha * fade)
+		return true
+	end, function()
+		Fx.endRibbon(r)
+	end)
+end
+
 -- Particles ----------------------------------------------------------------------------------------------
 
-local SPARK_TEX = "rbxasset://textures/particles/sparkles_main.dds"
+local Tex = VfxArt.Tex
 
 -- fewer particles with reduced effects
-local function scaled(count: number): number
+function Fx.scaled(count: number): number
 	return if Fx.reduced() then math.ceil(count * 0.35) else count
 end
 
-local function emitterAt(pos: Vector3, life: number): (Attachment, ParticleEmitter)
+local emitters = 0
+
+-- A silent one-off emitter at a point: set it up and call Emit. `dir` = where its front (and default emission)
+-- points. It cleans itself up `life` seconds after now. Nil when the screen is already full of them.
+function Fx.emitter(pos: Vector3, life: number, dir: Vector3?): ParticleEmitter?
+	local limit = if Fx.reduced() then FxConfig.MaxEmitters // 2 else FxConfig.MaxEmitters
+	if emitters >= limit then
+		return nil
+	end
+	emitters += 1
 	local a = Instance.new("Attachment")
-	a.WorldPosition = pos
+	a.Name = "FxEmitter"
 	a.Parent = workspace.Terrain
+	if dir and dir.Magnitude > 0.01 then
+		local up = if math.abs(dir.Unit.Y) > 0.98 then Vector3.xAxis else Vector3.yAxis
+		a.WorldCFrame = CFrame.lookAt(pos, pos + dir, up)
+	else
+		a.WorldPosition = pos
+	end
 	local e = Instance.new("ParticleEmitter")
-	e.Texture = SPARK_TEX
 	e.Enabled = false
-	e.LightEmission = 0.6
+	e.LightEmission = 0.4
 	e.LightInfluence = 0
+	e.EmissionDirection = Enum.NormalId.Front
 	e.Parent = a
-	Debris:AddItem(a, life + 0.2)
-	return a, e
+	task.delay(life + 0.2, function()
+		emitters -= 1
+		a:Destroy()
+	end)
+	return e
 end
 
--- Radial burst of sparks in the weapon's colour.
-function Fx.sparks(pos: Vector3, color: Color3, count: number, speed: number?)
-	local _, e = emitterAt(pos, 0.6)
+-- Sparks in the weapon's colour that point where they fly: a burst, or a spray along `dir`.
+function Fx.sparks(pos: Vector3, color: Color3, count: number, speed: number?, dir: Vector3?)
+	local e = Fx.emitter(pos, 0.5, dir)
+	if not e then
+		return
+	end
 	local sp = speed or 22
-	e.Color = ColorSequence.new(Color3.new(1, 1, 1), color)
-	e.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.7), NumberSequenceKeypoint.new(1, 0) })
-	e.Transparency = NumberSequence.new(0, 0.2)
-	e.Lifetime = NumberRange.new(0.18, 0.4)
-	e.Speed = NumberRange.new(sp * 0.5, sp)
-	e.SpreadAngle = Vector2.new(180, 180)
-	e.Drag = 6
-	e:Emit(scaled(count))
+	e.Texture = Tex.needle
+	e.Orientation = Enum.ParticleOrientation.VelocityParallel
+	e.Color = ColorSequence.new(color:Lerp(Color3.new(1, 1, 1), 0.65), color)
+	e.LightEmission = 0.55
+	e.Size = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 1.7, 0.5),
+		NumberSequenceKeypoint.new(1, 0.1),
+	})
+	e.Transparency = NumberSequence.new(0, 0.25)
+	e.Lifetime = NumberRange.new(0.14, 0.34)
+	e.Speed = NumberRange.new(sp * 0.45, sp * 1.25)
+	e.SpreadAngle = if dir then Vector2.new(38, 38) else Vector2.new(180, 180)
+	e.Drag = 5
+	e:Emit(Fx.scaled(count))
 end
 
 -- Soft rising motes (deaths, level ups, seed drops).
 function Fx.motes(pos: Vector3, color: Color3, count: number)
-	local _, e = emitterAt(pos, 1.6)
-	e.Color = ColorSequence.new(color)
-	e.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.5), NumberSequenceKeypoint.new(1, 0) })
-	e.Transparency = NumberSequence.new(0.1, 1)
+	local e = Fx.emitter(pos, 1.6)
+	if not e then
+		return
+	end
+	e.Texture = Tex.spore
+	e.Color = ColorSequence.new(color:Lerp(Color3.new(1, 1, 1), 0.4), color)
+	e.Size = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0),
+		NumberSequenceKeypoint.new(0.15, 0.55, 0.2),
+		NumberSequenceKeypoint.new(1, 0),
+	})
+	e.Transparency = NumberSequence.new(0.05, 0.6)
 	e.Lifetime = NumberRange.new(0.8, 1.4)
-	e.Speed = NumberRange.new(3, 8)
+	e.Speed = NumberRange.new(3, 9)
 	e.SpreadAngle = Vector2.new(60, 60)
 	e.Acceleration = Vector3.new(0, 4, 0)
+	e.Drag = 1.5
 	e.EmissionDirection = Enum.NormalId.Top
-	e:Emit(scaled(count))
+	e:Emit(Fx.scaled(count))
 end
 
--- Flat expanding ring on the ground (ability decals, impacts). Matte, not Neon (bloom washes it white).
+-- A shockwave running out along the ground.
 function Fx.groundRing(pos: Vector3, radius: number, color: Color3, life: number?)
-	local t = life or 0.45
-	local p = Fx.part({
+	Fx.quad({
+		tex = Tex.ring,
+		cf = CFrame.new(pos + Vector3.new(0, 0.15, 0)) * CFrame.Angles(0, rng:NextNumber(0, 6), 0),
+		size = radius * 0.5,
+		to = radius * 2,
 		color = color,
-		transparency = 0.25,
-		shape = Enum.PartType.Cylinder,
-		size = Vector3.new(0.12, 1, 1),
-		cf = CFrame.new(pos + Vector3.new(0, 0.15, 0)) * CFrame.Angles(0, 0, math.pi / 2),
-		life = t + 0.05,
+		life = life or 0.45,
+		alpha = 0.9,
+		emission = 0.35,
 	})
-	Fx.tween(
-		p,
-		t,
-		{ Size = Vector3.new(0.12, radius * 2, radius * 2), Transparency = 1 },
-		Enum.EasingStyle.Quart
-	)
 end
 
 -- Hit-stop -----------------------------------------------------------------------------------------------
@@ -510,6 +704,18 @@ function Fx.shake(degrees: number, seconds: number)
 		shakeUntil = now + seconds
 		shakeLen = seconds
 	end
+end
+
+-- A short push of the view (degrees: up/down, left/right) that springs back: blows you can feel without the
+-- jitter of a shake.
+local kickPitch, kickYaw = 0, 0
+
+function Fx.kick(pitch: number, yaw: number)
+	if player:GetAttribute("ReducedShake") == true then
+		return
+	end
+	kickPitch = math.clamp(kickPitch + pitch, -2, 2)
+	kickYaw = math.clamp(kickYaw + yaw, -2, 2)
 end
 
 -- Damage numbers -----------------------------------------------------------------------------------------
@@ -758,8 +964,15 @@ function Fx.start()
 	end
 	pg.DescendantAdded:Connect(hookButton)
 	RunService.RenderStepped:Connect(stepRunners)
-	RunService:BindToRenderStep("MysticalShake", Enum.RenderPriority.Camera.Value + 2, function()
+	RunService:BindToRenderStep("MysticalShake", Enum.RenderPriority.Camera.Value + 2, function(dt: number)
 		local now = os.clock()
+		if math.abs(kickPitch) + math.abs(kickYaw) > 0.01 then
+			local cam = workspace.CurrentCamera
+			cam.CFrame = cam.CFrame * CFrame.Angles(math.rad(kickPitch), math.rad(kickYaw), 0)
+			local keep = math.exp(-14 * dt)
+			kickPitch *= keep
+			kickYaw *= keep
+		end
 		if now < shakeUntil then
 			local k = (shakeUntil - now) / shakeLen
 			local a = math.rad(shakeAmp * k)

@@ -15,16 +15,19 @@ local Net = require(Shared.Net.Net)
 local WeaponDefs = require(Shared.Content.Weapons)
 local CombatConfig = require(Shared.Config.Combat)
 local FxConfig = require(Shared.Config.Fx)
+local VfxArt = require(Shared.Config.VfxArt)
 local Damage = require(Shared.Logic.Damage)
 local Stats = require(Shared.Logic.Stats)
 local Fx = require(script.Parent.Fx)
 local Input = require(script.Parent.Input)
 local State = require(script.Parent.State)
 local Targeting = require(script.Parent.Targeting)
+local Vfx = require(script.Parent.Vfx)
 local WeaponAnim = require(script.Parent.WeaponAnim)
 
 type WeaponDef = WeaponDefs.WeaponDef
 type AbilityDef = WeaponDefs.AbilityDef
+type Style = VfxArt.Style
 
 local player = Players.LocalPlayer :: Player
 local WHITE = Color3.new(1, 1, 1)
@@ -290,112 +293,100 @@ end
 
 -- Swings --------------------------------------------------------------------------------------------------
 
-type SwingLook = { time: number, blade: number, pitch: number, volume: number }
-
--- A crescent of light swept by an invisible blade. Every type has its own reach, arc, speed and tilt; mace
--- finishers and heavy blows come straight down instead.
+-- A crescent of light in front of the character. Cuts alternate left and right on a falling diagonal; finishers
+-- and heavy blows come down steeply, and the heaviest split the ground.
 local function swingFx(char: Model, combo: number, last: boolean, heavy: boolean)
 	local root = rootOf(char)
 	if not root then
 		return
 	end
 	local w = weaponOfChar(char)
-	local look: SwingLook = FxConfig.Swing[w.weaponType] or FxConfig.Swing.sword
+	local look = FxConfig.Swing[w.weaponType] or FxConfig.Swing.sword
+	local style = Vfx.styleOf(w.id)
 	local color = w.fxColor
 	local big = last or heavy
 	local len = math.min(w.basic.range, 14)
-	local mine = char == player.Character
-	Fx.sound(
-		"swing",
-		root.Position,
-		look.volume * (if big then 1.25 else 1) * (if mine then 1 else 0.7),
-		nil,
-		look.pitch * (if big then 0.92 else 1)
-	)
-	local down = heavy or (last and (w.weaponType == "mace" or w.weaponType == "sword"))
-	local half = math.rad((w.arcDegrees or 110) / 2)
-	local dir = if combo % 2 == 1 then -1 else 1 -- odd swings go right to left
-	local tilt = CFrame.Angles(0, 0, if down then 0 else math.rad(dir * 9))
-	local function at(a: number): CFrame
-		local r = rootOf(char)
-		local base = (if r then r.CFrame else (root :: BasePart).CFrame) * CFrame.new(0, 0.4, 0)
-		local e = 1 - (1 - a) ^ 2
-		if down then
-			return base * CFrame.Angles(math.rad(115 - 145 * e), 0, 0)
-		end
-		return base * tilt * CFrame.Angles(0, dir * (half - 2 * half * e), 0)
-	end
-	local seconds = look.time * (if heavy then 1.25 else 1)
-	local edge = look.blade * (if big then 0.9 else 0.5)
-	-- seen from behind, a blow straight down needs its width sideways
-	local inner = if down then Vector3.new(-edge * 1.4, 0, -len) else Vector3.new(0, 0, -len * 0.42)
-	local outer = if down then Vector3.new(edge * 1.4, 0, -len) else Vector3.new(0, 0, -len)
-	local rimA = if down then Vector3.new(0, 0, -len * 0.6) else Vector3.new(0, edge, -len)
-	local rimB = if down then Vector3.new(0, 0, -len) else Vector3.new(0, -edge, -len)
-	local arc = Fx.streamer(color, inner, outer, 0.13 + seconds * 0.35, at(0))
-	-- a brighter rim along the edge
-	local rim = if Fx.reduced()
-		then nil
-		else Fx.streamer(color:Lerp(WHITE, 0.45), rimA, rimB, 0.1 + seconds * 0.3, at(0))
-	Fx.run(seconds, function(a)
-		local cf = at(a)
-		if arc then
-			arc.part.CFrame = cf
-		end
-		if rim then
-			rim.part.CFrame = cf
-		end
-		return true
-	end, function()
-		if arc then
-			Fx.endStreamer(arc)
-		end
-		if rim then
-			Fx.endStreamer(rim)
-		end
-	end)
+	local volume = look.volume * (if char == player.Character then 1 else 0.65)
+	-- the combo climbs a little with every cut, the finisher has a sound of its own on top
+	Fx.sound(look.sound, root.Position, volume, nil, look.pitch * (if big then 0.94 else 0.98 + 0.04 * combo))
 	if big then
-		local thump = w.basic.thump
-		if thump then
-			task.delay(seconds * 0.6, function()
-				local r = rootOf(char)
-				if r then
-					local spot = r.Position + r.CFrame.LookVector * w.basic.range * 0.8
-					spot = Vector3.new(spot.X, groundY(spot), spot.Z)
-					Fx.groundRing(spot, thump, color, 0.4)
-					Fx.sparks(spot + Vector3.new(0, 0.6, 0), color, 12, 18)
-				end
-			end)
-		elseif heavy then
-			Fx.groundRing(root.Position - FEET, len * 0.9, color, 0.35)
+		Fx.sound("swing_finish", root.Position, volume * 0.75, nil, look.pitch)
+	end
+	local leftward = combo % 2 == 1 or heavy
+	local steep = big and w.weaponType ~= "greatsword" and w.weaponType ~= "warstaff"
+	local seconds = look.time * (if heavy then 1.2 else 1)
+	local place = root.CFrame
+	local function at(): CFrame
+		local r = rootOf(char)
+		if r then
+			place = r.CFrame
 		end
+		return place * CFrame.new(0, 0.3, 0)
+	end
+	Vfx.slash(at, {
+		color = color,
+		accent = style.accent,
+		radius = len * (if big then 1.12 else 1),
+		width = len * look.width * (if big then 1.2 else 1),
+		half = math.rad((w.arcDegrees or 110) / 2 + 8),
+		leftward = leftward,
+		roll = math.rad(if steep then 58 elseif leftward then 17 else -14)
+			* (if steep and not leftward then -1 else 1),
+		time = seconds,
+		bold = big,
+	})
+	Vfx.bladeTrail(char, color, seconds + 0.1)
+	-- a few of the weapon's shapes fly off the end of the swing
+	task.delay(seconds * 0.55, function()
+		local cf = at()
+		local side = if leftward then -1 else 1
+		local dir = (cf.LookVector + cf.RightVector * side * 0.9).Unit
+		Vfx.bits(cf.Position + cf.LookVector * len * 0.75, style, color, if big then 7 else 3, 14, dir)
+	end)
+	local thump = w.basic.thump
+	if big and (thump or heavy) then
+		task.delay(seconds * 0.7, function()
+			local r = rootOf(char)
+			if not r then
+				return
+			end
+			local spot = r.Position + r.CFrame.LookVector * w.basic.range * 0.8
+			spot = Vector3.new(spot.X, groundY(spot), spot.Z)
+			Vfx.slam(spot, thump or len * 0.55, style, color)
+			Fx.sound("ground_slam", spot, volume * (if thump then 1 else 0.6), nil, if thump then 1 else 1.25)
+			if char == player.Character then
+				Fx.kick(-look.kick, 0)
+			end
+		end)
 	end
 end
 
 -- Shots ---------------------------------------------------------------------------------------------------
 
-type ShotLook = { size: Vector3, shape: Enum.PartType, trail: number, life: number }
+type ShotLook = { size: Vector3, shape: Enum.PartType, trail: number, life: number, halo: number }
 local BALL, BLOCK = Enum.PartType.Ball, Enum.PartType.Block
 local SHOTS: { [string]: ShotLook } = {
-	wand = { size = Vector3.new(0.65, 0.65, 0.65), shape = BALL, trail = 0.3, life = 0.16 },
-	staff = { size = Vector3.new(1.25, 1.25, 1.25), shape = BALL, trail = 0.6, life = 0.26 },
-	warstaff = { size = Vector3.new(0.7, 0.7, 0.7), shape = BALL, trail = 0.35, life = 0.14 },
-	bow = { size = Vector3.new(0.14, 0.14, 2.2), shape = BLOCK, trail = 0.12, life = 0.14 },
-	greatbow = { size = Vector3.new(0.24, 0.24, 3.6), shape = BLOCK, trail = 0.3, life = 0.24 },
-	crossbow = { size = Vector3.new(0.16, 0.16, 1.4), shape = BLOCK, trail = 0.12, life = 0.09 },
-	note = { size = Vector3.new(0.6, 0.6, 0.6), shape = BALL, trail = 0.35, life = 0.35 },
-	blade = { size = Vector3.new(0.12, 0.4, 2), shape = BLOCK, trail = 0.3, life = 0.16 },
-	hornet = { size = Vector3.new(0.35, 0.35, 0.7), shape = BLOCK, trail = 0.18, life = 0.2 },
-	star = { size = Vector3.new(1, 1, 1), shape = BLOCK, trail = 0.5, life = 0.22 },
+	wand = { size = Vector3.new(0.65, 0.65, 0.65), shape = BALL, trail = 0.3, life = 0.16, halo = 2.4 },
+	staff = { size = Vector3.new(1.25, 1.25, 1.25), shape = BALL, trail = 0.6, life = 0.26, halo = 4 },
+	warstaff = { size = Vector3.new(0.7, 0.7, 0.7), shape = BALL, trail = 0.35, life = 0.14, halo = 2 },
+	bow = { size = Vector3.new(0.14, 0.14, 2.2), shape = BLOCK, trail = 0.22, life = 0.16, halo = 0 },
+	greatbow = { size = Vector3.new(0.24, 0.24, 3.6), shape = BLOCK, trail = 0.3, life = 0.24, halo = 1.8 },
+	crossbow = { size = Vector3.new(0.16, 0.16, 1.4), shape = BLOCK, trail = 0.2, life = 0.11, halo = 0 },
+	note = { size = Vector3.new(0.6, 0.6, 0.6), shape = BALL, trail = 0.35, life = 0.35, halo = 2.2 },
+	blade = { size = Vector3.new(0.12, 0.4, 2), shape = BLOCK, trail = 0.3, life = 0.16, halo = 0 },
+	hornet = { size = Vector3.new(0.35, 0.35, 0.7), shape = BLOCK, trail = 0.18, life = 0.2, halo = 0.8 },
+	star = { size = Vector3.new(1, 1, 1), shape = BLOCK, trail = 0.5, life = 0.22, halo = 3.4 },
 }
 
--- Something small that flies with a ribbon behind it. path(0..1) gives its position.
+-- Something small that flies with a ribbon behind it. path(0..1) gives its position. With a style it also sheds
+-- the weapon's little shapes.
 local function flyer(
 	look: string,
 	color: Color3,
 	seconds: number,
 	path: (a: number) -> Vector3,
-	done: (() -> ())?
+	done: (() -> ())?,
+	style: Style?
 )
 	local l = SHOTS[look] or SHOTS.wand
 	local s = Fx.streamer(
@@ -409,6 +400,15 @@ local function flyer(
 	)
 	if s then
 		s.trail.FaceCamera = true
+		local bit = if style then (VfxArt.Tex :: any)[style.bit] else nil
+		Fx.dress(
+			s,
+			color,
+			l.halo,
+			bit,
+			if style then style.accent else nil,
+			if style then style.falls else nil
+		)
 	end
 	local prev = path(0)
 	local facing = CFrame.lookAt(prev, path(0.1) + Vector3.new(0, 0, 1e-3)).Rotation
@@ -432,11 +432,6 @@ local function flyer(
 	end)
 end
 
-local function splashFx(pos: Vector3, radius: number, color: Color3)
-	Fx.groundRing(Vector3.new(pos.X, groundY(pos), pos.Z), radius, color, 0.35)
-	Fx.sparks(pos, color, 12, 20)
-end
-
 local function shotFx(
 	char: Instance?,
 	w: WeaponDef,
@@ -444,22 +439,59 @@ local function shotFx(
 	to: Vector3,
 	seconds: number,
 	look: string?,
-	mute: boolean?
+	mute: boolean?,
+	sound: string? -- an ability shot's own sound
 )
 	local splash = w.basic.splash
-	flyer(look or w.weaponType, w.fxColor, seconds, function(a)
-		return from:Lerp(to, a)
+	local style = Vfx.styleOf(w.id)
+	local dir = to - from
+	dir = if dir.Magnitude > 0.1 then dir.Unit else Vector3.zAxis
+	-- it leaves the weapon itself and slides onto the line the server judges by
+	local tip = Vfx.tipOf(char)
+	local offset = if tip and (tip - from).Magnitude < 9 then tip - from else Vector3.zero
+	local kind = look or w.weaponType
+	flyer(kind, w.fxColor, seconds, function(a)
+		return from:Lerp(to, a) + offset * (1 - a) ^ 2
 	end, function()
 		if splash and not look then
-			splashFx(to, splash, w.fxColor)
+			local at = Vector3.new(to.X, groundY(to), to.Z)
+			Fx.groundRing(at, splash, w.fxColor, 0.4)
+			Vfx.flash(to, VfxArt.Tex.impact, w.fxColor:Lerp(style.accent, 0.5), 5.5, 0.16)
+			Fx.sparks(to, w.fxColor, 10, 30)
+			Vfx.bits(to, style, w.fxColor, 10, 22)
+			Fx.sound("orb_splash", to, if char == player.Character then 1 else 0.6)
+		else
+			Vfx.fizzle(to, style, w.fxColor)
 		end
-	end)
+	end, style)
 	if not mute then
-		local s = FxConfig.Shot[w.weaponType]
-		local key = if w.class == "Ranger" then "shoot_arrow" else "shoot_bolt"
+		local heavy = w.weaponType == "staff" or w.weaponType == "greatbow"
+		Vfx.muzzle(from + offset, dir, style, w.fxColor, if heavy then 4 else 2.6)
+		local s = FxConfig.Shot[w.weaponType] or FxConfig.Shot.wand
 		local quiet = if char == player.Character then 1 else 0.65
-		Fx.sound(key, from, (if s then s.volume else 1) * quiet, nil, if s then s.pitch else 1)
+		Fx.sound(
+			sound or s.sound,
+			from,
+			(if sound then 1 else s.volume) * quiet,
+			nil,
+			if sound then 1 else s.pitch
+		)
 	end
+end
+
+-- A skull's mark: a spirit light that darts to its victim.
+local function markFx(char: Instance?, w: WeaponDef, from: Vector3, to: Vector3)
+	local style = Vfx.styleOf(w.id)
+	local start = Vfx.tipOf(char) or from
+	local side = Vector3.new(rng:NextNumber(-3, 3), rng:NextNumber(1, 4), rng:NextNumber(-3, 3))
+	flyer("note", w.fxColor, math.clamp((to - start).Magnitude / 170, 0.08, 0.35), function(a)
+		return start:Lerp(to, a) + side * math.sin(a * math.pi)
+	end, function()
+		Vfx.impact(to, to - start, style, w.fxColor, "light", false)
+		Vfx.bits(to, style, w.fxColor, 5, 10)
+	end, style)
+	Vfx.muzzle(start, to - start, style, w.fxColor, 2.6)
+	Fx.sound("shoot_spirit", from, if char == player.Character then 1 else 0.6)
 end
 
 -- Ability input ----------------------------------------------------------------------------------------
@@ -611,8 +643,7 @@ local function predictBasic(w: WeaponDef, dir: Vector3, hold: number?)
 	end
 	local speed = Damage.projectileSpeed(ab.speed or 90, reach)
 	if kind == "Mark" then
-		Fx.streak(origin, endPoint(), w.fxColor, 0.5, 0.3)
-		Fx.sound("shoot_spirit", origin)
+		markFx(char, w, origin, endPoint())
 	elseif kind == "Repeater" then
 		task.spawn(function()
 			for _ = 1, ab.count or 3 do
@@ -712,8 +743,13 @@ local function followHold(w: WeaponDef, startedAt: number)
 	local pose = if bow then "bow" elseif two then "charge_two" else "charge_one"
 	task.spawn(function()
 		local char = player.Character
+		local glinted = false
 		while pressedAt.Attack == startedAt and alive() and player.Character == char do
 			local held = os.clock() - startedAt
+			if held >= full and not glinted then
+				glinted = true
+				Vfx.ready(char, Vfx.styleOf(w.id), w.fxColor)
+			end
 			if bow or held > CHARGE_SHOWS_AFTER then
 				local amount = math.clamp(held / full, 0, 1)
 				CombatClient.charge = amount
@@ -840,6 +876,7 @@ local function orbitFx(
 			return
 		end
 		s.trail.FaceCamera = true
+		Fx.dress(s, color, l.halo)
 		local phase = i / count * math.pi * 2
 		local start = os.clock()
 		Fx.run(seconds, function()
@@ -877,19 +914,35 @@ local function zoneFx(
 	seconds: number,
 	look: string,
 	weaponColor: Color3,
+	style: Style,
 	id: number?
 )
 	local def = ZONES[look]
 	local at = Vector3.new(pos.X, groundY(pos) + 0.14, pos.Z)
 	if not def then
-		disc(at, radius, weaponColor, 0.7, seconds)
+		Vfx.castCircle(at, radius, math.max(seconds, 0.5), weaponColor, style.accent)
 		return
 	end
 	local color = def.color or weaponColor
-	local ground = disc(at, 0.5, color, 0.68, seconds + 0.3)
-	local groundName = ground.Name
-	Fx.tween(ground, 0.3, { Size = Vector3.new(0.1, radius * 2, radius * 2) })
 	local over = false
+	-- the vine circle lies there as long as the zone works
+	for i, tex in { VfxArt.Tex.circle, VfxArt.Tex.glow } do
+		Fx.quad({
+			tex = tex,
+			cf = CFrame.new(at),
+			size = radius,
+			to = radius * 2,
+			color = if i == 1 then color:Lerp(style.accent, 0.35) else color,
+			life = seconds + 0.3,
+			alpha = if i == 1 then 0.8 else 0.45,
+			hold = 0.88,
+			spin = if i == 1 then (if def.inward then -1.4 else 0.35) else 0,
+			emission = 0.3,
+			follow = function()
+				return if over then nil else CFrame.new(at)
+			end,
+		})
+	end
 	local area = Instance.new("Part")
 	area.Anchored = true
 	area.CanCollide = false
@@ -900,10 +953,7 @@ local function zoneFx(
 	area.Size = Vector3.new(radius * 1.5, if look == "spore" then 4 else 1, radius * 1.5)
 	area.Position = at + Vector3.new(0, area.Size.Y / 2, 0)
 	local e = Instance.new("ParticleEmitter")
-	e.Texture = "rbxasset://textures/particles/sparkles_main.dds"
-	if look == "spore" then
-		e.Texture = "rbxasset://textures/particles/smoke_main.dds"
-	end
+	e.Texture = if look == "spore" then VfxArt.Tex.puff else (VfxArt.Tex :: any)[style.bit]
 	e.Color = ColorSequence.new(color:Lerp(WHITE, 0.25), color)
 	e.LightEmission = if look == "spore" then 0.1 else 0.5
 	e.LightInfluence = if look == "spore" then 0.5 else 0
@@ -914,7 +964,7 @@ local function zoneFx(
 	})
 	e.Transparency = NumberSequence.new({
 		NumberSequenceKeypoint.new(0, 1),
-		NumberSequenceKeypoint.new(0.2, if look == "spore" then 0.72 else 0.15),
+		NumberSequenceKeypoint.new(0.2, if look == "spore" then 0.6 else 0.1),
 		NumberSequenceKeypoint.new(1, 1),
 	})
 	e.Rate = def.rate * (if Fx.reduced() then 0.35 else 1)
@@ -974,9 +1024,6 @@ local function zoneFx(
 			zones[id] = nil
 		end
 		e.Enabled = false
-		if Fx.owns(ground, groundName) then
-			Fx.tween(ground, 0.25, { Transparency = 1 })
-		end
 		Debris:AddItem(area, 1.7)
 	end
 	if id then
@@ -985,17 +1032,20 @@ local function zoneFx(
 	task.delay(seconds, finish)
 end
 
-local function burstFx(pos: Vector3, radius: number, color: Color3, volume: number, pitch: number?)
-	local at = Vector3.new(pos.X, groundY(pos), pos.Z)
-	Fx.groundRing(at, radius * 1.15, color, 0.45)
-	Fx.groundRing(at + Vector3.new(0, 0.1, 0), radius * 0.7, color:Lerp(WHITE, 0.4), 0.3)
-	Fx.sparks(pos + Vector3.new(0, 1, 0), color, 30, 30)
-	Fx.motes(pos, color, 14)
-	Fx.sound("arcane", pos, volume, nil, pitch)
+local function burstFx(
+	pos: Vector3,
+	radius: number,
+	w: WeaponDef,
+	sound: string,
+	volume: number,
+	pitch: number?
+)
+	Vfx.burst(pos, Vector3.new(pos.X, groundY(pos), pos.Z), radius, Vfx.styleOf(w.id), w.fxColor)
+	Fx.sound(sound, pos, volume, nil, pitch)
 end
 
 -- A great branch that topples along the lane.
-local function boughFx(from: Vector3, to: Vector3, width: number, delay: number, color: Color3)
+local function boughFx(from: Vector3, to: Vector3, width: number, delay: number, color: Color3, style: Style)
 	local dir = Vector3.new(to.X - from.X, 0, to.Z - from.Z)
 	local length = dir.Magnitude
 	if length < 1 then
@@ -1037,10 +1087,13 @@ local function boughFx(from: Vector3, to: Vector3, width: number, delay: number,
 		end, function()
 			for i = 1, 4 do
 				local p = from:Lerp(to, i / 4)
-				Fx.groundRing(p, width * 0.75, color, 0.5)
-				Fx.sparks(p + Vector3.new(0, 1.5, 0), color, 12, 26)
+				if i % 2 == 0 then
+					Vfx.slam(p, width * 0.6, style, color)
+				else
+					Vfx.dust(p, 9, width * 0.6)
+				end
+				Vfx.bits(p + Vector3.new(0, 2, 0), style, color, 10, 26)
 			end
-			Fx.sound("arcane", from:Lerp(to, 0.5), 1.3, nil, 0.6)
 			shakeNear(from:Lerp(to, 0.5), FxConfig.ShakeHeavy * 2.4, 0.4)
 			task.delay(0.9, function()
 				for _, l in limbs do
@@ -1202,6 +1255,22 @@ local function showMark(model: Instance)
 	local root = rootOf(model)
 	if root then
 		Fx.motes(root.Position + Vector3.new(0, 2, 0), h.OutlineColor, 10)
+		local y = groundY(root.Position) + 0.14
+		Fx.quad({
+			tex = VfxArt.Tex.circle,
+			cf = root.CFrame,
+			size = 11,
+			to = 7,
+			color = h.OutlineColor,
+			life = 1.6,
+			alpha = 0.9,
+			hold = 0.6,
+			spin = 1.6,
+			follow = function()
+				local p = if h.Parent and root.Parent then root.Position else nil
+				return if p then CFrame.new(p.X, y, p.Z) else nil
+			end,
+		})
 	end
 end
 
@@ -1301,6 +1370,9 @@ local function pushSelf(ev: any)
 	end
 end
 
+local CUTS: { [string]: boolean } =
+	{ sword = true, dagger = true, axe = true, greatsword = true, warstaff = true }
+
 local lastHitSound = 0
 local function onHit(target: Instance, ev: any, from: Vector3?)
 	local onMe = target == player.Character
@@ -1341,16 +1413,21 @@ local function onHit(target: Instance, ev: any, from: Vector3?)
 	local anchor = rootOf(target)
 	local hitPos = if anchor then anchor.Position + Vector3.new(0, 1, 0) else nil
 	if hitPos then
+		local way = Vector3.yAxis
 		if from and (from - hitPos).Magnitude > 0.1 then
-			hitPos += (from - hitPos).Unit * 1.2 -- on the side facing the attacker
+			way = (hitPos - from).Unit
+			hitPos -= way * 1.2 -- on the side facing the attacker
 		end
+		local style = if def then Vfx.styleOf(def.id) else VfxArt.Default
+		local blade = def ~= nil and ev.companion ~= true and CUTS[def.weaponType] == true
 		if mine then
-			Fx.sparks(hitPos, color, if loud then 22 else 10)
+			Vfx.impact(hitPos, way, style, color, if loud or crit then "heavy" else "normal", blade)
 			if crit then
-				Fx.sparks(hitPos, FxConfig.DamageColors.crit, 16, 34)
+				Fx.sparks(hitPos, FxConfig.DamageColors.crit, 12, 48)
+				Fx.sound("crit", hitPos)
 			end
 		else
-			Fx.sparks(hitPos, color, if loud then 8 else 4)
+			Vfx.impact(hitPos, way, style, color, "light", false)
 		end
 	end
 	local now = os.clock()
@@ -1371,6 +1448,9 @@ local function onHit(target: Instance, ev: any, from: Vector3?)
 		local stop = if loud or crit then FxConfig.HitStopHeavy else FxConfig.HitStop
 		Fx.hitStop(target, stop)
 		WeaponAnim.freeze(player.Character, stop)
+		local swing = if def then FxConfig.Swing[def.weaponType] else nil
+		local push = (if swing then swing.kick else 0.2) * (if loud or crit then 1.6 else 1)
+		Fx.kick(push * 0.6, push * rng:NextNumber(-0.6, 0.6))
 		if loud or crit then
 			Fx.shake(FxConfig.ShakeHeavy, 0.18)
 		end
@@ -1400,12 +1480,20 @@ WEAPON_EVENTS.swing = function(ev: any, char: Model?)
 	end
 end
 
+-- Ability shots that don't sound like the weapon's ordinary one.
+local SHOT_SOUNDS: { [string]: string } = {
+	Volley = "sig_volley",
+	Chain = "sig_note",
+	Plant = "shoot_greatbow",
+}
+
 local function onShot(ev: any, char: Model?, w: WeaponDef)
 	if typeof(ev.from) ~= "Vector3" or typeof(ev.to) ~= "Vector3" then
 		return
 	end
 	local look = if type(ev.look) == "string" then ev.look else nil
-	shotFx(char, w, ev.from, ev.to, number(ev.duration, 0.2), look, ev.mute == true)
+	local sound = if ev.sig then SHOT_SOUNDS[w.signature.kind] else nil
+	shotFx(char, w, ev.from, ev.to, number(ev.duration, 0.2), look, ev.mute == true, sound)
 	if char and not ev.sig and not ev.mute then
 		-- a crossbow burst is three shots but one movement
 		local now = os.clock()
@@ -1420,28 +1508,71 @@ WEAPON_EVENTS.arrow = onShot
 
 WEAPON_EVENTS.markbolt = function(ev: any, char: Model?, w: WeaponDef)
 	if typeof(ev.from) == "Vector3" and typeof(ev.to) == "Vector3" then
-		Fx.streak(ev.from, ev.to, w.fxColor, 0.5, 0.3)
-		Fx.sound("shoot_spirit", ev.from, if char == player.Character then 1 else 0.6)
+		markFx(char, w, ev.from, ev.to)
 		if char and not ev.sig then
 			WeaponAnim.basic(char, 1, false, false, w.basic.cooldown, pitchOf(ev.from, ev.to))
 		end
 	end
 end
 
-WEAPON_EVENTS.pierce = function(ev: any, _: Model?, w: WeaponDef)
+WEAPON_EVENTS.pierce = function(ev: any, char: Model?, w: WeaponDef)
 	if typeof(ev.from) == "Vector3" and typeof(ev.to) == "Vector3" then
-		Fx.streak(ev.from, ev.to, w.fxColor, 1.1, 0.45)
-		flyer("greatbow", w.fxColor, (ev.to - ev.from).Magnitude / 320, function(a)
-			return (ev.from :: Vector3):Lerp(ev.to, a)
-		end)
+		local from: Vector3 = Vfx.tipOf(char) or ev.from
+		local to: Vector3 = ev.to
+		local style = Vfx.styleOf(w.id)
+		local dir = if (to - from).Magnitude > 0.1 then (to - from).Unit else Vector3.zAxis
+		Fx.streak(from, to, w.fxColor, 1.5, 0.5)
+		flyer("greatbow", w.fxColor, (to - from).Magnitude / 320, function(a)
+			return from:Lerp(to, a)
+		end, function()
+			Vfx.impact(to, dir, style, w.fxColor, "normal", false)
+		end, style)
+		Vfx.muzzle(from, dir, style, w.fxColor, 5)
+		-- wind rings the arrow punches through
+		for i = 1, 3 do
+			task.delay(i * 0.03, function()
+				Fx.quad({
+					tex = VfxArt.Tex.ring,
+					cf = CFrame.lookAt(from + dir * i * 5, to + Vector3.new(0, 0, 1e-3))
+						* CFrame.Angles(math.pi / 2, 0, 0),
+					size = 0.6,
+					to = 4.6 - i * 0.7,
+					color = style.accent,
+					life = 0.32,
+					alpha = 0.75,
+				})
+			end)
+		end
 		Fx.sound("shoot_pierce", ev.from)
+		if char == player.Character then
+			Fx.kick(0.8, 0)
+		end
 	end
 end
 
-WEAPON_EVENTS.lunge = function(ev: any, _: Model?, w: WeaponDef)
+WEAPON_EVENTS.lunge = function(ev: any, char: Model?, w: WeaponDef)
 	if typeof(ev.from) == "Vector3" and typeof(ev.to) == "Vector3" then
-		Fx.streak(ev.from - Vector3.new(0, 2.2, 0), ev.to - Vector3.new(0, 2.2, 0), w.fxColor, 1.8, 0.45)
-		Fx.sound("rising_slash", ev.from)
+		local from: Vector3, to: Vector3 = ev.from, ev.to
+		local style = Vfx.styleOf(w.id)
+		local dir = if (to - from).Magnitude > 0.1 then (to - from).Unit else Vector3.zAxis
+		local side = dir:Cross(Vector3.yAxis)
+		for i, h in { -1.7, 0.2, 1.6 } do
+			local off = Vector3.new(0, h, 0) + side * (if i == 2 then -0.9 else 0.8)
+			Fx.streak(
+				from + off,
+				to + off,
+				w.fxColor:Lerp(style.accent, 0.3),
+				if i == 1 then 1.6 else 0.7,
+				0.4
+			)
+		end
+		local ground = Vector3.new(from.X, groundY(from), from.Z)
+		Vfx.dust(ground, 8, 5)
+		Fx.groundRing(ground, 5, w.fxColor, 0.35)
+		if char then
+			Vfx.bladeTrail(char, w.fxColor, number(ev.duration, 0.2) + 0.2)
+		end
+		Fx.sound("rising_slash", from)
 	end
 end
 
@@ -1452,41 +1583,35 @@ WEAPON_EVENTS.spin = function(ev: any, char: Model?, w: WeaponDef)
 	end
 	local seconds, radius = number(ev.duration, 1), number(ev.radius, 9)
 	Fx.groundRing(root.Position - FEET, radius, w.fxColor, seconds * 0.6)
-	local turns = seconds * 2.4
-	for i = 0, 1 do
-		local s = Fx.streamer(
-			w.fxColor,
-			Vector3.new(0, 0, -radius * 0.45),
-			Vector3.new(0, 0, -radius),
-			0.2,
-			root.CFrame
-		)
-		Fx.run(seconds, function(a)
-			local r = rootOf(char)
-			if not r then
-				return false
-			end
-			if s then
-				local yaw = -a * turns * math.pi * 2 + i * math.pi
-				s.part.CFrame = CFrame.new(r.Position + Vector3.new(0, 0.4 - i * 0.8, 0))
-					* CFrame.Angles(0, yaw, 0)
-			end
-			return true
-		end, function()
-			if s then
-				Fx.endStreamer(s)
-			end
+	local style = Vfx.styleOf(w.id)
+	local halves = math.max(2, math.floor(seconds * 4.8 + 0.5))
+	Vfx.dust(root.Position - FEET, 10, radius * 0.7)
+	Vfx.bladeTrail(char, w.fxColor, seconds)
+	Fx.sound("sig_spin", root.Position)
+	local pos = root.Position
+	for i = 0, halves - 1 do
+		task.delay(seconds * i / halves, function()
+			local yaw = -i * math.pi
+			Vfx.slash(function()
+				local r = rootOf(char)
+				if r then
+					pos = r.Position
+				end
+				return CFrame.new(pos + Vector3.new(0, 0.3, 0)) * CFrame.Angles(0, yaw, 0)
+			end, {
+				color = w.fxColor,
+				accent = style.accent,
+				radius = radius,
+				width = radius * 0.5,
+				half = math.rad(98),
+				leftward = false,
+				roll = math.rad(if i % 2 == 0 then 6 else -6),
+				time = seconds / halves,
+				bold = i == halves - 1,
+			})
+			Vfx.bits(pos, style, w.fxColor, 5, 26)
 		end)
 	end
-	task.spawn(function()
-		for i = 1, math.floor(turns + 0.5) do
-			local r = rootOf(char)
-			if r then
-				Fx.sound("swing", r.Position, 0.9, nil, 0.75 + i * 0.05)
-			end
-			task.wait(seconds / turns)
-		end
-	end)
 end
 
 WEAPON_EVENTS.blink = function(ev: any, char: Model?, w: WeaponDef, mine: boolean)
@@ -1500,11 +1625,16 @@ WEAPON_EVENTS.blink = function(ev: any, char: Model?, w: WeaponDef, mine: boolea
 		root.CFrame = if (face - to).Magnitude > 0.2 then CFrame.lookAt(to, face) else CFrame.new(to)
 		root.AssemblyLinearVelocity = Vector3.zero
 	end
+	local style = Vfx.styleOf(w.id)
 	Fx.streak(from, to, w.fxColor, 2.2, 0.35)
-	Fx.motes(from, w.fxColor, 12)
-	Fx.sparks(to, w.fxColor, 14, 20)
-	Fx.sound("dash", to, 0.9, nil, 1.15)
-	Fx.sound("rising_slash", to, 0.6, nil, 1.3)
+	Vfx.bits(from, style, w.fxColor, 16, 14)
+	Vfx.flash(from, VfxArt.Tex.ring, w.fxColor, 6, 0.25, 0.35)
+	Vfx.flash(to, VfxArt.Tex.flare, style.accent, 6, 0.2)
+	Vfx.bits(to, style, w.fxColor, 10, 20)
+	Fx.sound("sig_blink", to)
+	if char then
+		Vfx.bladeTrail(char, w.fxColor, 0.4)
+	end
 end
 
 WEAPON_EVENTS.quake = function(ev: any, _: Model?, w: WeaponDef)
@@ -1516,9 +1646,9 @@ WEAPON_EVENTS.quake = function(ev: any, _: Model?, w: WeaponDef)
 		if typeof(p) == "Vector3" then
 			task.delay((i - 1) * interval, function()
 				spikes(p, w.fxColor, 5, 3 + i * 0.6, radius * 0.8)
-				Fx.groundRing(p, radius, w.fxColor, 0.4)
+				Vfx.slam(p, radius * 0.8, Vfx.styleOf(w.id), w.fxColor)
 				if i % 2 == 1 then
-					Fx.sound("pinned", p, 1, nil, 0.8 + i * 0.03)
+					Fx.sound("root_burst", p, 1, nil, 0.88 + i * 0.04)
 				end
 				shakeNear(p, FxConfig.ShakeHeavy * 0.8, 0.15)
 			end)
@@ -1533,10 +1663,13 @@ WEAPON_EVENTS.toll = function(ev: any, char: Model?, w: WeaponDef)
 	end
 	local radius, last = number(ev.radius, 12), ev.last == true
 	local feet = root.Position - FEET
-	Fx.groundRing(feet, radius, w.fxColor, 0.6)
-	Fx.groundRing(feet + Vector3.new(0, 0.1, 0), radius * 0.6, w.fxColor:Lerp(WHITE, 0.4), 0.4)
-	Fx.motes(root.Position, w.fxColor, if last then 26 else 12)
-	Fx.sound("arcane", root.Position, if last then 1.2 else 0.85, nil, if last then 0.55 else 0.7)
+	local style = Vfx.styleOf(w.id)
+	Fx.groundRing(feet, radius, w.fxColor, 0.65)
+	Fx.groundRing(feet + Vector3.new(0, 0.1, 0), radius * 0.6, style.accent, 0.45)
+	Vfx.castCircle(feet, radius * 0.55, 0.45, w.fxColor, style.accent)
+	Vfx.dust(feet, if last then 14 else 7, radius * 0.6)
+	Vfx.bits(root.Position, style, w.fxColor, if last then 22 else 10, 28)
+	Fx.sound("sig_toll", root.Position, if last then 1.1 else 0.8, nil, if last then 0.84 else 1)
 	shakeNear(root.Position, FxConfig.ShakeHeavy * (if last then 1.6 else 0.9), 0.22)
 	WeaponAnim.signature(char, "Toll", 0.55)
 end
@@ -1545,8 +1678,9 @@ WEAPON_EVENTS.orbit = function(ev: any, char: Model?, w: WeaponDef)
 	local root = rootOf(char)
 	if char and root then
 		orbitFx(char, number(ev.count, 5), 5.5, 0.6, number(ev.duration, 8), "blade", w.fxColor, 0.8)
-		Fx.sound("spirit", root.Position, 0.8, nil, 1.2)
-		Fx.groundRing(root.Position - FEET, 9, w.fxColor, 0.6)
+		Fx.sound("sig_dawn", root.Position)
+		Vfx.castCircle(root.Position - FEET, 7, 0.8, w.fxColor, Vfx.styleOf(w.id).accent)
+		Fx.motes(root.Position, w.fxColor, 18)
 	end
 end
 
@@ -1570,11 +1704,9 @@ WEAPON_EVENTS.seek = function(ev: any, _: Model?, w: WeaponDef)
 		seekFx(ev.from, victim, to, number(ev.duration, 0.5), look, w.fxColor)
 		if not ev.mute then
 			Fx.sound(
-				if look == "blade" then "swing" else "shoot_arrow",
+				if look == "blade" then "swing_dagger" else "sig_swarm",
 				ev.from,
-				if look == "blade" then 0.5 else 0.8,
-				nil,
-				1.35
+				if look == "blade" then 0.5 else 1
 			)
 		end
 	end
@@ -1582,8 +1714,8 @@ end
 
 WEAPON_EVENTS.bough = function(ev: any, _: Model?, w: WeaponDef)
 	if typeof(ev.from) == "Vector3" and typeof(ev.to) == "Vector3" then
-		boughFx(ev.from, ev.to, number(ev.width, 14), number(ev.duration, 0.9), w.fxColor)
-		Fx.sound("cast_burst", ev.from, 1, nil, 0.7)
+		boughFx(ev.from, ev.to, number(ev.width, 14), number(ev.duration, 0.9), w.fxColor, Vfx.styleOf(w.id))
+		Fx.sound("sig_bough", ev.from) -- the crash is in the clip, timed to the fall
 	end
 end
 
@@ -1593,25 +1725,42 @@ WEAPON_EVENTS.burst = function(ev: any, char: Model?, w: WeaponDef)
 	end
 	-- the player's own area attack wears the weapon colour (gold stays reserved for enemy telegraphs)
 	local radius, delay = number(ev.radius, 8), number(ev.duration, 0.9)
-	ringMarker(ev.pos, radius, delay, w.fxColor, w.fxColor:Lerp(WHITE, 0.4))
+	Vfx.castCircle(
+		Vector3.new(ev.pos.X, groundY(ev.pos), ev.pos.Z),
+		radius,
+		delay,
+		w.fxColor,
+		Vfx.styleOf(w.id).accent
+	)
 	local caster = rootOf(char)
 	Fx.sound("cast_burst", if caster then caster.Position else ev.pos)
 	task.delay(delay, function()
-		burstFx(ev.pos, radius, w.fxColor, 1.2)
+		burstFx(ev.pos, radius, w, "arcane", 1.2)
+		shakeNear(ev.pos, FxConfig.ShakeHeavy, 0.2)
 	end)
 end
+
+local ZONE_SOUNDS: { [string]: string } = {
+	dew = "sig_dew",
+	grove = "sig_dew",
+	spore = "sig_spore",
+	well = "sig_vortex",
+	oak = "root_burst",
+}
 
 WEAPON_EVENTS.zone = function(ev: any, _: Model?, w: WeaponDef)
 	if typeof(ev.pos) == "Vector3" then
 		local id = if type(ev.id) == "number" then ev.id else nil
-		zoneFx(ev.pos, number(ev.radius, 10), number(ev.duration, 5), tostring(ev.look), w.fxColor, id)
-		Fx.sound(
-			if ev.look == "oak" then "pinned" else "cast_burst",
+		zoneFx(
 			ev.pos,
-			0.85,
-			nil,
-			if ev.look == "well" then 0.75 elseif ev.look == "dew" or ev.look == "grove" then 1.2 else 1
+			number(ev.radius, 10),
+			number(ev.duration, 5),
+			tostring(ev.look),
+			w.fxColor,
+			Vfx.styleOf(w.id),
+			id
 		)
+		Fx.sound(ZONE_SOUNDS[ev.look] or "cast_burst", ev.pos, 1, nil, if ev.look == "grove" then 0.8 else 1)
 	end
 end
 
@@ -1622,7 +1771,8 @@ WEAPON_EVENTS.zoneburst = function(ev: any, _: Model?, w: WeaponDef)
 			finish()
 		end
 		local sun = ev.look == "sun"
-		burstFx(ev.pos, number(ev.radius, 10), w.fxColor, 1.2, if sun then 0.8 else 1)
+		local sound = if w.signature.kind == "Cloud" then "sig_spore_burst" else "arcane"
+		burstFx(ev.pos, number(ev.radius, 10), w, sound, 1.2, if sun then 0.8 else 1)
 		if sun then
 			Fx.motes(ev.pos, w.fxColor, 40)
 		end
@@ -1634,7 +1784,7 @@ WEAPON_EVENTS.lash = function(ev: any, _: Model?, w: WeaponDef)
 	if typeof(ev.pos) == "Vector3" then
 		spikes(ev.pos, w.fxColor, 7, 4, number(ev.radius, 10))
 		Fx.groundRing(ev.pos, number(ev.radius, 10), w.fxColor, 0.4)
-		Fx.sound("pinned", ev.pos, 0.7, nil, 1.1)
+		Fx.sound("root_burst", ev.pos, 0.8, nil, 1.1)
 	end
 end
 
@@ -1643,7 +1793,7 @@ WEAPON_EVENTS.ray = function(ev: any, char: Model?, w: WeaponDef, mine: boolean)
 		local seconds, pitch = number(ev.duration, 2), math.clamp(number(ev.pitch, 0), -0.866, 0.866)
 		rayFx(char, number(ev.range, 40), number(ev.width, 3), pitch, seconds, w.fxColor)
 		local root = rootOf(char)
-		Fx.sound("cast_burst", if root then root.Position else nil, 1, nil, 0.85)
+		Fx.sound("sig_beam", if root then root.Position else nil)
 		if not mine then
 			WeaponAnim.signature(char, "Beam", seconds, math.asin(pitch))
 		end
@@ -1663,25 +1813,38 @@ WEAPON_EVENTS.star = function(ev: any, _: Model?, w: WeaponDef)
 		return
 	end
 	local radius, seconds = number(ev.radius, 6), number(ev.duration, 0.5)
-	disc(pos + Vector3.new(0, 0.14, 0), radius, w.fxColor, 0.75, seconds)
+	local style = Vfx.styleOf(w.id)
+	Fx.quad({
+		tex = VfxArt.Tex.ring,
+		cf = CFrame.new(pos + Vector3.new(0, 0.14, 0)),
+		size = radius * 2,
+		to = radius * 0.4,
+		color = w.fxColor,
+		life = seconds,
+		alpha = 0.7,
+		hold = 0.9,
+		linear = true,
+	})
 	local from = pos + Vector3.new(rng:NextNumber(-14, 14), 48, rng:NextNumber(-14, 14))
 	flyer("star", w.fxColor, seconds, function(a)
 		return from:Lerp(pos, a * a)
 	end, function()
-		Fx.groundRing(pos, radius, w.fxColor, 0.35)
-		Fx.sparks(pos + Vector3.new(0, 1, 0), w.fxColor, 14, 26)
+		Fx.groundRing(pos, radius, w.fxColor, 0.4)
+		Vfx.flash(pos + Vector3.new(0, 1, 0), VfxArt.Tex.impact, style.accent, 6, 0.17)
+		Fx.sparks(pos + Vector3.new(0, 1, 0), w.fxColor, 8, 34)
+		Vfx.bits(pos + Vector3.new(0, 1, 0), style, w.fxColor, 7, 24)
 		local now = os.clock()
 		if now - lastStarSound > 0.12 then
 			lastStarSound = now
-			Fx.sound("arcane", pos, 0.55, nil, 1.35)
+			Fx.sound("star_land", pos)
 		end
-	end)
+	end, style)
 end
 
 WEAPON_EVENTS.orb = function(ev: any, _: Model?, w: WeaponDef)
 	if typeof(ev.from) == "Vector3" and typeof(ev.to) == "Vector3" then
 		orbFx(ev.from, ev.to, number(ev.duration, 3), number(ev.radius, 10), w.fxColor)
-		Fx.sound("cast_burst", ev.from, 1, nil, 0.9)
+		Fx.sound("sig_sun", ev.from)
 	end
 end
 
@@ -1692,15 +1855,16 @@ WEAPON_EVENTS.skyshot = function(ev: any, char: Model?, w: WeaponDef)
 		flyer("greatbow", w.fxColor, 0.35, function(a)
 			return from + Vector3.new(0, 90 * a, 0)
 		end)
-		Fx.sound("shoot_pierce", from, 1, nil, 0.8)
+		Vfx.muzzle(from, Vector3.yAxis, Vfx.styleOf(w.id), w.fxColor, 6)
+		Fx.sound("shoot_greatbow", from)
 	end
 	if typeof(ev.pos) == "Vector3" then
-		ringMarker(
-			ev.pos,
+		Vfx.castCircle(
+			Vector3.new(ev.pos.X, groundY(ev.pos), ev.pos.Z),
 			number(ev.radius, 24),
 			number(ev.duration, 1),
 			w.fxColor,
-			w.fxColor:Lerp(WHITE, 0.4)
+			Vfx.styleOf(w.id).accent
 		)
 	end
 end
@@ -1720,10 +1884,10 @@ WEAPON_EVENTS.bolt_down = function(ev: any, _: Model?, w: WeaponDef)
 			prev = p
 		end
 		spikes(pos, w.fxColor, 3, 3, 3)
-		Fx.groundRing(pos, number(ev.radius, 5), w.fxColor, 0.35)
-		Fx.sparks(pos + Vector3.new(0, 1, 0), w.fxColor, 14, 28)
+		Vfx.slam(pos, number(ev.radius, 5), Vfx.styleOf(w.id), w.fxColor)
+		Fx.sparks(pos + Vector3.new(0, 1, 0), w.fxColor, 10, 40)
 		if not ev.mute then
-			Fx.sound("arcane", pos, 0.8, nil, 1.15)
+			Fx.sound("sky_strike", pos)
 		end
 		shakeNear(pos, FxConfig.ShakeHeavy, 0.15)
 	end
@@ -1734,7 +1898,8 @@ WEAPON_EVENTS.aura = function(ev: any, char: Model?, w: WeaponDef)
 	if char and root then
 		orbitFx(char, 2, 2.6, 2, number(ev.duration, 6), "note", w.fxColor, 0.45)
 		Fx.motes(root.Position, w.fxColor, 20)
-		Fx.sound("spirit", root.Position, 0.9, nil, 1.25)
+		Vfx.castCircle(root.Position - FEET, 6, 0.9, w.fxColor, Vfx.styleOf(w.id).accent)
+		Fx.sound("sig_echo", root.Position)
 	end
 end
 
@@ -1743,10 +1908,21 @@ WEAPON_EVENTS.rally = function(ev: any, char: Model?, w: WeaponDef)
 	if char and root then
 		floatText(char, if type(ev.name) == "string" then ev.name else "Rally", w.fxColor, 1.2)
 		orbitFx(char, 3, 2.4, 1.5, number(ev.duration, 6), "note", w.fxColor, 0.5)
+		local style = Vfx.styleOf(w.id)
 		Fx.groundRing(root.Position - FEET, 16, w.fxColor, 0.7)
-		Fx.groundRing(root.Position - FEET + Vector3.new(0, 0.1, 0), 9, w.fxColor:Lerp(WHITE, 0.4), 0.5)
+		Vfx.castCircle(root.Position - FEET, 11, 1.1, w.fxColor, style.accent)
 		Fx.motes(root.Position, w.fxColor, 24)
-		Fx.sound("spirit", root.Position, 1.3)
+		Vfx.bits(root.Position, style, w.fxColor, 18, 22)
+		local tip = Vfx.tipOf(char)
+		if tip then
+			Vfx.flash(tip, VfxArt.Tex.impact, w.fxColor:Lerp(style.accent, 0.5), 7, 0.25)
+		end
+		-- earthy skulls answer with a deep horn-like bell, spirit skulls with the airy swell
+		Fx.sound(
+			if style.bit == "leaf" or style.bit == "petal" then "moss_rally" else "spirit",
+			root.Position,
+			1.2
+		)
 	end
 end
 
@@ -1874,6 +2050,8 @@ local function onEvent(ev: any)
 		if r then
 			Fx.motes(r.Position, gold, 40)
 			Fx.groundRing(r.Position - FEET, 10, gold, 0.8)
+			Vfx.castCircle(r.Position - FEET, 7, 1.2, gold, WHITE)
+			Vfx.flash(r.Position, VfxArt.Tex.impact, gold, 9, 0.3)
 		end
 		if mine then
 			Fx.sound("level_up")
@@ -1904,7 +2082,10 @@ local function onEvent(ev: any)
 		if r then
 			local soul = Color3.fromRGB(190, 150, 255)
 			Fx.motes(r.Position, soul, 24)
-			Fx.groundRing(r.Position - Vector3.new(0, 2, 0), 6, soul, 0.5)
+			Vfx.flash(r.Position, VfxArt.Tex.impact, soul, 6, 0.2)
+			local ground = Vector3.new(r.Position.X, groundY(r.Position), r.Position.Z)
+			Fx.groundRing(ground, 6, soul, 0.5)
+			Vfx.dust(ground, 8, 4)
 		end
 	end
 end
