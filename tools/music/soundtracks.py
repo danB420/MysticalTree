@@ -1,6 +1,8 @@
-"""Music for the Enchanted Forest and the tree hub, played on recorded instruments (dan 2026-12-23: the forest must not
-sound like a lullaby, no harsh string chords). One motif for both: 1-2-3-5, in B minor for the forest, in D major for the
-hub. Weapon chimes sit in A major pentatonic, which fits both keys. No bowed strings, no voices.
+"""Music for the Enchanted Forest and the tree hub: medieval and ancient, never a children's song (dan 2026-12-23).
+What keeps it old: modes without a leading note (forest E dorian, hub A mixolydian), open fifths and drones instead of
+full chords, melodies in fourths and fifths, low registers, long lines, deep drums. No toy sounds (kalimba, marimba,
+glockenspiel, ocarina), no bouncing bass, no shakers. Strings only as a soft low bed: dan dislikes harsh string chords.
+Weapon chimes sit in A major pentatonic, which fits both modes.
 Needs: apt install fluidsynth musescore-general-soundfont-lossless (MIT licence), pip install mido numpy scipy.
 Usage: python3 soundtracks.py forest|hub <out.wav> [folder for the single instruments]"""
 import os, subprocess, sys, tempfile, warnings
@@ -15,21 +17,20 @@ rng = np.random.default_rng(7)
 
 # part: bank, program, gain dB, pan -1..1, room 0..1, low cut Hz, high cut Hz
 PARTS = {
-    "guitar": (0, 24, -8, -0.35, 0.22, 110, 9000), "harp": (0, 46, -9, 0.4, 0.35, 120, 9000),
-    "pizz": (0, 45, -6, 0.15, 0.3, 90, 8000), "bass": (0, 32, -6, 0.0, 0.08, 38, 3500),
-    "flute": (0, 73, -3, 0.08, 0.4, 200, 9000), "recorder": (0, 74, -5, -0.1, 0.4, 200, 8500),
-    "ocarina": (0, 79, -5, 0.12, 0.4, 200, 8000), "clarinet": (0, 71, -7, -0.25, 0.35, 120, 7000),
-    "horn": (0, 60, -8, 0.25, 0.45, 80, 5000), "kalimba": (0, 108, -1, 0.3, 0.4, 150, 9000),
-    "marimba": (0, 12, -7, -0.3, 0.3, 90, 8000), "glock": (0, 9, -17, 0.45, 0.6, 400, 9000),
-    "taiko": (0, 116, -7, 0.0, 0.3, 35, 4000), "hands": (128, 0, -3, 0.1, 0.22, 90, 5000),
-    "shaker": (128, 0, -14, -0.3, 0.2, 500, 9000),
+    "whistle": (0, 73, -3, 0.05, 0.6, 180, 10000), "recorder": (0, 74, -9, -0.15, 0.55, 180, 6000),
+    "reed": (0, 69, -5, -0.2, 0.55, 120, 7000), "horn": (0, 60, -4, 0.2, 0.6, 60, 4500), "horns": (0, 60, -8, -0.25, 0.65, 60, 4000),
+    "lute": (0, 24, -5, -0.3, 0.35, 90, 10000), "dulcimer": (0, 15, -11, 0.35, 0.45, 120, 10000), "harp": (0, 46, -10, 0.4, 0.5, 90, 7500),
+    "strings": (0, 49, -11, 0.1, 0.5, 45, 2600), "bass": (0, 43, -10, 0.0, 0.3, 32, 1200),
+    "choir": (0, 52, -10, 0.0, 0.75, 80, 3500), "deep": (8, 116, -5, 0.0, 0.45, 28, 2500), "drum": (0, 116, -8, 0.12, 0.45, 40, 7000),
+    "bell": (0, 14, -17, -0.4, 0.8, 100, 4000),
 }
-CONGA_LOW, CONGA_OPEN, CONGA_MUTE, SHAKER, TAMB = 64, 63, 63, 70, 54  # the real muted conga (62) clicks at 900 Hz on every beat
+
+HELD = {"strings", "bass", "choir", "horns"}
 
 class Song:
     def __init__(self, bpm, bars, beats):  # bpm and beats count quarter notes
         self.bpm, self.bars, self.beats = bpm, bars, beats
-        self.notes = {}
+        self.notes, self.swells = {}, {}
     def add(self, part, bar, beat, note, length, vel, loose=0.008):
         if note:
             t = (bar * self.beats + beat) * 60 / self.bpm + rng.normal(0, loose)
@@ -42,110 +43,120 @@ class Song:
             strong = 6 if q * unit % self.beats == 0 else 0
             self.add(part, bar, q * unit, note and note + shift, d * unit * legato, vel + strong + (note - 76) * 0.5 if note else 0)
             q += d
+    def swell(self, part, bar, *db):
+        """Loudness in dB at bar, bar + 1, ... : how a player leans into a phrase."""
+        self.swells.setdefault(part, []).extend(((bar + i) * self.beats * 60 / self.bpm, d) for i, d in enumerate(db))
     def seconds(self):
         return self.bars * self.beats * 60 / self.bpm
 
-# ---------------------------------------------------------------- Enchanted Forest: B minor, 112, a 3+3+2 pulse
-CH = dict(Bm=(47, 59, 62, 66), G=(43, 59, 62, 67), A=(45, 57, 61, 64), D=(50, 57, 62, 66), Em=(40, 59, 64, 67),
-          Fm=(42, 57, 61, 66), Ac=(49, 57, 61, 64), D2=(38, 57, 62, 66))
+def below(note, chord, scale):
+    """The old way to sing in two voices: a fourth or a fifth below, whichever rests on the chord."""
+    tones = {n % 12 for n in chord}
+    def cost(n):
+        clash = any((n - t) % 12 in (1, 11) for t in tones)
+        return 4 * (n % 12 not in scale) + 2 * clash + ((n % 12) not in tones)
+    return min((note - 5, note - 7), key=cost)
+
+def sung(s, part, bar, tune, vel, shift=0, organum=None, chords=(), scale=()):
+    s.line(part, bar, tune, vel, shift, 1.0, 0.98)
+    if organum:
+        second, q = [], 0.0
+        for n, d in tune:
+            second.append((below(n + shift, CH[chords[int(q // s.beats)]], scale), d)); q += d
+        s.line(organum, bar, second, vel - 8, 0, 1.0, 0.98)
+
+def graces(s, part, bar, tune, vel, shift, scale):
+    """A quick upper note before some of the long ones, as on a low whistle."""
+    q = 0.0
+    for i, (n, d) in enumerate(tune):
+        if n and d >= 2 and i and tune[i - 1][0] != n:
+            up = next(n + shift + k for k in (1, 2, 3) if (n + shift + k) % 12 in scale)
+            s.add(part, bar, q - 0.1, up, 0.1, vel - 14, 0.002)
+        q += d
+
+# ---------------------------------------------------------------- Enchanted Forest: E dorian, 80
+# bass, then the open tones above it; the third is only touched by the lute
+CH = dict(Em=(40, 47, 52, 59, 55), D=(38, 45, 50, 57, 54), G=(43, 50, 55, 62, 59), A=(45, 52, 57, 64, 61), Bm=(47, 54, 59, 66, 62), Fm=(42, 49, 54, 61, 57))
 def forest():
-    A = [(71, 1.5), (73, .5), (74, 1), (78, 1), (76, 1.5), (74, .5), (73, 1), (71, 1), (74, 1.5), (76, .5), (74, 1), (71, 1), (73, 3), (0, .5), (69, .5),
-         (71, 1.5), (73, .5), (74, 1), (78, 1), (81, 1.5), (79, .5), (78, 1), (74, 1), (76, 1.5), (78, .5), (79, 1), (76, 1), (78, 3), (0, 1)]
-    A2 = A[:-10] + [(81, 1.5), (79, .5), (78, 1), (74, 1), (76, 1), (74, 1), (73, 1), (69, 1), (71, 3), (0, 1)]
-    B = [(83, 2), (81, 1), (79, 1), (81, 1.5), (79, .5), (76, 2), (78, 1), (79, 1), (81, 1), (74, 1), (78, 3), (76, .5), (74, .5),
-         (79, 1.5), (78, .5), (79, 1), (83, 1), (85, 1.5), (83, .5), (81, 2), (79, 1), (78, 1), (76, 1), (79, 1), (78, 3), (0, 1)]
-    ca, ca2 = ["Bm", "Bm", "G", "A", "Bm", "D", "Em", "Fm"], ["Bm", "Bm", "G", "A", "Bm", "D", "A", "Bm"]
-    cb = ["G", "A", "D", "Bm", "G", "A", "Em", "Fm"]
-    low = [(66, 2), (62, 2), (59, 2), (62, 2), (62, 3), (59, 1), (61, 4), (66, 2), (62, 2), (66, 2), (69, 2), (64, 2), (61, 2), (62, 4)]
-    call = [(0, 1), (78, .5), (76, .5), (78, 1), (74, 1), (0, 4), (0, 1), (79, .5), (78, .5), (76, 1), (73, 1), (0, 4)]
-    # name, chords, energy 0..4
-    form = [("in", ["Bm", "Bm", "G", "A"], 1), ("a", ca, 2), ("a2", ca2, 3), ("b", cb, 3), ("rest", ["Bm", "G", "Em", "A"] * 2, 1),
-            ("low", ca, 2), ("b2", cb, 4), ("last", ca2, 4), ("out", ["G", "A", "Bm", "Bm"], 1)]
-    s = Song(112, sum(len(c) for _, c, _ in form), 4)
+    scale = {4, 6, 7, 9, 11, 1, 2}
+    T = [(71, 2.5), (69, .5), (71, 1), (74, 1), (76, 3), (74, 1.5), (71, .5), (69, 2), (71, 4),
+         (67, 1), (69, 1), (71, 1.5), (74, .5), (73, 2), (69, 2), (71, 1), (69, .5), (67, .5), (66, 2), (64, 4)]
+    R = [(76, 3), (78, 1), (79, 2), (78, 1), (76, 1), (78, 2), (74, 1), (69, 1), (71, 4),
+         (76, 2), (74, 1), (76, 1), (81, 1.5), (79, .5), (78, 2), (76, 1.5), (74, .5), (73, 2), (71, 4)]
+    ct, cr = ["Em", "Em", "D", "Em", "G", "A", "D", "Em"], ["Em", "G", "D", "Bm", "Em", "D", "A", "Em"]
+    form = [("dawn", ["Em"] * 4, 0), ("lone", ct, 1), ("two", ct, 2), ("rise", cr, 2), ("march", ["Em", "D", "Em", "G", "Em", "D", "A", "A"], 3),
+            ("great", ct, 4), ("peak", cr, 4), ("fade", ["G", "A", "D", "Em", "Em", "Em"], 1)]
+    s = Song(80, sum(len(c) for _, c, _ in form), 4)
     bar = 0
     for name, chords, e in form:
         for i, c in enumerate(chords):
-            b, ch, fill = bar + i, CH[c], i % 8 == 7
-            pat = (1, 2, 3, 2, 3, 2, 3, 2) if i % 2 == 0 else (1, 3, 2, 3, 2, 3, 2, 1)
-            for q, j in enumerate(pat):  # guitar: running eighths, the 3+3+2 accents carry the drive
-                s.add("guitar", b, q / 2, ch[j], .55, 84 if q in (0, 3, 6) else 58)
-            if e >= 2 or name == "in" and i >= 2:
-                for q, j in ((0, 1), (1.5, 2), (3, 3)): s.add("pizz", b, q, ch[j], .4, 74 + 4 * e)
-            bass = ch[0] if ch[0] >= 40 else ch[0] + 12
-            if e >= 2 or name in ("rest", "out"):
-                s.add("bass", b, 0, bass, 1.3, 88); s.add("bass", b, 1.5, bass, .9, 74)
-                s.add("bass", b, 3, bass + (12 if fill and bass < 45 else 7), .8, 78)
-            # hand drums, taiko under the full parts, shaker on the off-beats
-            if name != "in" or i >= 2:
-                for q, d, v in ((0, CONGA_LOW, 82), (1, CONGA_MUTE, 34), (1.5, CONGA_OPEN, 74), (2.5, CONGA_MUTE, 34), (3, CONGA_OPEN, 76), (3.5, CONGA_MUTE, 40)):
-                    s.add("hands", b, q, d, .3, v - (14 if e == 1 else 0))
-                if fill:
-                    for q, d in ((2, CONGA_OPEN), (2.25, CONGA_OPEN), (2.75, CONGA_LOW), (3.25, CONGA_LOW)): s.add("hands", b, q, d, .3, 78)
-                for q in range(8): s.add("shaker", b, q / 2, SHAKER, .2, 62 if q % 2 else 40)
-            if e >= 2:
-                s.add("taiko", b, 0, 45, 1, 70 + 6 * e)
-                if e >= 3: s.add("taiko", b, 1.5, 50, 1, 62 + 4 * e); s.add("taiko", b, 3, 45, 1, 60 + 4 * e)
-                if e >= 3: s.add("shaker", b, 1, TAMB, .2, 58); s.add("shaker", b, 3, TAMB, .2, 64)
-            if e >= 3 or name == "rest":  # harp runs on the second half of every other bar
-                if i % 2:
-                    for q, n in enumerate((ch[1] + 12, ch[2] + 12, ch[3] + 12, ch[1] + 24)): s.add("harp", b, 2 + q / 2, n, 1, 66 + 5 * q)
-                else: s.add("harp", b, 0, ch[1] + 12, 2, 66)
-            if e == 4: s.add("horn", b, 0, ch[1], 3.6, 60); s.add("horn", b, 0, ch[2], 3.6, 56)
-        if name == "a": s.line("recorder", bar, A, 88)
-        if name == "a2": s.line("flute", bar, A2, 86); s.line("clarinet", bar, low, 58)
-        if name == "b": s.line("flute", bar, B, 90); s.line("marimba", bar, B, 66, -12)
-        if name == "rest": s.line("kalimba", bar, call + [(0, 1), (78, .5), (79, .5), (81, 1), (78, 1), (0, 4), (79, 1), (76, 1), (74, 1), (71, 1), (73, 3), (0, 1)], 88)
-        if name == "low": s.line("clarinet", bar, A, 92, -12); s.line("horn", bar, A, 54, -12); s.line("kalimba", bar, [(0, 12), (81, .5), (79, .5), (76, 1), (73, 2), (0, 12), (78, .5), (79, .5), (81, 1), (0, 2)][:10], 74)
-        if name == "b2": s.line("flute", bar, B, 96); s.line("recorder", bar, B, 74, -12); s.line("glock", bar, B, 62)
-        if name == "last": s.line("flute", bar, A2, 98); s.line("horn", bar, A2, 80, -12); s.line("marimba", bar, A2, 72, -12)
-        if name == "out": s.line("recorder", bar, [(74, 1.5), (76, .5), (74, 1), (71, 1), (73, 3), (69, 1), (71, 4), (0, 4)], 76)
+            b, (r, f, o, hi, third) = bar + i, CH[c]
+            # the drone stays on E while the lone whistle plays
+            for n in ((40, 47) if e <= 1 and name != "fade" else (r, f)): s.add("strings", b, 0, n, 4.1, 58 + 5 * e)
+            if e >= 2: s.add("strings", b, 0, o, 4.1, 56 + 5 * e)
+            s.add("bass", b, 0, 28 + 12 * (r > 44) if e <= 1 and c == "Em" else r - 12 if r - 12 >= 28 else r, 4, 60 + 5 * e)
+            # lute: slow broken fifths, later a steady walking figure; the dulcimer marks the bar
+            if name != "dawn" or i >= 2:
+                fig = ((0, r), (1, f), (1.5, o), (2, hi), (3, third), (3.5, o)) if e <= 2 else tuple((q / 2, n) for q, n in enumerate((r, o, f, o, hi, o, third, o)))
+                for q, n in fig: s.add("lute", b, q, n if n >= 40 else n + 12, min(1.2, 4 - q), 74 if q == 0 else 58, .014)
+            if e >= 2: s.add("dulcimer", b, 0, o, 2, 70); s.add("dulcimer", b, .06, hi, 2, 62)
+            if e >= 3:
+                for q, n in ((1.5, o), (2, hi), (3.5, o)): s.add("dulcimer", b, q, n, 1, 56)
+            # drums: a heartbeat far away, then a slow march
+            if e <= 1 and i % 2 == 0: s.add("deep", b, 0, 38, 3, 62); s.add("deep", b, .75, 38, 3, 46)
+            if e >= 2: s.add("deep", b, 0, 36, 3, 74 + 6 * (e - 2)); s.add("deep", b, 2, 36, 3, 58 + 6 * (e - 2)); s.add("drum", b, 3.5, 43, 1, 54)
+            if e >= 3:
+                for q, n, v in ((0, 43, 88), (.75, 43, 60), (1, 48, 66), (1.5, 43, 74), (2, 43, 84), (2.75, 43, 58), (3, 48, 70), (3.5, 43, 72)): s.add("drum", b, q, n, 1, v)
+                if i % 4 == 3:
+                    for k in range(4): s.add("drum", b, 3 + k / 4, 45, 1, 62 + 9 * k)
+            if e == 4 or name == "march" and i >= 4 or name == "rise" and i >= 4:
+                for n in (o, hi): s.add("choir", b, 0, n, 4.05, 60 + 5 * e)
+            if e == 4: s.add("horns", b, 0, o, 3.9, 66); s.add("horns", b, 0, f, 3.9, 62)
+        if name == "dawn": s.add("bell", bar, 0, 52, 6, 60); s.swell("strings", 0, -10, -5, -2, 0)
+        if name == "lone": sung(s, "whistle", bar, T, 84); graces(s, "whistle", bar, T, 84, 0, scale)
+        if name == "two": sung(s, "reed", bar, T, 84, -12, "horn", ct, scale); s.swell("horn", bar - 1, -9, -9, -9, -8, -8, -7, -7, -7, -7, 0); s.line("whistle", bar, [(0, 12), (78, 1), (76, 1), (74, 2), (0, 12), (71, 4)], 66)
+        if name == "rise": sung(s, "whistle", bar, R, 90); graces(s, "whistle", bar, R, 90, 0, scale); sung(s, "horn", bar, R, 74, -12)
+        if name == "march": s.line("horn", bar, [(64, 3), (62, 1), (57, 4), (64, 2), (67, 2), (62, 4), (64, 3), (66, 1), (62, 2), (57, 2), (61, 4), (64, 2), (66, 2)], 88); s.add("bell", bar, 0, 52, 6, 70)
+        if name == "great": sung(s, "horn", bar, T, 102, -12, "horns", ct, scale); s.line("whistle", bar, T, 88); s.line("reed", bar, T, 80, -12); s.add("bell", bar, 0, 52, 6, 84)
+        if name == "peak": sung(s, "horn", bar, R, 106, -12, "horns", cr, scale); s.line("whistle", bar, R, 96); s.line("recorder", bar, R, 84); s.line("reed", bar, R, 84, -12); s.add("bell", bar, 0, 52, 6, 84)
+        if name == "fade": s.line("whistle", bar, [(67, 1), (69, 1), (71, 1.5), (74, .5), (73, 2), (69, 2), (71, 1), (69, .5), (67, .5), (66, 2), (64, 6), (0, 6)], 74); s.swell("strings", bar, 0, 0, -1, -2, -5, -8)
         bar += len(chords)
     return s
 
-# ---------------------------------------------------------------- tree hub: D major, 6/8 lilt
+# ---------------------------------------------------------------- tree hub: A mixolydian, 72
 def hub():
-    A = [(74, 2), (76, 1), (78, 2), (81, 1), (76, 3), (73, 2), (69, 1), (74, 2), (73, 1), (71, 2), (74, 1), (71, 2), (69, 1), (67, 3)]
-    A1 = A + [(69, 1), (74, 1), (76, 1), (78, 2), (76, 1), (79, 2), (78, 1), (76, 2), (74, 1), (76, 3), (78, 1), (76, 1), (73, 1), (76, 4), (0, 2)]
-    A2 = A + [(67, 1), (71, 1), (76, 1), (79, 2), (78, 1), (76, 2), (74, 1), (73, 2), (76, 1), (74, 5), (0, 1), (0, 6)]
-    B = [(83, 3), (81, 2), (79, 1), (81, 3), (76, 2), (79, 1), (78, 2), (76, 1), (73, 2), (76, 1), (74, 4), (0, 1), (74, 1),
-         (79, 2), (78, 1), (79, 2), (83, 1), (81, 3), (78, 2), (74, 1), (76, 2), (78, 1), (79, 2), (76, 1), (81, 3), (79, 1), (78, 1), (76, 1)]
-    ca, ca2 = ["D", "Ac", "Bm", "G", "D", "Em", "A", "A"], ["D", "Ac", "Bm", "G", "Em", "A", "D", "D"]
-    cb = ["G", "A", "Fm", "Bm", "G", "D", "Em", "A"]
-    under = [(66, 6), (64, 6), (66, 6), (62, 6), (67, 6), (64, 6), (66, 6), (66, 6)]
-    form = [("in", ["D", "G", "D", "A"], 1), ("a", ca, 1), ("a2", ca2, 2), ("b", cb, 2), ("a3", ca2, 3), ("play", ["Bm", "G", "D", "A", "Bm", "G", "Em", "A"], 1),
-            ("b2", cb, 3), ("last", ca2, 3), ("out", ["G", "A", "D", "D"], 1)]
-    s = Song(126, sum(len(c) for _, c, _ in form), 3)  # quarter = 126: two swaying beats of 84 in every bar
+    scale = {9, 11, 1, 2, 4, 6, 7}
+    T = [(69, 3), (71, 1), (73, 2), (76, 2), (74, 1.5), (73, .5), (71, 2), (69, 4), (66, 1), (69, 1), (74, 2), (73, 3), (69, 1), (71, 1.5), (69, .5), (67, 2), (69, 4)]
+    R = [(78, 3), (76, 1), (74, 2), (78, 2), (76, 4), (71, 2), (74, 2), (78, 1.5), (76, .5), (74, 2), (73, 2), (76, 2), (74, 1), (73, 1), (71, 2), (69, 4)]
+    ct, cr = ["A", "A", "G", "D", "Bm", "A", "G", "A"], ["Fm", "D", "A", "Em", "D", "A", "G", "A"]
+    form = [("in", ["A", "G", "D", "A"], 0), ("one", ct, 1), ("two", ct, 2), ("rise", cr, 2), ("lute", ["Fm", "D", "A", "Em", "Fm", "D", "G", "A"], 1),
+            ("great", ct, 3), ("peak", cr, 3), ("out", ["G", "D", "A", "A"], 0)]
+    s = Song(72, sum(len(c) for _, c, _ in form), 4)
     bar = 0
     for name, chords, e in form:
         for i, c in enumerate(chords):
-            b, ch, fill = bar + i, CH[c], i % 8 == 7
-            for q, j in enumerate((1, 2, 3, 2, 3, 2) if i % 2 == 0 else (1, 3, 2, 3, 2, 3)):
-                s.add("guitar", b, q / 2, ch[j], .8, 80 if q == 0 else 68 if q == 3 else 52)
-            bass = ch[0] if ch[0] >= 40 else ch[0] + 12
-            if name != "in" or i >= 2:
-                s.add("bass", b, 0, bass, 1.2, 82); s.add("bass", b, 1.5, 45 if c in ("D", "Ac") else bass + 7, 1, 68)
-            if e >= 2:
-                for q in (1, 2.5): s.add("pizz", b, q, ch[2], .35, 66); s.add("pizz", b, q, ch[3], .35, 62)
-            if name != "in":
-                for q, d, v in ((0, CONGA_LOW, 62), (1, CONGA_MUTE, 30), (1.5, CONGA_OPEN, 56), (2.5, CONGA_MUTE, 36)): s.add("hands", b, q, d, .3, v + 5 * (e - 1))
-                for q in range(6): s.add("shaker", b, q / 2, SHAKER, .2, 52 if q in (2, 5) else 34)
-                if e == 3: s.add("shaker", b, 1.5, TAMB, .2, 50)
-                if fill and e >= 2:
-                    for q in (1.5, 2, 2.5): s.add("hands", b, q, CONGA_OPEN, .3, 66)
+            b, (r, f, o, hi, third) = bar + i, CH[c]
+            for n in (r, f) + ((o,) if e >= 2 else ()): s.add("strings", b, 0, n, 4.1, 58 + 6 * e)
+            s.add("bass", b, 0, r - 12 if r - 12 >= 28 else r, 4, 58 + 6 * e)
+            up = lambda n: n if n >= 45 else n + 12
+            for q, n in enumerate((r, f, o, third + 12 if third < 57 else third, hi, o, third, f) if i % 2 == 0 else (r, o, f, hi, third, o, f, o)):  # the lute never hurries
+                s.add("lute", b, q / 2, n if n >= 40 else n + 12, min(1.5, 4 - q), (76 if q == 0 else 62 if q == 4 else 52) + (8 if name == "lute" else 0), .016)
+            if e >= 2 or name == "lute":
+                for q, n in ((0, up(o)), (1, up(hi)), (2, up(o) + 12)): s.add("harp", b, q, n, 2, 60)
+            if e >= 1 and i % 2 == 0: s.add("deep", b, 0, 38, 3, 52 + 8 * e)
+            if e >= 2: s.add("deep", b, 2.5, 38, 3, 44 + 8 * (e - 2)); s.add("dulcimer", b, 0, o, 2, 60); s.add("dulcimer", b, .06, hi, 2, 54)
             if e == 3:
-                for q, n in enumerate((ch[1] + 12, ch[2] + 12, ch[3] + 12)): s.add("harp", b, (q + 3 * (i % 2)) / 2, n, 1.2, 62)
-                s.add("horn", b, 0, ch[2], 2.8, 46)
-        if name == "in": s.line("kalimba", bar, [(0, 6), (0, 3), (79, 1), (78, 1), (76, 1), (78, 3), (74, 3), (76, 5), (0, 1)], 80, 0, .5)
-        if name == "a": s.line("ocarina", bar, A1, 86, 0, .5)
-        if name == "a2": s.line("ocarina", bar, A2, 88, 0, .5); s.line("clarinet", bar, under, 56, 0, .5)
-        if name == "b": s.line("flute", bar, B, 88, 0, .5); s.line("clarinet", bar, B, 62, -12, .5)
-        if name == "a3": s.line("clarinet", bar, A2, 90, 0, .5); s.line("kalimba", bar, A2, 74, 0, .5)
-        if name == "play":  # kalimba and marimba answer each other
-            s.line("kalimba", bar, [(78, 1), (76, 1), (74, 1), (78, 3), (0, 6), (81, 1), (78, 1), (76, 1), (74, 3), (0, 6), (78, 1), (76, 1), (74, 1), (83, 3), (0, 6), (79, 1), (78, 1), (76, 1), (71, 3), (0, 6)], 90, 0, .5)
-            s.line("marimba", bar, [(0, 6), (71, 1), (74, 1), (76, 1), (79, 3), (0, 6), (73, 1), (76, 1), (78, 1), (76, 3), (0, 6), (74, 1), (76, 1), (79, 1), (83, 3), (0, 6), (76, 1), (73, 1), (76, 1), (81, 3)], 82, 0, .5)
-        if name == "b2": s.line("flute", bar, B, 94, 0, .5); s.line("ocarina", bar, B, 66, -12, .5); s.line("glock", bar, B, 54, 0, .5)
-        if name == "last": s.line("flute", bar, A2, 92, 0, .5); s.line("ocarina", bar, A2, 76, 0, .5); s.line("clarinet", bar, under, 58, 0, .5); s.line("marimba", bar, A2, 64, -12, .5)
-        if name == "out": s.line("kalimba", bar, [(83, 2), (81, 1), (79, 3), (76, 2), (78, 1), (76, 3), (74, 5), (0, 1), (0, 6)], 80, 0, .5)
+                for q, v in ((0, 64), (1.5, 46), (2, 56), (3.5, 48)): s.add("drum", b, q, 43, 1, v)
+                for n in (o, hi): s.add("choir", b, 0, n, 4.05, 72)
+                s.add("horns", b, 0, f, 3.9, 58)
+        if name == "in": s.add("bell", bar, 0, 57, 6, 56); s.line("horn", bar, [(0, 8), (57, 2), (62, 2), (64, 4)], 60)
+        if name == "one": sung(s, "whistle", bar, T, 80); graces(s, "whistle", bar, T, 80, 0, scale)
+        if name == "two": sung(s, "horn", bar, T, 86, -12); s.line("reed", bar, [(0, 12), (69, 1), (71, 1), (74, 2), (0, 12), (64, 4)], 70)
+        if name == "rise": sung(s, "reed", bar, R, 86, -12); s.line("whistle", bar, [(0, 8), (0, 1), (76, 1), (78, 1), (81, 1), (79, 4), (0, 8), (0, 1), (71, 1), (74, 2), (73, 2), (76, 2)], 66)
+        if name == "lute": s.line("lute", bar, [(73, 1.5), (71, .5), (69, 2), (74, 1), (73, .5), (71, .5), (69, 2), (76, 2), (73, 2), (71, 3), (0, 1), (73, 1.5), (76, .5), (78, 2), (74, 2), (69, 2), (71, 1), (69, .5), (67, .5), (62, 2), (64, 4)], 100)
+        if name == "great": sung(s, "horn", bar, T, 98, -12, "horns", ct, scale); s.line("whistle", bar, T, 84); s.add("bell", bar, 0, 57, 6, 76)
+        if name == "peak": sung(s, "horn", bar, R, 98, -12); s.line("whistle", bar, R, 90); s.line("recorder", bar, R, 78); s.line("reed", bar, R, 76, -12); s.add("bell", bar, 0, 57, 6, 76)
+        if name == "out": s.line("whistle", bar, [(71, 1.5), (69, .5), (67, 2), (66, 2), (62, 2), (64, 6), (0, 2)], 70); s.swell("strings", bar, 0, -1, -3, -6)
         bar += len(chords)
     return s
 
@@ -153,6 +164,15 @@ def hub():
 def play(part, notes, folder):
     bank, prog = PARTS[part][:2]
     ch = 9 if bank == 128 else 0
+    # the same key twice in a row: held parts tie the notes, all others let go before they strike again
+    last, clean = {}, []
+    for t, d, n, v in sorted(notes):
+        old = last.get(n)
+        if old and old[0] + old[1] > t - 0.05:
+            if part in HELD: old[1] = max(old[1], t + d - old[0]); continue
+            old[1] = max(0.03, t - 0.015 - old[0])
+        last[n] = [t, d, n, v]; clean.append(last[n])
+    notes = clean
     ev = [(t, 1, n, v) for t, _, n, v in notes] + [(t + d, 0, n, 0) for t, d, n, _ in notes]
     ev.sort(key=lambda x: (x[0], x[1]))
     track = mido.MidiTrack()
@@ -166,7 +186,7 @@ def play(part, notes, folder):
     return wf.read(f"{folder}/{part}.wav")[1].astype(np.float64).T
 
 def render(song, stems=None):
-    n = int(song.seconds() * SR); size = n + 7 * SR
+    n = int(song.seconds() * SR); size = n + 9 * SR
     dry, send = np.zeros((2, size)), np.zeros((2, size))
     with tempfile.TemporaryDirectory() as tmp, ThreadPoolExecutor(4) as pool:
         played = dict(zip(song.notes, pool.map(lambda p: play(p, song.notes[p], tmp), song.notes)))
@@ -176,11 +196,14 @@ def render(song, stems=None):
         x = sg.sosfilt(sg.butter(2, [low, high], "band", fs=SR, output="sos"), x)
         # every part starts from the same loudness where it plays; the gain in PARTS is then the whole balance
         pw = np.add.reduceat(x ** 2, np.arange(0, size, 4410)) / 4410; x *= 0.1 / np.sqrt(pw[pw > pw.max() * 0.02].mean()) * 10 ** (gain / 20)
+        if part in song.swells:
+            points = sorted(song.swells[part])
+            x *= 10 ** (np.interp(np.arange(size) / SR, *([p[0] for p in points], [p[1] for p in points]), left=0) / 20)
         st = np.stack([x * np.sqrt((1 - pan) / 2), x * np.sqrt((1 + pan) / 2)]) * 1.41
         dry += st; send += st * room
         if stems: os.makedirs(stems, exist_ok=True); wf.write(f"{stems}/{part}.wav", SR, x.astype(np.float32))
-    k = np.arange(int(2.4 * SR)) / SR
-    ir = np.stack([sg.sosfilt(sg.butter(1, [250, 5000], "band", fs=SR, output="sos"), rng.standard_normal(len(k))) * np.exp(-k / 0.42) * np.minimum(k / 0.012, 1) for _ in (0, 1)])
+    k = np.arange(int(4.5 * SR)) / SR
+    ir = np.stack([sg.sosfilt(sg.butter(1, [180, 5000], "band", fs=SR, output="sos"), rng.standard_normal(len(k))) * np.exp(-k / 0.62) * np.minimum(k / 0.03, 1) for _ in (0, 1)])
     ir /= np.sqrt((ir ** 2).sum(1, keepdims=True))
     mix = dry + 0.8 * np.stack([sg.fftconvolve(send[c], ir[c])[:size] for c in (0, 1)])
     loop = mix[:, :n].copy(); loop[:, :size - n] += mix[:, n:]  # the last notes ring into the beginning: no seam
