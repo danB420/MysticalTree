@@ -43,7 +43,7 @@ export type Rig = {
 	raw: { [string]: RawClip },
 	clips: { [string]: Clip },
 	bones: { Bone },
-	glow: { [number]: Bone }, -- the same bones in the Glow mesh
+	glow: { [number]: Bone }, -- those of them that the Glow mesh has too
 	index: { [string]: number },
 	scale: number,
 	clock: number,
@@ -220,20 +220,17 @@ function ClipRig.measure(model: Model, root: BasePart, body: BasePart): Rig?
 	if #bones < (tonumber(model:GetAttribute("Bones")) or 1) then
 		return nil -- still streaming in
 	end
+	-- the import leaves out bones that no shining face hangs on
 	local glow: { [number]: Bone } = {}
+	local shining = 0
 	local shine = model:FindFirstChild("Glow")
-	if shine then
-		local n = 0
-		for _, d in shine:GetDescendants() do
-			if d:IsA("Bone") and index[d.Name] then
-				glow[index[d.Name]] = d
-				n += 1
-			end
+	for _, d in if shine then shine:GetDescendants() else {} do
+		if d:IsA("Bone") and index[d.Name] then
+			glow[index[d.Name]] = d
+			shining += 1
 		end
-		if n < #bones then
-			return nil
-		end
-	elseif model:GetAttribute("Glows") then
+	end
+	if shining < (tonumber(model:GetAttribute("GlowBones")) or 0) then
 		return nil
 	end
 	local function still(): Pose

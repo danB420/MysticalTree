@@ -266,6 +266,11 @@ local function look(ev: any)
 	input:Disconnect()
 	cam.CameraType = if before == Enum.CameraType.Scriptable then Enum.CameraType.Custom else before
 	looking = false
+	-- it is as tall as a tree: start from further back (the player can still zoom in)
+	local least = player.CameraMinZoomDistance
+	player.CameraMinZoomDistance = math.max(least, math.min(27, player.CameraMaxZoomDistance))
+	task.wait(0.3)
+	player.CameraMinZoomDistance = least
 end
 
 -- Events ---------------------------------------------------------------------------------------------------------------

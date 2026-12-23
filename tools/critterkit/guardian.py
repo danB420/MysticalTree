@@ -190,11 +190,11 @@ for p in B.parts:
     p['V'][:, 2] = np.maximum(p['V'][:, 2], 0)
 
 # ------------------------------------------------------------------ paint
-RS = ramp('4d4a47 807a72 b5ada0')          # sunlit stone
-RP = ramp('423a42 6d6068 9c8d92')          # chest and fingers: plum grey
+RS = ramp('45423a 716a5a a0967f')          # sunlit stone
+RP = ramp('3d3838 645c58 8f8478')          # chest and fingers: plum grey
 RJ = ramp('241f28 3b343f 5a505b')          # joints, in the dark
-RL = ramp('38394a 5a5c6e 8a8b9c')          # slate back
-RM = ramp('2f3a22 505f36 7f8b52')          # moss
+RL = ramp('35373f 54565e 82838a')          # slate back
+RM = ramp('2c3d1a 4a6327 749040')          # moss
 RM2 = ramp('3d4a29 667441 98a35f')
 RW = ramp('3a2622 654339 957062')          # wood
 RC = ramp('7a3fc4 b67bf2 f3dcff')          # crystal

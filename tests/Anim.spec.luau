@@ -118,6 +118,44 @@ return {
 			end
 		end
 	end,
+	["a creature whose glow has fewer bones than its body is animated, glow and all"] = function(expect)
+		local ClipRig: any = require(Anim.ClipRig)
+		local m = Instance.new("Model")
+		local root, body, glow = Instance.new("Part"), Instance.new("MeshPart"), Instance.new("MeshPart")
+		root.Name, body.Name, glow.Name = "HumanoidRootPart", "Body", "Glow"
+		root.Parent, body.Parent = m, m
+		local joint = Instance.new("Motor6D")
+		joint.Name = "Root"
+		joint.Parent = root
+		local function bone(name: string, parent: Instance)
+			local b = Instance.new("Bone")
+			b.Name = name
+			b.Parent = parent
+			return b
+		end
+		local shown = bone("Head", bone("Root", body))
+		bone("Jaw", shown)
+		m:SetAttribute("Clips", "RuneBear")
+		m:SetAttribute("Bones", 3)
+		m:SetAttribute("GlowBones", 2)
+		expect.truthy(ClipRig.measure(m, root, body) == nil, "waits for the glow to stream in")
+		glow.Parent = m
+		local shine = bone("Head", bone("Root", glow))
+		local rig = ClipRig.measure(m, root, body)
+		expect.truthy(rig, "measured")
+		for _ = 1, 40 do
+			local now = input(0, "Windup")
+			now.move, now.seconds = "awaken", 1.6
+			ClipRig.update(rig, now, DT)
+		end
+		ClipRig.apply(rig, CFrame.new())
+		expect.truthy((shown.Transform.Position - shine.Transform.Position).Magnitude < 1e-6, "same place")
+		expect.truthy(math.abs(shown.Transform.LookVector.Y) > 0.01, "it moves")
+		expect.truthy(
+			math.abs(shown.Transform.LookVector.Y - shine.Transform.LookVector.Y) < 1e-6,
+			"glow follows"
+		)
+	end,
 	["a bow is drawn beside the body, never through it"] = function(expect)
 		local sets: any = WeaponSets
 		local d = PlayerRig.Standard

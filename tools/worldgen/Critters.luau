@@ -77,7 +77,7 @@ local SPECS: { [string]: Spec } = {
 	},
 	AncientGuardian = { -- the boss: moved by Systems/Bosses, without a Humanoid
 		mesh = 138592697251647,
-		texture = 129177329712322,
+		texture = 135972970312065,
 		glow = 132069979198925,
 		shine = Color3.fromRGB(176, 104, 255),
 		motion = "guardian",
@@ -176,7 +176,11 @@ local function make(name: string, spec: Spec): string
 		weld.C0 = body.CFrame:ToObjectSpace(glow.CFrame)
 		weld.Parent = body
 		gotGlow:Destroy()
-		m:SetAttribute("Glows", true)
+		local shining = 0
+		for _, d in glow:GetDescendants() do
+			shining += if d:IsA("Bone") then 1 else 0
+		end
+		m:SetAttribute("GlowBones", shining)
 	end
 	-- only used for mutated ones: a tint needs a SurfaceAppearance, whose colour map scripts can't set
 	local skin = Instance.new("SurfaceAppearance")

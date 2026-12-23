@@ -63,7 +63,7 @@ end
 
 -- One white (or status-coloured) flash per model; a new hit restarts it instead of adding another Highlight.
 local flashes: { [Instance]: { h: Highlight, untilT: number } } = {}
-local function flash(model: Instance, color: Color3, seconds: number)
+local function flash(model: Instance, color: Color3, seconds: number, fill: number?)
 	local now = os.clock()
 	local f = flashes[model]
 	if not f or not f.h.Parent then
@@ -78,6 +78,7 @@ local function flash(model: Instance, color: Color3, seconds: number)
 	local cur = f :: { h: Highlight, untilT: number }
 	cur.h.FillColor = color
 	cur.h.OutlineColor = color
+	cur.h.FillTransparency = fill or 0.45
 	cur.untilT = now + seconds
 	task.delay(seconds, function()
 		if flashes[model] == cur and os.clock() >= cur.untilT - 0.005 then
@@ -327,7 +328,7 @@ end
 
 local function onTelegraph(target: Instance, ev: any)
 	local duration = tonumber(ev.duration) or 0.5
-	flash(target, TELL_COLOR, duration)
+	flash(target, TELL_COLOR, duration, 0.82) -- its pose is half of the warning: keep it readable
 	local body = rootOf(target)
 	Fx.sound("telegraph", if body then body.Position else nil)
 	if typeof(ev.name) == "string" then
