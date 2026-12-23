@@ -185,6 +185,12 @@ local function interact(at: Vector3): (string?, (() -> ())?, number?, string?)
 		"F"
 end
 
+-- True while this tree has apples for you (Controllers/Interactables outlines only those).
+function FoodNodes.ready(inst: Instance): boolean
+	local id = nodeId(inst)
+	return id ~= nil and isReady(id)
+end
+
 function FoodNodes.start()
 	Menus.addInteractSource(interact)
 	State.Changed:Connect(onState)

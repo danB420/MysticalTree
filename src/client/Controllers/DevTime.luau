@@ -94,6 +94,10 @@ local function build(gui: ScreenGui): TextButton
 		{ label = "Ranger", run = class("Ranger") },
 		{ label = "Summoner", run = class("Summoner") },
 	})
+	group("Try every weapon", {
+		{ label = "Next", run = command("weaponStep", 1) },
+		{ label = "Previous", run = command("weaponStep", -1) },
+	})
 	group("Gifts", {
 		{ label = "1,000 gold", run = command("gold", 1000) },
 		{ label = "20 apples", run = command("food", 20) },

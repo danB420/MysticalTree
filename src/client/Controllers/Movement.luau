@@ -19,6 +19,7 @@ local PlayerConfig = require(Shared.Config.Player)
 local CombatClient = require(script.Parent.CombatClient)
 local Fx = require(script.Parent.Fx)
 local Input = require(script.Parent.Input)
+local WeaponAnim = require(script.Parent.WeaponAnim)
 
 local player = Players.LocalPlayer :: Player
 
@@ -74,7 +75,8 @@ local function afterimage(char: Model, delay: number)
 end
 
 -- The look of a dash, for our own and for other players' characters.
-local function dashFx(char: Model)
+local function dashFx(char: Model, dir: Vector3)
+	WeaponAnim.dash(char, dir)
 	local root = char:FindFirstChild("HumanoidRootPart") :: BasePart?
 	if not root then
 		return
@@ -123,7 +125,7 @@ local function dash()
 	lv.Parent = root
 	Debris:AddItem(lv, cfg.duration)
 	Debris:AddItem(att, cfg.duration)
-	dashFx(char)
+	dashFx(char, dir)
 end
 
 -- "Dodged" pop over a character whose dash made a creature hit miss.
@@ -219,7 +221,9 @@ function Movement.start()
 			return
 		end
 		if ev.t == "dashfx" and ev.target:IsA("Model") then
-			dashFx(ev.target)
+			local root = ev.target:FindFirstChild("HumanoidRootPart")
+			local ahead = if root and root:IsA("BasePart") then root.CFrame.LookVector else Vector3.zAxis
+			dashFx(ev.target, if typeof(ev.dir) == "Vector3" then ev.dir else ahead)
 		elseif ev.t == "dodge" then
 			dodgeText(ev.target)
 		end

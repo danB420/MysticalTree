@@ -9,6 +9,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local Shared = ReplicatedStorage.Shared
+local CombatConfig = require(Shared.Config.Combat)
 local PlayerConfig = require(Shared.Config.Player)
 local Classes = require(Shared.Content.Classes)
 local WeaponDefs = require(Shared.Content.Weapons)
@@ -215,6 +216,30 @@ function Progression.addXp(player: Player, amount: number)
 	Sync.push(player)
 end
 
+-- Every weapon in a fixed order (class, then rarity), for trying them out. Lent, not given: it isn't added to the
+-- save's collection.
+local CLASS_ORDER = { Warrior = 1, Mage = 2, Ranger = 3, Summoner = 4 }
+local roster: { string } = {}
+for id in WeaponDefs :: any do
+	table.insert(roster, id)
+end
+table.sort(roster, function(a: string, b: string): boolean
+	local x, y = WeaponDefs[a], WeaponDefs[b]
+	if x.class ~= y.class then
+		return CLASS_ORDER[x.class] < CLASS_ORDER[y.class]
+	end
+	local px, py = CombatConfig.RarityPower[x.rarity], CombatConfig.RarityPower[y.rarity]
+	return if px ~= py then px < py else a < b
+end)
+
+local function lendWeapon(player: Player, data: any, index: number)
+	local id = roster[(math.floor(index) - 1) % #roster + 1]
+	data.player.class = WeaponDefs[id].class
+	data.equippedWeaponId = id
+	reequip(player)
+	Bus.fire("weaponLent", player)
+end
+
 local function devCommand(player: Player, cmd: string, arg: any)
 	if not isDev() then
 		return
@@ -233,6 +258,10 @@ local function devCommand(player: Player, cmd: string, arg: any)
 		end
 	elseif cmd == "gold" then
 		Wallet.add(player, "gold", math.clamp(tonumber(arg) or 500, 1, 1e7))
+	elseif cmd == "weapon" then -- 1..28 = that one
+		lendWeapon(player, data, tonumber(arg) or 1)
+	elseif cmd == "weaponStep" then -- 1 = the next one, -1 = the one before
+		lendWeapon(player, data, (table.find(roster, data.equippedWeaponId) or 0) + (tonumber(arg) or 1))
 	elseif cmd == "resetStats" then
 		clearPoints(player, data)
 	elseif devCommands[cmd] then

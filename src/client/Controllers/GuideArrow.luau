@@ -13,6 +13,7 @@ local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage.Shared
 local Hub = require(Shared.Config.Hub)
+local VfxArt = require(Shared.Config.VfxArt)
 local Places = require(Shared.Content.Places)
 local SpawnPools = require(Shared.Content.SpawnPools)
 local State = require(script.Parent.State)
@@ -256,7 +257,7 @@ local function buildLights()
 		p.CanCollide, p.CanQuery, p.CanTouch, p.CastShadow = false, false, false, false
 		p.Transparency = 1
 		local spark = Instance.new("ParticleEmitter")
-		spark.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+		spark.Texture = VfxArt.Tex.flare
 		spark.Color = ColorSequence.new(LIGHT)
 		spark.LightEmission = 0.7
 		spark.LightInfluence = 0

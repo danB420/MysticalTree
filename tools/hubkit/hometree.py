@@ -28,7 +28,7 @@ def tex_mat(name, path, colour=True, emit=0.):
         nt.links.new(src, b.inputs['Base Color'])
         if emit: nt.links.new(src, b.inputs['Emission Color']); b.inputs['Emission Strength'].default_value = emit; b.inputs['Base Color'].default_value = (0, 0, 0, 1)
     return m
-bark_mat = lambda: tex_mat('HomeBark', FK + 'BarkTile_Color.png'); moss_mat = lambda: tex_mat('HomeMoss', OUT + '/HomeTree_Moss.png')
+bark_mat = lambda: tex_mat('HomeBark', FK.replace('pass6', 'pass7') + 'BarkTile_Color.png'); moss_mat = lambda: tex_mat('HomeMoss', OUT + '/HomeTree_Moss.png')
 
 # ---------------------------------------------------------------- bark
 def grain(P, F, N):

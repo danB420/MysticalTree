@@ -13,13 +13,15 @@ local TweenService = game:GetService("TweenService")
 local Workspace = game:GetService("Workspace")
 
 local Net = require(ReplicatedStorage.Shared.Net.Net)
+local VfxArt = require(ReplicatedStorage.Shared.Config.VfxArt)
 local CreatureView = require(script.Parent.CreatureView)
 local Fx = require(script.Parent.Fx)
 local UiKit = require(script.Parent.UiKit)
+local Vfx = require(script.Parent.Vfx)
 
 local player = Players.LocalPlayer :: Player
 local TAG = "Companion"
-local SPARKLE = "rbxasset://textures/particles/sparkles_main.dds"
+local Tex = VfxArt.Tex
 local WHITE = Color3.new(1, 1, 1)
 local HEAL = Color3.fromRGB(150, 255, 170)
 local PHANTOM = Color3.fromRGB(150, 255, 210)
@@ -105,7 +107,7 @@ local function shot(from: Vector3, to: Vector3, seconds: number, color: Color3, 
 	Debris:AddItem(orb, t + 0.02)
 end
 
--- Two or three quick claw marks across the target.
+-- Two or three quick claw marks across the target, side by side.
 local function claws(at: Vector3, from: Vector3, color: Color3, count: number)
 	local dir = at - from
 	dir = Vector3.new(dir.X, 0, dir.Z)
@@ -113,45 +115,56 @@ local function claws(at: Vector3, from: Vector3, color: Color3, count: number)
 		return
 	end
 	local face = CFrame.lookAt(at - dir.Unit * 1.4, at)
-	local tilt = rng:NextNumber(0.5, 1) * (if rng:NextNumber() < 0.5 then -1 else 1)
+	local side = if rng:NextNumber() < 0.5 then -1 else 1
+	local tilt = side * rng:NextNumber(24, 48)
 	for i = 1, count do
-		local p = ghost(color:Lerp(WHITE, 0.45), 0.1)
-		p.Size = Vector3.new(0.12, 0.3, 0.12)
-		p.CFrame = face * CFrame.Angles(0, 0, tilt) * CFrame.new((i - (count + 1) / 2) * 0.55, 0.9, 0)
-		p.Parent = Workspace
-		TweenService:Create(p, TweenInfo.new(0.09, Enum.EasingStyle.Quad), {
-			Size = Vector3.new(0.12, 2.6, 0.12),
-			CFrame = p.CFrame * CFrame.new(0, -0.9, 0),
-		}):Play()
-		TweenService
-			:Create(p, TweenInfo.new(0.14, Enum.EasingStyle.Quad, Enum.EasingDirection.In, 0, false, 0.08), {
-				Transparency = 1,
-				Size = Vector3.new(0.02, 2.6, 0.02),
-			})
-			:Play()
-		Debris:AddItem(p, 0.26)
+		local off = (i - (count + 1) / 2) * 0.75
+		task.delay((i - 1) * 0.03, function()
+			local e = Fx.emitter((face * CFrame.new(off, 0.3 + off * 0.3 * side, 0)).Position, 0.2)
+			if not e then
+				return
+			end
+			e.Texture = Tex.needle
+			e.Color = ColorSequence.new(color:Lerp(WHITE, 0.55), color)
+			e.LightEmission = 0.35
+			e.Size = NumberSequence.new(3.4, 2.4)
+			e.Transparency = NumberSequence.new(0, 1)
+			e.Lifetime = NumberRange.new(0.2)
+			e.Speed = NumberRange.new(0)
+			e.Rotation = NumberRange.new(tilt)
+			e.ZOffset = 1.2
+			e:Emit(1)
+		end)
 	end
 end
 
 -- A toxic or elemental puddle that lingers a moment on the ground.
 local function puddle(pos: Vector3, radius: number, color: Color3, seconds: number)
-	local p = ghost(color, 0.45, Enum.PartType.Cylinder)
-	p.Size = Vector3.new(0.1, 0.5, 0.5)
-	p.CFrame = CFrame.new(pos + Vector3.new(0, 0.12, 0)) * CFrame.Angles(0, 0, math.pi / 2)
-	p.Parent = Workspace
-	TweenService:Create(p, TweenInfo.new(0.22, Enum.EasingStyle.Back), {
-		Size = Vector3.new(0.1, radius * 2, radius * 2),
-	}):Play()
-	TweenService
-		:Create(
-			p,
-			TweenInfo.new(0.5, Enum.EasingStyle.Quad, Enum.EasingDirection.In, 0, false, seconds - 0.5),
-			{
-				Transparency = 1,
-			}
-		)
-		:Play()
-	Debris:AddItem(p, seconds + 0.05)
+	local at = pos + Vector3.new(0, 0.12, 0)
+	Fx.quad({
+		tex = Tex.glow,
+		cf = CFrame.new(at),
+		size = radius,
+		to = radius * 2.2,
+		color = color:Lerp(Color3.new(), 0.25),
+		life = seconds,
+		alpha = 0.85,
+		hold = 0.7,
+		emission = 0.05,
+	})
+	Fx.quad({
+		tex = Tex.ring,
+		cf = CFrame.new(at + Vector3.new(0, 0.05, 0)),
+		size = radius * 0.6,
+		to = radius * 2,
+		color = color,
+		life = seconds,
+		alpha = 0.8,
+		hold = 0.6,
+		spin = 0.3,
+		emission = 0.2,
+	})
+	Vfx.dust(pos, 6, radius * 0.8)
 end
 
 -- Numbers and words ----------------------------------------------------------------------------------------
@@ -333,7 +346,7 @@ local function dress(model: Model)
 		holder.Position = Vector3.new(0, -hip * 0.6, 0)
 		holder.Parent = root
 		local e = Instance.new("ParticleEmitter")
-		e.Texture = SPARKLE
+		e.Texture = Tex.flare
 		e.Color = ColorSequence.new(color:Lerp(WHITE, 0.25), color)
 		e.LightEmission = 0.5
 		e.LightInfluence = 0
@@ -530,7 +543,18 @@ local HANDLERS: { [string]: (any) -> () } = {
 		if typeof(ev.from) == "Vector3" and (ev.from - pos).Magnitude < 14 then
 			claws(pos, ev.from, color, if heavy then 3 else 2)
 		end
-		Fx.sparks(pos, color, if heavy then 14 else 5, if heavy then 26 else 16)
+		if heavy then
+			Vfx.impact(
+				pos,
+				pos - (if typeof(ev.from) == "Vector3" then ev.from else pos),
+				VfxArt.Default,
+				color,
+				"normal",
+				false
+			)
+		else
+			Fx.sparks(pos, color, 5, 16)
+		end
 		if mine and anchor then
 			local n = tostring(math.max(1, math.round(tonumber(ev.amount) or 1)))
 			local shade = if heavy then color:Lerp(WHITE, 0.15) else color:Lerp(WHITE, 0.55)
@@ -579,7 +603,9 @@ local HANDLERS: { [string]: (any) -> () } = {
 			return
 		end
 		Fx.groundRing(pos, radius, color, 0.4)
-		Fx.sparks(pos + Vector3.new(0, 1, 0), color, 20, 30)
+		Vfx.dust(pos, 8, radius * 0.8)
+		Vfx.flash(pos + Vector3.new(0, 1, 0), Tex.impact, color, math.min(6, radius), 0.16, 0.35)
+		Fx.sparks(pos + Vector3.new(0, 1, 0), color, 14, 30)
 		Fx.sound("hit_heavy", pos, 0.7)
 		local char = player.Character
 		local mine = rootOf(char)

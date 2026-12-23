@@ -186,7 +186,7 @@ local function slider(
 		stepBy(-0.05)
 	end, "quiet")
 	minus.AnchorPoint = Vector2.new(0, 0.5)
-	minus.Position = UDim2.new(0.42, 0, 0.5, 0)
+	minus.Position = UDim2.fromScale(0.42, 0.5)
 	minus.Size = UDim2.fromOffset(32, 32)
 	local plus = UiKit.button(f, "+", function()
 		stepBy(0.05)

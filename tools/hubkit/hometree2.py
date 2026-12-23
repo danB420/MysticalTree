@@ -162,6 +162,9 @@ def load():
     for f in ('ht_bark', 'ht_veins', 'ht_leaves'):
         with bpy.data.libraries.load(f'{OUT}/{f}.blend') as (a, b): b.objects = [o for o in a.objects if (f != 'ht_veins' or o.startswith('Vein'))]
         for o in b.objects: bpy.context.collection.objects.link(o); obs.append(o)
+    for i in bpy.data.images:                                                     # the blends may carry older pictures
+        if 'BarkTile_Color' in i.name: i.filepath = FK.replace('pass6', 'pass7') + 'BarkTile_Color.png'; i.reload()
+        if i.name.startswith('LeafAtlas'): i.unpack(method='REMOVE') if i.packed_file else None; i.filepath = W + '/LeafAtlas.png'; i.reload()
     return {o.name.split('.')[0]: o for o in obs}
 def pack():
     fresh(); O = load(); out = {}; m = []

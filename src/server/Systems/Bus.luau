@@ -18,6 +18,7 @@ export type EventName =
 	| "chestOpened" -- player, chestId, weaponId
 	| "weaponUpgraded" -- player, weaponId, stars
 	| "weaponEquipped" -- player, weaponId
+	| "weaponLent" -- player (test tools only: a weapon to try, ready at once)
 	| "stationed" -- player, count
 	| "incomeCollected" -- player, gold
 	| "discovered" -- player, placeId

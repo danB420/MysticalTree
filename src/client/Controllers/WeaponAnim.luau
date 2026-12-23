@@ -1,320 +1,79 @@
 --!strict
--- Procedural weapon poses for every player's R15 character: how each weapon type is carried, drawn, swung and
--- cast. Joint transforms are written after the Animator each frame (PreSimulation) and blended over whatever
--- the default animations are doing, so walking, jumping and the controller library keep working. Local only.
--- Works with Motor6D and AnimationConstraint joints alike; a joint that is missing is simply skipped.
+-- Animates every player's R15 body: movement, the stance of the weapon in hand, attacks, abilities, a drawn bow.
+-- The poses come from shared/Anim (PlayerMotion = moving, WeaponSets = one set per weapon type, PlayerAnimator = how
+-- they lie over each other, PlayerRig = joints for any body). This module reads what each character is doing, keeps
+-- one animator per character and writes the joints in every simulation step. Local only, nothing is replicated.
 --
--- CombatClient calls it: WeaponAnim.basic / signature / play for one-shot moves, WeaponAnim.hold while a bow is
--- drawn or a heavy blow is charged, WeaponAnim.freeze for hit-stop.
+-- CombatClient calls it: WeaponAnim.basic / signature for one-shot moves, WeaponAnim.hold while a bow is drawn or a
+-- heavy blow is charged, WeaponAnim.freeze for hit-stop, WeaponAnim.arrowTip for where a shot leaves. Movement calls
+-- WeaponAnim.dash.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
-local WeaponDefs = require(ReplicatedStorage.Shared.Content.Weapons)
+local Shared = ReplicatedStorage.Shared
+local PlayerAnimator = require(Shared.Anim.PlayerAnimator)
+local PlayerMotion = require(Shared.Anim.PlayerMotion)
+local PlayerRig = require(Shared.Anim.PlayerRig)
+local Pose = require(Shared.Anim.Pose)
+local WeaponDefs = require(Shared.Content.Weapons)
+local WeaponSets = require(Shared.Anim.WeaponSets)
+local BowString = require(script.Parent.BowString)
 
 local MAX_DIST = 160
-local BLEND_IN = 0.045
-local BLEND_OUT = 0.16
-local HOLD_BLEND = 14 -- how fast a hold pose fades in and out (1/s)
+local PALM = CFrame.new(0, -0.2, 0)
+local ALONG = CFrame.Angles(math.rad(-90), 0, 0) -- PALM * ALONG = how Systems/Weapons puts a weapon into the hand
+local BOLT = Vector3.new(0, 0.68, -1.95) -- head of the bolt on a crossbow
+local SPINS_PER_SECOND = 1.9
 
-type JointName = "rs" | "re" | "rw" | "ls" | "le" | "lw" | "waist" | "neck" | "root"
-type Pose = { [string]: CFrame }
-type Key = { t: number, pose: Pose }
-type Move = { len: number, keys: { Key }, turns: number? }
-type Playing = { move: Move, start: number, len: number, pitch: number }
 type Joint = { inst: any, base: CFrame, written: CFrame? }
 type Rig = {
 	char: Model,
+	root: BasePart?,
 	joints: { [string]: Joint },
-	nextLook: number, -- when to look for missing joints again
+	dims: PlayerRig.Dims?,
+	nextLook: number,
 	complete: boolean,
-	playing: Playing?,
-	hold: string?,
-	holdAmount: number,
-	holdWeight: number,
-	lastHold: string?,
+	animator: PlayerAnimator.Animator,
+	input: PlayerMotion.Input,
+	transforms: PlayerRig.Transforms,
+	weaponId: string?,
+	kind: string?,
+	comboWeapon: boolean,
+	facing: number,
 	frozenUntil: number,
-	phase: number,
+	variant: number, -- quick shots take turns between their versions
+	own: number, -- 0..1: how much of the body is ours; 0 while climbing, swimming or in an emote
+	nextTracks: number,
+	yields: boolean,
+	active: boolean,
+	bow: BowString.Bow?,
+	weld: Weld?, -- hand to weapon, made by the server
+	grip: CFrame, -- how the weapon is turned in the fist at the moment
 }
 
 local WeaponAnim = {}
 local rigs: { [Model]: Rig } = {}
 
--- Poses --------------------------------------------------------------------------------------------------
--- Angles in degrees. Arms: pitch 0 = hanging, 90 = straight ahead, 180 = up; yaw turns the raised arm to the
--- left (+) or right (-). A weapon points forward at a total arm + elbow + wrist pitch of 0 and up at 90.
-
-local rad = math.rad
-
-local function arm(pitch: number, yaw: number?): CFrame
-	return CFrame.Angles(0, rad(yaw or 0), 0) * CFrame.Angles(rad(pitch), 0, 0)
-end
-
-local function bend(deg: number): CFrame
-	return CFrame.Angles(rad(deg), 0, 0)
-end
-
--- lean: + backwards, - forwards; turn: + left, - right
-local function torso(turn: number, lean: number?): CFrame
-	return CFrame.Angles(0, rad(turn), 0) * CFrame.Angles(rad(lean or 0), 0, 0)
-end
-
--- Right arm (shoulder pitch, yaw, elbow, wrist) and torso.
-local function oneHand(p: number, yaw: number, e: number, w: number, turn: number, lean: number?): Pose
-	return {
-		rs = arm(p, yaw),
-		re = bend(e),
-		rw = bend(w),
-		waist = torso(turn, lean),
-		neck = torso(-turn * 0.7),
-	}
-end
-
--- The same with the left hand following the grip.
-local function twoHand(p: number, yaw: number, e: number, w: number, turn: number, lean: number?): Pose
-	local pose = oneHand(p, yaw, e, w, turn, lean)
-	pose.ls = arm(p * 0.95, math.clamp(yaw - 38, -75, 30))
-	pose.le = bend(math.max(12, e * 0.9))
-	return pose
-end
-
-local function move(len: number, ...: any): Move
-	local list = { ... }
-	local keys: { Key } = {}
-	for i = 1, #list, 2 do
-		table.insert(keys, { t = list[i], pose = list[i + 1] })
-	end
-	return { len = len, keys = keys }
-end
-
-local BOW_AIM: Pose = {
-	ls = arm(90, 52),
-	le = bend(2),
-	lw = bend(0),
-	rs = arm(86, 38),
-	re = bend(35),
-	waist = torso(-50),
-	neck = torso(45),
-}
-local BOW_FULL: Pose = {
-	ls = arm(90, 52),
-	le = bend(0),
-	lw = bend(0),
-	rs = arm(88, -52),
-	re = bend(128),
-	waist = torso(-56, 4),
-	neck = torso(50),
-}
-local BOW_LOOSED: Pose = {
-	ls = arm(92, 50),
-	le = bend(4),
-	lw = bend(0),
-	rs = arm(84, -88),
-	re = bend(70),
-	waist = torso(-52, 3),
-	neck = torso(48),
-}
-
-local MOVES: { [string]: Move } = {
-	-- one hand
-	slash_left = move(
-		0.36,
-		0,
-		oneHand(82, -72, 45, -35, -28),
-		0.4,
-		oneHand(78, 58, 6, -74, 26),
-		1,
-		oneHand(60, 50, 20, -60, 14)
-	),
-	slash_right = move(
-		0.36,
-		0,
-		oneHand(82, 68, 40, -40, 26),
-		0.4,
-		oneHand(78, -62, 6, -74, -26),
-		1,
-		oneHand(60, -50, 20, -60, -12)
-	),
-	overhead = move(
-		0.44,
-		0,
-		oneHand(168, -12, 60, -20, -14, 8),
-		0.38,
-		oneHand(52, 14, 4, -72, 14, -18),
-		1,
-		oneHand(46, 14, 12, -62, 8, -8)
-	),
-	stab = move(
-		0.26,
-		0,
-		oneHand(38, -14, 105, -130, -26),
-		0.35,
-		oneHand(90, 10, 2, -86, 28, -5),
-		1,
-		oneHand(62, 4, 40, -90, 6)
-	),
-	stab_low = move(
-		0.26,
-		0,
-		oneHand(30, -40, 100, -115, -30),
-		0.35,
-		oneHand(74, 30, 4, -72, 26, -8),
-		1,
-		oneHand(50, 20, 40, -80, 6)
-	),
-	-- two hands
-	heavy_left = move(
-		0.56,
-		0,
-		twoHand(88, -78, 40, -40, -42, 4),
-		0.42,
-		twoHand(74, 66, 6, -74, 40, -6),
-		1,
-		twoHand(58, 56, 20, -62, 20)
-	),
-	heavy_right = move(
-		0.56,
-		0,
-		twoHand(88, 72, 40, -40, 40, 4),
-		0.42,
-		twoHand(74, -66, 6, -74, -40, -6),
-		1,
-		twoHand(58, -54, 20, -62, -20)
-	),
-	slam = move(
-		0.6,
-		0,
-		twoHand(172, 4, 55, -15, 0, 16),
-		0.36,
-		twoHand(44, 14, 2, -66, 0, -28),
-		0.7,
-		twoHand(44, 14, 2, -66, 0, -26),
-		1,
-		twoHand(40, 12, 14, -54, 0, -10)
-	),
-	-- casting
-	flick = move(
-		0.32,
-		0,
-		oneHand(118, -14, 62, -70, -10),
-		0.35,
-		oneHand(88, 6, 4, -80, 14),
-		1,
-		oneHand(66, 4, 24, -80, 6)
-	),
-	push = move(
-		0.46,
-		0,
-		twoHand(46, -4, 82, -30, -12, 4),
-		0.35,
-		twoHand(84, 12, 6, -6, 12, -8),
-		1,
-		twoHand(58, 8, 34, -4, 4)
-	),
-	raise = move(
-		0.7,
-		0,
-		twoHand(70, 0, 40, -20, 0),
-		0.3,
-		twoHand(164, 8, 8, -82, 0, 10),
-		0.75,
-		twoHand(166, 8, 8, -84, 0, 12),
-		1,
-		twoHand(80, 6, 20, -30, 0)
-	),
-	raise_one = move(
-		0.6,
-		0,
-		oneHand(80, 0, 40, -30, 0),
-		0.3,
-		oneHand(170, -6, 6, -86, 0, 9),
-		0.75,
-		oneHand(170, -6, 6, -86, 0, 10),
-		1,
-		oneHand(80, 0, 30, -40, 0)
-	),
-	channel = move(1, 0, twoHand(82, 8, 6, -82, 8, -6), 1, twoHand(84, 8, 6, -84, 6, -8)),
-	-- shooting
-	loose = move(0.34, 0, BOW_FULL, 0.25, BOW_LOOSED, 1, BOW_AIM),
-	loose_quick = move(0.42, 0, BOW_AIM, 0.2, BOW_FULL, 0.45, BOW_LOOSED, 1, BOW_AIM),
-	recoil = move(
-		0.6,
-		0,
-		twoHand(84, 12, 4, -84, 8),
-		0.14,
-		twoHand(94, 12, 14, -88, 4, 5),
-		0.32,
-		twoHand(85, 12, 5, -85, 8),
-		0.46,
-		twoHand(94, 12, 14, -88, 4, 5),
-		0.64,
-		twoHand(85, 12, 5, -85, 8),
-		0.78,
-		twoHand(93, 12, 12, -88, 4, 5),
-		1,
-		twoHand(84, 12, 6, -84, 8)
-	),
-	-- skull: held out, and lifted high
-	present = move(
-		0.42,
-		0,
-		oneHand(40, -6, 80, -30, -8),
-		0.35,
-		oneHand(86, 4, 6, 0, 14, -4),
-		1,
-		oneHand(60, 0, 34, -4, 4)
-	),
-	exalt = move(
-		1,
-		0,
-		oneHand(70, 0, 40, -20, 0),
-		0.22,
-		oneHand(166, -8, 4, -80, 0, 12),
-		0.8,
-		oneHand(168, -8, 4, -82, 0, 12),
-		1,
-		oneHand(80, 0, 30, -20, 0)
-	),
-	-- body turns with the weapon held out
-	spin = move(1, 0, twoHand(80, -70, 6, -80, -20), 1, twoHand(80, -70, 6, -80, -20)),
-}
-MOVES.spin.turns = 2
-
--- Poses that last while a button is held (amount 0..1 runs from the first to the second).
-local HOLDS: { [string]: { Pose } } = {
-	bow = { BOW_AIM, BOW_FULL },
-	charge_one = { oneHand(110, -30, 60, -40, -16, 3), oneHand(158, -26, 70, -30, -24, 8) },
-	charge_two = { twoHand(100, -50, 50, -40, -26, 3), twoHand(160, -12, 62, -18, -16, 14) },
-}
-
--- How each weapon type is carried when nothing is happening (only the listed joints are touched).
-local CARRY: { [string]: { pose: Pose, weight: number } } = {
-	axe = { pose = { re = bend(38), rw = bend(8) }, weight = 0.8 },
-	mace = { pose = { re = bend(38), rw = bend(8) }, weight = 0.8 },
-	greatsword = { pose = { rs = arm(6, -8), re = bend(72), rw = bend(24) }, weight = 0.85 },
-	staff = { pose = { rs = arm(12, -10), re = bend(74), rw = bend(0) }, weight = 0.85 },
-	warstaff = { pose = { rs = arm(12, -10), re = bend(74), rw = bend(0) }, weight = 0.85 },
-	bow = { pose = { le = bend(22) }, weight = 0.7 },
-	greatbow = { pose = { ls = arm(4, 10), le = bend(38) }, weight = 0.8 },
-	crossbow = { pose = { re = bend(58), rw = bend(-46) }, weight = 0.8 },
-	skull = { pose = { rs = arm(18, -6), re = bend(66), rw = bend(4) }, weight = 0.95 },
-}
-
-local HEAVY_TYPES = { axe = true, mace = true, greatsword = true, warstaff = true }
-
 -- Rigs ---------------------------------------------------------------------------------------------------
 
-local PARTS: { [string]: { part: string, joint: string } } = {
-	rs = { part = "RightUpperArm", joint = "RightShoulder" },
-	re = { part = "RightLowerArm", joint = "RightElbow" },
-	rw = { part = "RightHand", joint = "RightWrist" },
-	ls = { part = "LeftUpperArm", joint = "LeftShoulder" },
-	le = { part = "LeftLowerArm", joint = "LeftElbow" },
-	lw = { part = "LeftHand", joint = "LeftWrist" },
-	waist = { part = "UpperTorso", joint = "Waist" },
-	neck = { part = "Head", joint = "Neck" },
-	root = { part = "LowerTorso", joint = "Root" },
+local JOINTS: { [string]: string } = { -- joint -> the part that carries it
+	Root = "LowerTorso",
+	Waist = "UpperTorso",
+	Neck = "Head",
+	LeftShoulder = "LeftUpperArm",
+	LeftElbow = "LeftLowerArm",
+	LeftWrist = "LeftHand",
+	RightShoulder = "RightUpperArm",
+	RightElbow = "RightLowerArm",
+	RightWrist = "RightHand",
+	LeftHip = "LeftUpperLeg",
+	LeftKnee = "LeftLowerLeg",
+	LeftAnkle = "LeftFoot",
+	RightHip = "RightUpperLeg",
+	RightKnee = "RightLowerLeg",
+	RightAnkle = "RightFoot",
 }
 
 local function isJoint(i: Instance?): boolean
@@ -333,21 +92,26 @@ local function findJoint(char: Model, part: string, name: string): Instance?
 	return p:FindFirstChildWhichIsA("Motor6D") or p:FindFirstChildWhichIsA("AnimationConstraint")
 end
 
+-- Joints and proportions; looked up again while limbs are still missing (streaming, a new outfit).
 local function look(rig: Rig, now: number)
-	rig.nextLook = now + 1
+	rig.nextLook = now + 0.5
 	rig.complete = true
-	for key, where in PARTS do
-		local j = rig.joints[key]
+	for name, part in JOINTS do
+		local j = rig.joints[name]
 		if not j or not j.inst.Parent then
-			local inst = findJoint(rig.char, where.part, where.joint)
+			local inst = findJoint(rig.char, part, name)
 			if inst then
-				rig.joints[key] = { inst = inst, base = CFrame.identity, written = nil }
+				rig.joints[name] = { inst = inst, base = CFrame.identity, written = nil }
 			else
-				rig.joints[key] = nil
+				rig.joints[name] = nil :: any
 				rig.complete = false
 			end
 		end
 	end
+	local root = rig.char:FindFirstChild("HumanoidRootPart")
+	rig.root = if root and root:IsA("BasePart") then root else nil
+	rig.dims = PlayerRig.measure(rig.char)
+	rig.complete = rig.complete and rig.dims ~= nil and rig.root ~= nil
 end
 
 local function rigOf(char: Model): Rig
@@ -355,47 +119,112 @@ local function rigOf(char: Model): Rig
 	if not rig then
 		rig = {
 			char = char,
+			root = nil,
 			joints = {},
+			dims = nil,
 			nextLook = 0,
 			complete = false,
-			playing = nil,
-			hold = nil,
-			holdAmount = 0,
-			holdWeight = 0,
-			lastHold = nil,
+			animator = PlayerAnimator.new(math.random() * 60),
+			input = { right = 0, forward = 0, up = 0, yawRate = 0, grounded = true },
+			transforms = {},
+			weaponId = nil,
+			kind = nil,
+			comboWeapon = false,
+			facing = 0,
 			frozenUntil = 0,
-			phase = math.random() * 6,
+			variant = 0,
+			own = 1,
+			nextTracks = 0,
+			yields = false,
+			active = false,
+			bow = nil,
+			weld = nil,
+			grip = CFrame.identity,
 		} :: Rig
 		rigs[char] = rig
 	end
 	return rig
 end
 
--- Playing ------------------------------------------------------------------------------------------------
-
-local function ease(t: number): number
-	return 1 - (1 - t) * (1 - t)
-end
-
-local function sample(m: Move, t: number, joint: string): CFrame?
-	local keys = m.keys
-	local prev = keys[1]
-	for i = 2, #keys do
-		local k = keys[i]
-		if t <= k.t then
-			local a, b = prev.pose[joint], k.pose[joint]
-			if not a or not b then
-				return a or b
-			end
-			return a:Lerp(b, ease((t - prev.t) / math.max(k.t - prev.t, 1e-3)))
-		end
-		prev = k
+-- The weapon can change at any moment, also between two steps.
+local function syncWeapon(rig: Rig)
+	local id = rig.char:GetAttribute("WeaponId")
+	if id ~= rig.weaponId then
+		rig.weaponId = if type(id) == "string" then id else nil
+		local def = WeaponDefs[tostring(id)]
+		rig.kind = if def then def.weaponType else nil
+		rig.comboWeapon = def ~= nil and def.comboMultipliers ~= nil
+		PlayerAnimator.setWeapon(rig.animator, rig.kind)
 	end
-	return prev.pose[joint]
 end
 
--- Current value of a joint as the Animator left it. If nothing animated it this frame it still holds what we
--- wrote last time, and then the pose underneath is the remembered one.
+local function drop(rig: Rig)
+	if rig.bow then
+		BowString.destroy(rig.bow)
+		rig.bow = nil
+	end
+end
+
+-- What the character is doing ---------------------------------------------------------------------------
+
+-- Climbing, swimming, sitting and emotes keep the animation the engine plays for them.
+local function yields(char: Model): boolean
+	local hum = char:FindFirstChildOfClass("Humanoid")
+	local animator = hum and hum:FindFirstChildOfClass("Animator")
+	if not hum or not animator then
+		return false
+	end
+	if hum.Sit then
+		return true
+	end
+	for _, track in animator:GetPlayingAnimationTracks() do
+		if track.WeightTarget > 0.3 and track.Speed ~= 0 then
+			local name = string.lower(track.Name)
+			local source = track.Animation
+			if source then
+				name ..= string.lower(source.Name)
+			end
+			if
+				string.find(name, "climb", 1, true)
+				or string.find(name, "swim", 1, true)
+				or string.find(name, "emote", 1, true)
+			then
+				return true
+			end
+		end
+	end
+	return false
+end
+
+local groundParams = RaycastParams.new()
+groundParams.FilterType = Enum.RaycastFilterType.Exclude
+groundParams.RespectCanCollide = true
+
+local function grounded(root: BasePart, dims: PlayerRig.Dims, up: number): boolean
+	if up > 14 then
+		return false
+	end
+	groundParams.FilterDescendantsInstances = { root.Parent :: Instance }
+	local hit = workspace:Spherecast(root.Position, 0.8, Vector3.new(0, dims.sole + 0.1, 0), groundParams)
+	return hit ~= nil
+end
+
+local function readInput(rig: Rig, root: BasePart, dims: PlayerRig.Dims, dt: number)
+	local input = rig.input
+	local v = root.CFrame:VectorToObjectSpace(root.AssemblyLinearVelocity)
+	input.right, input.forward, input.up = v.X, -v.Z, root.AssemblyLinearVelocity.Y
+	local f = root.CFrame.LookVector
+	local facing = math.atan2(-f.X, -f.Z)
+	local turned = (facing - rig.facing + math.pi) % (math.pi * 2) - math.pi
+	rig.facing = facing
+	input.yawRate = if math.abs(turned) > 0.6 then 0 else turned / dt -- a snap towards a target is not a turn
+	input.grounded = grounded(root, dims, input.up)
+end
+
+-- Joints -------------------------------------------------------------------------------------------------
+
+-- What the engine's own animation left in the joint. If nothing animated it this step it still holds what we wrote,
+-- and then the pose underneath is the remembered one.
 local function readBase(j: Joint): CFrame
 	local current = j.inst.Transform :: CFrame
 	if j.written and current == j.written then
@@ -405,218 +234,265 @@ local function readBase(j: Joint): CFrame
 	return current
 end
 
-local ARMS: { [string]: boolean } = { rs = true, ls = true }
-
-local function weaponType(char: Model): string?
-	local def = WeaponDefs[tostring(char:GetAttribute("WeaponId"))]
-	return if def then def.weaponType else nil
-end
-
-local function update(rig: Rig, now: number, dt: number)
-	local carry = CARRY[weaponType(rig.char) or ""]
-	local playing = rig.playing
-	local t, weight, turns = 0, 0, 0
-	if playing then
-		local age = now - playing.start
-		if age >= playing.len then
-			rig.playing = nil
-			playing = nil
-		else
-			t = age / playing.len
-			weight = math.min(1, age / BLEND_IN, (playing.len - age) / BLEND_OUT)
-			turns = (playing.move.turns or 0) * t
-		end
+-- Wrists bend only so far, so the weapon also turns in the fist. Only here: the server's weld stays as it is.
+-- Not to be called in a simulation step: the engine refuses to change a weld there.
+local function regrip(rig: Rig)
+	local weld = rig.weld
+	if not weld or not weld.Parent or not weld.Part1 or not weld.Part1.Parent then
+		local model = rig.char:FindFirstChild("Weapon")
+		weld = (model and model:FindFirstChild("HandGrip", true)) :: Weld?
+		rig.weld = weld
 	end
-	local want = if rig.hold then 1 else 0
-	rig.holdWeight += (want - rig.holdWeight) * math.min(1, dt * HOLD_BLEND)
-	local hold = if rig.holdWeight > 0.02 and rig.lastHold then HOLDS[rig.lastHold] else nil
-	for key, j in rig.joints do
-		if not j.inst.Parent then
-			continue
-		end
-		local base = readBase(j)
-		local value = base
-		local touched = false
-		if carry and carry.pose[key] then
-			local pose = carry.pose[key]
-			if key == "re" then
-				pose *= CFrame.Angles(math.sin(now * 1.6 + rig.phase) * 0.04, 0, 0) -- never quite still
-			end
-			value = value:Lerp(pose, carry.weight)
-			touched = true
-		end
-		if hold and hold[1][key] and hold[2][key] then
-			value = value:Lerp(hold[1][key]:Lerp(hold[2][key], rig.holdAmount), rig.holdWeight)
-			touched = true
-		end
-		if playing then
-			local pose = sample(playing.move, t, key)
-			if pose then
-				if ARMS[key] and playing.pitch ~= 0 then
-					pose = CFrame.Angles(playing.pitch, 0, 0) * pose -- raise the arms towards the target
-				end
-				value = value:Lerp(pose, weight)
-				touched = true
-			elseif key == "root" and turns ~= 0 then
-				value *= CFrame.Angles(0, -turns * math.pi * 2, 0)
-				touched = true
-			end
-		end
-		if touched or j.written then
-			j.inst.Transform = value
-			j.written = if touched then j.inst.Transform else nil
-		end
+	if weld then
+		weld.C0 = PALM * rig.grip * ALONG
 	end
 end
 
--- Plays a move. `seconds` stretches it, `pitch` (radians) tilts the arms up or down.
-function WeaponAnim.play(char: Instance?, name: string, seconds: number?, pitch: number?)
-	local m = MOVES[name]
-	if not m or not char or not char:IsA("Model") then
+-- The weapon as it lies in the hand: +Y along the blade, shaft or barrel's grip.
+local function inHand(rig: Rig, hand: BasePart): CFrame
+	return hand.CFrame * PALM * rig.grip * ALONG
+end
+
+local function animate(rig: Rig, now: number, dt: number)
+	local root, dims = rig.root :: BasePart, rig.dims :: PlayerRig.Dims
+	syncWeapon(rig)
+	if now >= rig.nextTracks then
+		rig.nextTracks = now + 0.15
+		rig.yields = yields(rig.char)
+	end
+	rig.own = math.clamp(rig.own + (if rig.yields then -dt else dt) / 0.18, 0, 1)
+	readInput(rig, root, dims, dt)
+	local pose = PlayerAnimator.update(rig.animator, rig.input, dt, now < rig.frozenUntil)
+	if rig.own <= 0 then
+		for _, j in rig.joints do
+			j.written = nil
+		end
+		rig.grip = CFrame.identity
 		return
 	end
-	rigOf(char).playing = {
-		move = m,
-		start = os.clock(),
-		len = math.max(0.12, seconds or m.len),
-		pitch = math.clamp(pitch or 0, -0.9, 0.9),
-	}
+	local transforms = PlayerRig.solve(dims, pose, rig.transforms)
+	local own = Pose.smooth(rig.own)
+	for name, j in rig.joints do
+		local value = transforms[name]
+		if value and j.inst.Parent then
+			local base = readBase(j)
+			j.inst.Transform = if own < 1 then base:Lerp(value, own) else value
+			j.written = j.inst.Transform
+		end
+	end
+	local grip = transforms.Grip
+	rig.grip = if own < 1 then CFrame.new():Lerp(grip, own) else grip
 end
 
--- A held pose: "bow", "charge_one", "charge_two"; nil lets go. amount 0..1.
-function WeaponAnim.hold(char: Instance?, name: string?, amount: number?)
-	if not char or not char:IsA("Model") then
-		return
+-- The game's side ----------------------------------------------------------------------------------------
+
+local function present(char: Instance?): Model?
+	return if char and char:IsA("Model") then char else nil
+end
+
+-- A held attack: "bow" draws, "charge_one" / "charge_two" wind up a heavy blow; nil lets go. amount 0..1, `toward`
+-- = the direction it aims in (world space): the upper body turns there while the legs run on.
+function WeaponAnim.hold(who: Instance?, name: string?, amount: number?, toward: Vector3?)
+	local char = present(who)
+	if char then
+		local rig = rigOf(char)
+		syncWeapon(rig)
+		local pitch, yaw: number? = nil, nil
+		local root = rig.root
+		if toward and root then
+			local v = root.CFrame:VectorToObjectSpace(toward)
+			pitch = math.deg(math.atan2(v.Y, math.sqrt(v.X * v.X + v.Z * v.Z)))
+			yaw = math.deg(math.atan2(-v.X, -v.Z))
+		end
+		PlayerAnimator.hold(rig.animator, name ~= nil, amount, pitch, yaw)
 	end
-	local rig = rigOf(char)
-	rig.hold = name
-	rig.lastHold = name or rig.lastHold
-	rig.holdAmount = math.clamp(amount or rig.holdAmount, 0, 1)
 end
 
 -- Hit-stop: the pose stands still for a moment.
-function WeaponAnim.freeze(char: Instance?, seconds: number)
-	if char and char:IsA("Model") then
+function WeaponAnim.freeze(who: Instance?, seconds: number)
+	local char = present(who)
+	if char then
 		rigOf(char).frozenUntil = os.clock() + seconds
 	end
 end
 
--- The basic attack of this character's weapon. `interval` = time until the next one can come.
+-- A dash towards a direction in world space.
+function WeaponAnim.dash(who: Instance?, direction: Vector3)
+	local char = present(who)
+	local root = char and char:FindFirstChild("HumanoidRootPart")
+	if char and root and root:IsA("BasePart") then
+		local v = root.CFrame:VectorToObjectSpace(direction)
+		PlayerMotion.dash(rigOf(char).animator.mind, v.X, -v.Z)
+	end
+end
+
+-- How many feet this character has put down so far; nil while it isn't animated here.
+function WeaponAnim.steps(char: Model): number?
+	local rig = rigs[char]
+	return if rig and rig.active and rig.own > 0.5 then rig.animator.mind.steps else nil
+end
+
+-- The basic attack of this character's weapon. `interval` = time until the next one can come, `pitch` in radians.
 function WeaponAnim.basic(
-	char: Instance?,
+	who: Instance?,
 	combo: number,
 	last: boolean,
 	heavy: boolean,
 	interval: number,
 	pitch: number?
 )
-	if not char or not char:IsA("Model") then
+	local char = present(who)
+	if not char then
 		return
 	end
-	local kind = weaponType(char) or "sword"
-	local left = combo % 2 == 1
-	local name: string
-	if kind == "sword" then
-		name = if last or heavy then "overhead" elseif left then "slash_left" else "slash_right"
-	elseif kind == "dagger" then
-		name = if heavy then "overhead" elseif last then "stab" elseif left then "slash_left" else "stab_low"
-	elseif kind == "mace" then
-		name = if last or heavy then "slam" else "heavy_left"
-	elseif kind == "axe" or kind == "greatsword" or kind == "warstaff" then
-		name = if heavy then "slam" elseif left then "heavy_left" else "heavy_right"
-	elseif kind == "wand" then
-		name = "flick"
-	elseif kind == "staff" then
-		name = "push"
-	elseif kind == "crossbow" then
-		name = "recoil"
-	elseif kind == "skull" then
-		name = "present"
-	else
-		name = if char == (Players.LocalPlayer :: Player).Character then "loose" else "loose_quick"
+	local rig = rigOf(char)
+	syncWeapon(rig)
+	local set = rig.animator.set
+	if not set then
+		return
 	end
-	local len = MOVES[name].len
-	-- quick attackers (daggers, high Agility) get shorter moves, so the next one never cuts them off early
-	WeaponAnim.play(char, name, math.clamp(len, 0.16, math.max(0.16, interval * 1.15)), pitch)
+	local list = set.combo
+	local act: WeaponSets.Action
+	if set.string then
+		-- our own bow was drawn already, of another player's shot only the end is known
+		act = if rig.animator.holding or rig.animator.holdWeight > 0.4 then list[1] else list[2]
+	elseif heavy then
+		act = set.heavy or list[#list]
+	elseif last then
+		act = list[#list]
+	elseif rig.comboWeapon then
+		act = list[(combo - 1) % #list + 1]
+	else -- weapons without a combo take turns between their versions
+		rig.variant = rig.variant % #list + 1
+		act = list[rig.variant]
+	end
+	-- quick attackers get shorter moves, so the next one never cuts them off early
+	local seconds = math.clamp(act.len, 0.16, math.max(0.16, interval * 1.6))
+	PlayerAnimator.play(rig.animator, act, seconds, math.deg(pitch or 0))
 end
 
--- The signature of a weapon, by ability kind.
-function WeaponAnim.signature(char: Instance?, abilityKind: string, seconds: number?, pitch: number?)
-	if not char or not char:IsA("Model") then
+-- The signature of a weapon, by ability kind. `seconds` = how long a beam or a whirl goes on.
+function WeaponAnim.signature(who: Instance?, abilityKind: string, seconds: number?, pitch: number?)
+	local char = present(who)
+	if not char then
 		return
 	end
-	local kind = weaponType(char) or "sword"
-	local two = HEAVY_TYPES[kind] or kind == "staff"
-	if abilityKind == "Lunge" then
-		WeaponAnim.play(char, "stab", 0.3)
-	elseif abilityKind == "Spin" then
-		WeaponAnim.play(char, "spin", seconds or 1)
-	elseif abilityKind == "Blink" then
-		WeaponAnim.play(char, "stab", 0.34)
-	elseif abilityKind == "Quake" or abilityKind == "Toll" then
-		WeaponAnim.play(char, "slam", seconds or 0.6)
-	elseif abilityKind == "Bough" then
-		WeaponAnim.play(char, "raise", 1)
-	elseif abilityKind == "Beam" then
-		WeaponAnim.play(char, "channel", seconds or 2, pitch)
-	elseif abilityKind == "Rally" then
-		WeaponAnim.play(char, "exalt")
-	elseif abilityKind == "Volley" or abilityKind == "Swarm" then
-		WeaponAnim.play(char, "recoil", seconds or 0.8, pitch)
-	elseif
-		abilityKind == "Pierce"
-		or abilityKind == "Chain"
-		or abilityKind == "Plant"
-		or abilityKind == "Skystrike"
-	then
-		WeaponAnim.play(char, "loose_quick", 0.5, if abilityKind == "Skystrike" then 0.8 else pitch)
-	elseif abilityKind == "Echo" or abilityKind == "Orbit" then
-		WeaponAnim.play(char, "raise_one", 0.7)
-	elseif abilityKind == "Orb" then
-		WeaponAnim.play(char, "push", 0.7)
-	else -- Burst, Bloom, Cloud, Vortex, Rain
-		WeaponAnim.play(char, if two then "raise" else "raise_one", 0.65)
+	local rig = rigOf(char)
+	syncWeapon(rig)
+	local set = rig.animator.set
+	if not set then
+		return
+	end
+	local act = set.signature[abilityKind] or set.heavy or set.combo[#set.combo]
+	local lasts = act.loop ~= nil or abilityKind == "Spin"
+	local len = if lasts and seconds then seconds else act.len
+	local turns = if abilityKind == "Spin" then math.max(1, math.round(len * SPINS_PER_SECOND)) else 0
+	PlayerAnimator.play(rig.animator, act, len, math.deg(pitch or 0), turns)
+end
+
+-- Where a shot leaves a bow or crossbow: the head of the arrow on the string, or of the bolt. nil for other weapons.
+function WeaponAnim.arrowTip(who: Instance?): Vector3?
+	local char = present(who)
+	local rig = char and rigs[char]
+	if not char or not rig then
+		return nil
+	end
+	if rig.kind == "crossbow" then
+		local hand = char:FindFirstChild("RightHand")
+		return if hand and hand:IsA("BasePart") then inHand(rig, hand) * BOLT else nil
+	end
+	local bow = rig.bow
+	if bow and bow.loosed < 0.3 then
+		return bow.tip
+	end
+	local hand = if rig.animator.set and rig.animator.set.string then char:FindFirstChild("LeftHand") else nil
+	return if hand and hand:IsA("BasePart") then inHand(rig, hand) * Vector3.new(0, 0.16, -1) else nil
+end
+
+-- Every step -----------------------------------------------------------------------------------------------
+
+local function step(dt: number)
+	local cam = workspace.CurrentCamera
+	if not cam or dt <= 0 then
+		return
+	end
+	local eye = cam.CFrame.Position
+	local now = os.clock()
+	for _, p in Players:GetPlayers() do
+		local char = p.Character
+		local hum = char and char:FindFirstChildOfClass("Humanoid")
+		if not char or not hum then
+			continue
+		end
+		local rig = rigOf(char)
+		local first = rig.joints.RightShoulder
+		if rig.complete and not (first and first.inst.Parent) then
+			rig.complete = false -- limbs streamed out or were rebuilt
+		end
+		if not rig.complete and now >= rig.nextLook then
+			look(rig, now)
+		end
+		local root = rig.root
+		rig.active = rig.complete
+			and root ~= nil
+			and hum.Health > 0
+			and (root.Position - eye).Magnitude < MAX_DIST
+		if rig.active then
+			animate(rig, now, dt)
+		else
+			for _, j in rig.joints do
+				j.written = nil
+			end
+		end
+	end
+	for char, rig in rigs do
+		if not char.Parent then
+			drop(rig)
+			rigs[char] = nil
+		end
+	end
+end
+
+-- Weapons, strings and arrows follow the hands, once these are where they belong this frame.
+local function draw(dt: number)
+	for char, rig in rigs do
+		if rig.active then
+			regrip(rig)
+		end
+		local model = if rig.active
+				and rig.animator.set
+				and rig.animator.set.string
+			then char:FindFirstChild("Weapon")
+			else nil
+		local bow = rig.bow
+		if bow and (bow.model ~= model or not bow.body:IsDescendantOf(workspace)) then
+			drop(rig)
+			bow = nil
+		end
+		if model and not bow then
+			local def = WeaponDefs[rig.weaponId or ""]
+			bow = BowString.new(char, model, if def then def.fxColor else Color3.fromRGB(230, 220, 190))
+			rig.bow = bow
+		end
+		local left, right = char:FindFirstChild("LeftHand"), char:FindFirstChild("RightHand")
+		if bow and left and left:IsA("BasePart") and right and right:IsA("BasePart") then
+			local held = if rig.own > 0.9 then rig.animator.pose.Sg or 0 else 0
+			BowString.update(bow, inHand(rig, left), held, right.CFrame * Vector3.new(0, -0.2, 0), dt)
+		end
 	end
 end
 
 function WeaponAnim.start()
-	RunService.PreSimulation:Connect(function(dt: number)
-		local cam = workspace.CurrentCamera
-		if not cam then
-			return
-		end
-		local eye = cam.CFrame.Position
-		local now = os.clock()
-		for _, p in Players:GetPlayers() do
-			local char = p.Character
-			local hum = char and char:FindFirstChildOfClass("Humanoid")
-			if not char or not hum or hum.Health <= 0 or not char:GetAttribute("WeaponId") then
-				continue
-			end
-			local rig = rigOf(char)
-			if not rig.complete and now >= rig.nextLook then
-				look(rig, now)
-			end
-			if (char:GetPivot().Position - eye).Magnitude > MAX_DIST then
-				rig.playing = nil
-				continue
-			end
-			if now < rig.frozenUntil and rig.playing then
-				rig.playing.start += dt -- the move resumes where it stopped
-			end
-			update(rig, now, dt)
-		end
-		for char, rig in rigs do
-			if not char.Parent then
-				rigs[char] = nil
-			elseif rig.complete then
-				local any = rig.joints.rs
-				if any and not any.inst.Parent then
-					rig.complete = false -- limbs streamed out or were rebuilt
-				end
-			end
-		end
+	-- BindToSimulation is the only place where a pose sticks: limbs here hang on AnimationConstraints and move in
+	-- the fixed simulation step, and whatever is written in PreSimulation, Stepped, PreRender ... is reset before
+	-- that (measured 2026-12-23). It needs Workspace.UseFixedSimulation; without it the old event is right.
+	local bound = pcall(function()
+		(RunService :: any):BindToSimulation(step)
 	end)
+	if not bound then
+		RunService.PreSimulation:Connect(step)
+	end
+	RunService.PreRender:Connect(draw)
 end
 
 return WeaponAnim
