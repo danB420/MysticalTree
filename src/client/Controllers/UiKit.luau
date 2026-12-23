@@ -598,6 +598,10 @@ function UiKit.anyOpen(): boolean
 	return current ~= nil
 end
 
+function UiKit.openWindow(): Window?
+	return current
+end
+
 function UiKit.closeAll()
 	if current then
 		current.close()

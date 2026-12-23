@@ -341,7 +341,7 @@ function render()
 		return
 	end
 	drawn = sig
-	purse.Text = `{gold()} gold`
+	purse.Text = `{UiKit.number(gold())} gold`
 	for name, b in tabButtons do
 		b.BackgroundColor3 = if name == tab then C.violet else C.card
 	end
