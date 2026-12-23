@@ -110,7 +110,10 @@ class Rig:
         la, lb = np.linalg.norm(a), np.linalg.norm(b)
         d = W - S
         L = np.linalg.norm(d)
-        Lc = min(max(L, abs(la - lb) + .02), (la + lb) * .995)
+        full = (la + lb) * .998
+        Lc = max(L, abs(la - lb) + .02)
+        if Lc > .95 * full:                     # nears full stretch softly, so that a knee never snaps straight
+            Lc = full * (1 - .05 * math.exp(-(Lc / full - .95) / .05))
         d = d / (L + 1e-9)
         W = S + d * Lc
         n0 = nz(np.cross(a, b))
@@ -154,7 +157,7 @@ class Rig:
             pose = fn(t)
             R, P = self.solve(pose)
             loc = {b: (R[self.parent[b]].T @ R[b] if self.parent[b] else R[b]) for b in self.names}
-            want = dict(loc)
+            want, still = dict(loc), dict(R)
             for chain, k, c in self.springs:
                 for i, b in enumerate(chain):
                     p = self.parent[b]
@@ -162,7 +165,7 @@ class Rig:
                     H = P[p] + R[p] @ (self.h[b] - self.h[p])
                     v0 = self.t[b] - self.h[b]
                     L = np.linalg.norm(v0)
-                    goal = H + Rt @ v0
+                    goal = H + nz(still[b] @ v0 * .65 + Rt @ v0 * .35) * L  # mostly its own place: a chain must not add up into a whip
                     if b not in X:
                         X[b], Vv[b] = goal.copy(), A(0, 0, 0)
                     kk = k * (1 - .10 * i)
@@ -195,6 +198,25 @@ class Rig:
             if np.abs(M).max() > 1e-5:
                 p[b] = np.round(M, 4).reshape(-1).tolist()
         return dict(fps=n / dur, dur=dur, n=n + 1, loop=loop, q=q, p=p)
+
+
+class Track:
+    """periodic smooth curve through (phase, values) rows: no corners anywhere, also not where the loop closes"""
+
+    def __init__(self, rows):
+        from scipy.interpolate import CubicSpline
+        R = np.array(sorted(rows), float)
+        self.f = CubicSpline(np.r_[R[:, 0], R[0, 0] + 1], np.vstack([R[:, 1:], R[:1, 1:]]), bc_type='periodic')
+
+    def __call__(self, u):
+        return self.f(u % 1)
+
+
+def gallop_foot(duty, reach, air):
+    """a leg's path over one stride: straight stance of length `reach` at ground speed, then `air` rows (phase, ahead, height, foot pitch)"""
+    st = [(duty * k, reach * (.5 - k), 0) for k in (0, .25, .5, .75, 1)]
+    pitch = (4, 0, -4, -20, -44)
+    return Track([(*a, p) for a, p in zip(st, pitch)] + list(air))
 
 
 def step(u, duty, L, lift, push=-38., curl=-70., land=8.):

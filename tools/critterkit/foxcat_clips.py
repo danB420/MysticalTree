@@ -13,7 +13,7 @@ def rig(sk):
     legs = {FR: ('FArmR', 'FLegR', 'FFootR', 'FToeR'), FL: ('FArmL', 'FLegL', 'FFootL', 'FToeL'),
             HR: ('HThighR', 'HShinR', 'HFootR', 'HToeR'), HL: ('HThighL', 'HShinL', 'HFootL', 'HToeL')}
     fl = {'Tail3': .62, 'Tail4': .74, 'Tail5': .74, 'Tail6': .30}
-    return Rig(sk, legs, [(TAILS, 95, 9), (['EarL'], 420, 17), (['EarR'], 420, 17)], fl)
+    return Rig(sk, legs, [(TAILS, 230, 19), (['EarL'], 420, 17), (['EarR'], 420, 17)], fl)
 
 
 def P(**k):
@@ -95,7 +95,7 @@ def sit(t):
 
 
 # ------------------------------------------------------------------ moving. The game advances these by distance: STRIDE studs per loop.
-STRIDE = dict(walk=3.0, trot=4.6, run=9.4)
+STRIDE = dict(walk=3.0, trot=4.6, run=12.2)
 
 
 def walk(t):
@@ -114,13 +114,27 @@ def trot(t):
              Head=(8 - 3 * sin(b + 1.2), 2 * sin(a), 0), feet=f, ears=(-9 - 5 * sin(b), 0), tail=wave(t, 1, 8, .8, (-14, -16, -10, 4, 10, 10)), jaw=2.)
 
 
+RUN_DUTY = .17
+RUN_H = gallop_foot(RUN_DUTY, STRIDE['run'] * RUN_DUTY, [(.26, -1.75, .52, -72), (.38, -1.72, 1.02, -92), (.52, -.85, 1.18, -88), (.66, .35, .98, -52), (.80, 1.45, .72, -10), (.91, 1.52, .34, 8)])
+RUN_F = gallop_foot(RUN_DUTY, STRIDE['run'] * RUN_DUTY, [(.26, -1.50, .50, -78), (.38, -1.15, 1.10, -112), (.52, -.10, 1.42, -96), (.66, 1.05, 1.52, -38), (.79, 1.82, 1.22, 22), (.90, 1.72, .60, 24)])
+
+
 def run(t):
-    """rotary gallop: gathers, springs off the hind legs, stretches out; the spine does half the work"""
-    f = feet({HL: 0, HR: -.09, FR: -.46, FL: -.56}, .205, STRIDE['run'] * .205, .70, t, -60, -105, dy=(-.26, .10), narrow=.08)
-    a = TAU * t
-    fl = sin(a + .55)            # +1 gathered (hind feet landing far forward), -1 stretched
-    return P(root=(0, .12 * cos(a), -.30 + .17 * sin(a - 1.9) + .07 * sin(2 * a - .9)), rootrot=(8.5 * sin(a + 2.75), 0, 1.5 * sin(a)), Hips=(20 * fl, 0, 0), Spine=(-13 * fl, 0, 0), Chest=(-5 * fl, 0, 0),
-             Neck=(-24 + 10 * sin(a - .2), 0, 0), Head=(17 - 9 * sin(a + .2), 0, 0), feet=f, ears=(-34 - 8 * sin(a), 5), tail=[(-24 + 5 * fl, 0), (-42, 3 * sin(a)), (-8, 3 * sin(a - 1)), (28, 3 * sin(a - 2)), (46, 0), (34, 0)], jaw=6 + 3 * sin(a))
+    """rotary gallop with two moments in the air: stretched out after the hind legs push, gathered after the front legs"""
+    f = {}
+    for n, touch in ((HL, 0), (HR, .08), (FR, .43), (FL, .52)):
+        fr, s = n[0] == 'F', 1 if n[1] == 'R' else -1
+        u = (t - touch) % 1
+        y, z, fp = (RUN_F if fr else RUN_H)(u)
+        air = ease((u - RUN_DUTY * .8) / .10) * (1 - ease((u - .88) / .12))
+        tp = fp * .75 * air
+        z = max(z, .46 * math.sin(math.radians(max(0, -tp))) - .17 * air, 0)
+        f[n] = ((s * ((FX if fr else HX) - .10), (FY - .02 if fr else HY + .30) + y, TZ + z), fp, tp, 0)
+    c = lambda at, k=1: cos(TAU * k * (t - at))
+    fl = c(.88)                  # +1 gathered, -1 stretched
+    return P(root=(0, .06 * c(.3), -.33 + .13 * c(.345, 2)), rootrot=(7 * c(.10), 0, 1.5 * c(.2)), Hips=(17 * fl + 3, 0, 0), Spine=(-12 * fl, 0, 0), Chest=(-6 * fl, 0, 0),
+             Neck=(-21 - 5 * c(.12), 0, 0), Head=(17 - 3 * c(.18), 0, 0), feet=f, ears=(-36 - 6 * c(.6), 5),
+             aim={n: (.05 * c(.2 + i * .07), -1, (.30, .10, -.04, .0, .10, .34)[i] + .20 * c(.30 + i * .085)) for i, n in enumerate(TAILS)}, jaw=7 + 3 * c(.4))
 
 
 # ------------------------------------------------------------------ attacks. Times match Content/Species: the hit lands at the end of the windup.
@@ -244,7 +258,7 @@ def death(t):
 
 CLIPS = dict(idle=(idle, 6, True), sit=(sit, 4, True), walk=(walk, 1, True), trot=(trot, 1, True), run=(run, 1, True), swipe=(swipe, 1.05, False), jump_wind=(jump_wind, .55, False), jump_air=(jump_air, 1, False), jump_land=(jump_land, .7, False),
              flurry_wind=(flurry_wind, .75, False), dash_r=(dash(1), .33, False), dash_l=(dash(-1), .33, False), flurry_rewind=(flurry_rewind, .42, False), winded=(winded, 1, True), hurt=(hurt, .45, False), death=(death, 1.3, False))
-REAL = dict(walk=3.0 / 5, trot=4.6 / 9, run=9.4 / 21)       # seconds one stride really takes: the springs need true time
+REAL = dict(walk=3.0 / 5, trot=4.6 / 9, run=12.2 / 21)       # seconds one stride really takes: the springs need true time
 
 
 def bake(sk):
@@ -252,7 +266,7 @@ def bake(sk):
     out = {}
     for n, (f, d, loop) in CLIPS.items():
         real = REAL.get(n, d)
-        c = r.bake(lambda t: f(t * d / real), real, 24 if real > .6 else 40, loop, speed={'run': 21, 'trot': 9}.get(n, 0) * .5)
+        c = r.bake(lambda t: f(t * d / real), real, 60 if n == 'run' else 24 if real > .6 else 40, loop, speed={'run': 21, 'trot': 9}.get(n, 0) * .5)
         if n in STRIDE:
             c['stride'] = STRIDE[n]
         out[n] = c
