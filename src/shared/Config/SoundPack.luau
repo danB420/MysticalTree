@@ -17,7 +17,8 @@ SoundPack.Atlases = table.freeze({
 })
 
 SoundPack.Loops = table.freeze({
-	music_forest = 134471873732738, -- music_enchanted_forest_loop (88.9 s, v3: calm harp, celesta + flute melody, subtle drums)
+	music_forest = 83650902291532, -- medieval, E dorian (174 s; tools/music/soundtracks.py; before 2026-12-23: 134471873732738)
+	music_hub = 81062851103570, -- medieval, A mixolydian, walking pulse (149 s)
 	amb_forest = 86405332217908, -- amb_forest_night_loop (60 s)
 	amb_lake = 115035783856316, -- amb_lake_loop (60 s)
 	amb_hub = 89828787237933, -- amb_mother_tree_hub_loop (60 s)
@@ -409,11 +410,18 @@ SoundPack.Creatures = table.freeze({
 
 SoundPack.CreatureVolume = 0.55
 
--- Music and ambience (client Controllers/Ambience). Biome sounds play only inside their biome (dan 2026-12-20):
--- the hub and anywhere outside a biome is quiet. Biome area matches tools/worldgen/Blockout (ring + wedge).
-SoundPack.MusicVolume = 0.22
+-- Music and ambience (client Controllers/Ambience). Biome sounds play only inside their biome (dan 2026-12-20);
+-- the tree hub has its own theme (dan 2026-12-23), anywhere else is quiet. Biome area matches tools/worldgen/Blockout (ring + wedge).
+SoundPack.MusicVolume = 0.12 -- as loud in the game as the first theme was at 0.22
 SoundPack.AmbienceVolume = 0.12 -- the wind bed was far too loud at 0.35
 SoundPack.Biomes = table.freeze({
+	TreeHub = table.freeze({
+		minR = 0,
+		maxR = 278, -- up to the ring river, all the way round
+		halfAngle = 180,
+		music = "music_hub",
+		beds = table.freeze({}),
+	}),
 	EnchantedForest = table.freeze({
 		minR = 278, -- outer edge of the ring river (safe-zone border)
 		maxR = 1070,

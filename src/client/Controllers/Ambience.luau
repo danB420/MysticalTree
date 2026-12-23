@@ -1,6 +1,6 @@
 --!strict
 -- Biome music and ambience (sound pack 2026-12-20). Each biome in SoundPack.Biomes has its own music loop
--- and ambience beds, heard only inside that biome (the hub and the open world are quiet). Inside the
+-- and ambience beds, heard only inside that biome; the tree hub counts as one, the open world is quiet. Inside the
 -- Enchanted Forest the bed crossfades between forest and lake. Species with an idle clip in
 -- SoundPack.Creatures call now and then (none yet). In the Guardian's court the forest's theme plays louder and faster
 -- with every phase; in the hidden cave the lake bed sounds deep and far away (attribute Realm, Controllers/CaveFx).
@@ -20,6 +20,9 @@ local rng = Random.new()
 
 local BOSS_MUSIC = { 1.5, 1.7, 1.9 } -- times MusicVolume, by phase
 local BOSS_SPEED = { 1.06, 1.12, 1.2 }
+
+local BORDER = 10 -- studs
+local FORGET = 45 -- seconds away from a place after which its theme starts from the beginning again
 
 local Ambience = {}
 
@@ -57,15 +60,21 @@ local function bossPhase(): number
 	return 0
 end
 
-local function biomeAt(pos: Vector3): string?
+-- The biome someone is already in reaches a little further, so that walking along a border doesn't flip the music.
+local function biomeAt(pos: Vector3, stay: string?): string?
 	local r = math.sqrt(pos.X * pos.X + pos.Z * pos.Z)
 	local angle = math.abs(math.deg(math.atan2(pos.Z, pos.X)))
+	local found: string? = nil
 	for name, b in SoundPack.Biomes :: { [string]: any } do
-		if r >= b.minR and r <= b.maxR and angle <= b.halfAngle then
-			return name
+		local more = if name == stay then BORDER else 0
+		if r >= b.minR - more and r <= b.maxR + more and angle <= b.halfAngle then
+			if name == stay then
+				return name
+			end
+			found = name
 		end
 	end
-	return nil
+	return found
 end
 
 -- The ambience bed for a spot inside the Enchanted Forest.
@@ -112,6 +121,8 @@ function Ambience.start()
 	end
 
 	local current = ""
+	local lastBiome: string? = nil
+	local left: { [string]: number } = {} -- when each theme was last heard
 	local nextIdle = os.clock() + rng:NextNumber(8, 16)
 	while true do
 		task.wait(0.5)
@@ -122,7 +133,8 @@ function Ambience.start()
 			local biome = if realm == "Arena"
 				then "EnchantedForest"
 				elseif realm == "Cave" then nil
-				else biomeAt(root.Position)
+				else biomeAt(root.Position, lastBiome)
+			lastBiome = biome
 			local def = biome and (SoundPack.Biomes :: any)[biome]
 			local bed, bedShare, bedSpeed = "", 1, 1
 			local musicShare, musicSpeed = 1, 1
@@ -133,7 +145,7 @@ function Ambience.start()
 				bed, bedShare = "amb_forest", 0.4
 			elseif realm == "Cave" then
 				bed, bedShare, bedSpeed = "amb_lake", 0.55, 0.72
-			elseif def then
+			elseif def and #def.beds > 0 then
 				bed = bedAt(root.Position)
 			end
 			local zone = `{realm}/{biome}/{bed}/{musicSpeed}`
@@ -141,6 +153,11 @@ function Ambience.start()
 				current = zone
 				for name, m in musics do
 					local on = def ~= nil and def.music == name
+					if on and os.clock() - (left[name] or -math.huge) > FORGET and m.Volume < 0.001 then
+						m.TimePosition = 0
+					elseif not on and m.Volume > 0.001 then
+						left[name] = os.clock()
+					end
 					fadeTo(m, if on then SoundPack.MusicVolume * musicShare else 0, 3, musicSpeed)
 				end
 				for name, s in beds do
