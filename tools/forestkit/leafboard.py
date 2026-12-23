@@ -28,7 +28,8 @@ def atlas():
     d=np.abs(((v-au*.62)/.27)%1-0); vein=np.exp(-(np.minimum(d,1-d)*.27*S*.8/2.0)**2)*.055*np.clip(1.2-au*2,0,1)
     mid=np.exp(-(u*.8*S/3.0)**2)*.15; grad=.90+.20*np.clip(v,0,1); im=side*fac*grad*(1+vein+mid)
     for (r,c),R in RAMP.items():
-        for k,col in enumerate(R): col=np.array(col)*.82+np.mean(col)*.18; a[r*S:(r+1)*S,(c+k)*S:(c+k+1)*S]=np.array(col)*im[...,None]
+        # greener than the board: the game's day light is pink
+        for k,col in enumerate(R): col=(np.mean(col)+(np.array(col)-np.mean(col))*1.0)*(.92,1.03,.88); a[r*S:(r+1)*S,(c+k)*S:(c+k+1)*S]=np.array(col)*im[...,None]
     pet=np.array((226,208,201.)); a[5*S:6*S,2*S:3*S]=pet*(side*.5+.5)[...,None]*(.86+.14*np.clip(v,0,1))[...,None]           # hawthorn blossom
     os.makedirs(P+'pass7',exist_ok=True); cv2.imwrite(P+'pass7/LeafAtlas3.png',np.clip(a,0,255).round().astype(np.uint8)[...,::-1])
 def uv(n):

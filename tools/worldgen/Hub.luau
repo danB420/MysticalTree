@@ -15,9 +15,9 @@ local HubProps = require(script.Parent.HubPropsData)
 local Config = require(game:GetService("ReplicatedStorage").Shared.Config.Hub)
 
 -- uploads of 2026-12-23
-local TREE_FBX, PROPS_FBX = 119783616811914, 96547110772913
+local TREE_FBX, PROPS_FBX = 105538554272548, 96547110772913
 local MOSS, PROPS_ATLAS = "rbxassetid://103016782008614", "rbxassetid://137829135933406"
-local BARK, LEAVES = "rbxassetid://135150275185745", "rbxassetid://112561600399782"
+local BARK, LEAVES = "rbxassetid://135150275185745", "rbxassetid://111555468863760"
 
 local Y = Config.GroundY
 local RNG = Random.new(20261223)

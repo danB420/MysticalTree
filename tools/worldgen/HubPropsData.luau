@@ -41,7 +41,7 @@ local HubProps = {}
 
 local TEXTURE = {
 	bark = "rbxassetid://135150275185745", -- the forest's tiled bark; colour, moss and shade are in the mesh corners
-	leaf = "rbxassetid://112561600399782", -- the forest's leaf atlas
+	leaf = "rbxassetid://111555468863760", -- the forest's leaf atlas
 }
 local GLOW_TINT = Color3.fromRGB(190, 190, 190) -- textured Neon is only unlit; the grey keeps it calm at night
 

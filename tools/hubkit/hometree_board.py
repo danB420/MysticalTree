@@ -3,7 +3,7 @@ with the auburn of its swatches, moss in olive. Shape, names and UVs stay. Reads
 writes the retinted ones to $HUBART/out; then run  hometree2.py pack  and  hometree2.py data."""
 from hometree import *
 SRC = '/mnt/project-files/MysticalTreeReworked/HubKit/src/out/'
-BARK, MOSS = np.array([1.0, .925, 1.05]), np.array([1., .92, .74])
+BARK, MOSS = np.array([.965, .95, 1.04]), np.array([1., .92, .74])
 for f in ('ht_bark', 'ht_veins'):
     bpy.ops.wm.open_mainfile(filepath=SRC + f + '.blend')
     for o in bpy.data.objects:

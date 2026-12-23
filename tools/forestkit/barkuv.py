@@ -8,11 +8,12 @@ import sys; sys.path.insert(0,'/tmp/bl')
 import kit, kit3, species, treelib as T0, trees as T, bpy, numpy as np, math, os
 KIT='/tmp/bl/kit/'; D='/mnt/project-files/MysticalTreeReworked/ForestKit/pass6/'; TILE=0.543; WIDTH=12.   # mean of the tile, studs per tile on a thick trunk
 # mean colour of each bark swatch on the board (sRGB); the kinds without a swatch take a neighbour's. Last: how mossy
-BOARD=dict(WillowGrand=(108,75,71,.8),Oak=(96,62,52,.7),Ash=(110,80,72,.45),Hawthorn=(113,77,66,.5),Rowan=(116,64,55,.35),Yew=(83,49,50,.6),Cedar=(108,61,57,.45),
+BOARD=dict(WillowGrand=(108,75,71,.8),Oak=(96,62,52,.7),Ash=(110,80,72,.45),Hawthorn=(113,77,66,.5),Rowan=(110,70,57,.35),Yew=(82,55,51,.6),Cedar=(103,66,57,.45),
  Hazel=(135,91,70,.4),CrookedA=(106,72,65,.6),CrookedB=(104,68,58,.55),Twin=(127,84,66,.45),Stilt=(107,74,59,.9),Slim=(149,100,74,.2),AncientTree=(99,66,56,.9),
  BroadA=(100,66,55,.6),BroadB=(112,76,62,.5),WillowA=(112,79,71,.7),WillowB=(102,70,64,.7),ArchC=(100,69,59,1.),RootArchA=(98,66,56,1.),RootArchB=(106,73,62,1.),
  LogA=(98,70,58,1.1),LogB=(106,74,62,1.1),Snag=(116,88,76,.6),Stump=(104,72,60,1.),Tangle=(100,66,58,.9))
-MOSS=np.array([(69,71,50),(86,90,58),(104,107,67)])/255
+MOSS=np.array([(58,71,44),(74,91,52),(93,109,60)])/255
+DAY=np.array([.965,1.035,1.0])                                               # the game's day light is pink: less red, so that bark looks brown there
 def noise(P,s,seed):
     r=np.random.default_rng(seed); K=r.normal(0,1/s,(24,3)); return np.cos(P@K.T*2*math.pi+r.uniform(0,6.28,24)).sum(1)/math.sqrt(12)
 def smooth(a,b,x): t=np.clip((x-a)/(b-a),0,1); return t*t*(3-2*t)
@@ -30,13 +31,15 @@ def paint(n,V,F):
     ao=hit/len(D); low=1-smooth(.05*H,.20*H,z); lying=n.startswith('Log') or n in('Stump','Tangle','RootArchA','RootArchB','ArchC')
     axis=np.median(C[z>.15*H][:,:2],0) if (z>.15*H).any() else C[:,:2].mean(0); far=np.linalg.norm(C[:,:2]-axis,axis=1); rad=np.percentile(far[(z>.15*H)&(z<.3*H)],60) if ((z>.15*H)&(z<.3*H)).any() else np.median(far)
     root=low*smooth(rad*.9,rad*1.7,far) if not lying else np.zeros(len(F))
-    *b,m=BOARD[n]; b=np.array(b)*.86+np.mean(b)*.14; c=np.tile(b/255,(len(F),1))
+    *b,m=BOARD[n]; b=np.array(b)*.86+np.mean(b)*.14; c=np.tile(b*DAY/255,(len(F),1))
     warm=noise(C,.30*H,1+len(n)); c*=1+.07*np.clip(warm,-1.5,1.5)[:,None]*np.array([1.,.55,.35])                       # auburn against brown, in broad patches
     c*=(1+r.normal(0,.028,len(F)))[:,None]                                                                             # each facet a touch its own
     c*=(1+.17*root*smooth(-.1,.6,N[:,2]))[:,None]                                                                      # exposed roots are lighter on top
     c*=(1-.62*smooth(.10,.55,ao))[:,None]*np.where(N[:,2]<-.3,.86,1.)[:,None]; c[:,2]*=1+.10*smooth(.10,.55,ao)          # crevices
-    wet=.75*smooth(-.05,.7,N[:,2])+.50*smooth(.05,.35,ao)+.85*(low if not lying else .75)+.62*noise(C,.10*H,7)+.42*noise(C,.035*H,9); cut=np.quantile(wet,1-.24*m); k=smooth(cut-.18,cut+.22,wet)*np.where(N[:,2]<-.35,0,1)
-    t=np.clip(.5+.45*noise(C,.05*H,11)+r.normal(0,.12,len(F)),0,1)*2; g=np.where(t[:,None]<1,MOSS[0]+(MOSS[1]-MOSS[0])*t[:,None],MOSS[1]+(MOSS[2]-MOSS[1])*(t[:,None]-1)); g=g*(1-.45*smooth(.15,.6,ao))[:,None]
+    wet=.75*smooth(-.05,.7,N[:,2])+.50*smooth(.05,.35,ao)+.85*(low if not lying else .75)+.62*noise(C,.10*H,7)+.30*noise(C,.035*H,9)-.35*(1-smooth(.0,1.,low))*(0 if lying else 1)
+    for _ in range(3): a=np.zeros(len(V)); m_=np.zeros(len(V)); np.add.at(a,F.ravel(),np.repeat(wet,3)); np.add.at(m_,F.ravel(),1); wet=.35*wet+.65*(a/np.maximum(m_,1))[F].mean(1)
+    cut=np.quantile(wet,1-.24*m); k=smooth(cut-.18,cut+.22,wet)*np.where(N[:,2]<-.35,0,1)
+    t=np.clip(.5+.45*noise(C,.05*H,11)+r.normal(0,.06,len(F)),0,1)*2; g=np.where(t[:,None]<1,MOSS[0]+(MOSS[1]-MOSS[0])*t[:,None],MOSS[1]+(MOSS[2]-MOSS[1])*(t[:,None]-1)); g=g*(1-.45*smooth(.15,.6,ao))[:,None]
     print('  moss',round(float((k>.5).mean()),3),'root',round(float((root>.5).mean()),3),'ao',np.round(np.percentile(ao,[50,95]),2)); return c*(1-.9*k[:,None])+g*.9*k[:,None]
 class Got(Exception): pass
 def strands(n):

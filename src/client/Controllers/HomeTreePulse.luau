@@ -25,7 +25,7 @@ local lamps: { [Instance]: Lamp } = {}
 
 local function add(d: Instance)
 	local n = tonumber(string.match(d.Name, "^Vein(%d+)$"))
-	if n and d:IsA("BasePart") then
+	if n and d:IsA("BasePart") and not (d.Parent and d.Parent:GetAttribute("Veins")) then -- woods: VeinPulse
 		local c = d:GetAttribute("VeinColor")
 		bands[d] = { part = d, color = if typeof(c) == "Color3" then c else d.Color, at = n / 10, last = -1 }
 	elseif d:IsA("PointLight") then
@@ -42,7 +42,7 @@ end
 local function pulse(level: number, t: number)
 	for _, b in bands do
 		local lit = shine(t - b.at)
-		local v = (0.56 + 0.12 * level) + (0.16 + 0.16 * level) * lit
+		local v = (0.38 + 0.22 * level) + (0.14 + 0.2 * level) * lit
 		local step = math.floor(v * 40 + 0.5) / 40
 		if step ~= b.last then
 			b.last = step

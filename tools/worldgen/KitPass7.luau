@@ -8,12 +8,16 @@
 local AssetService = game:GetService("AssetService")
 local ServerStorage = game:GetService("ServerStorage")
 
-local TRUNKS, LEAFMESH = 84395528846748, 117720183284204
+local TRUNKS, LEAFMESH, CORES = 125044044614680, 117720183284204, 124581104379282
 -- the same tile neutral, warmer and cooler, so that neighbours of one kind differ a little
 local BARK = { "rbxassetid://135150275185745", "rbxassetid://121225526149254", "rbxassetid://77782445180445" }
-local LEAVES = "rbxassetid://112561600399782"
+local LEAVES = "rbxassetid://111555468863760"
 local OLD_BARK = "rbxassetid://74376771935799"
-local OLD_LEAVES = { ["rbxassetid://101356920561726"] = true, ["rbxassetid://111032253011996"] = true }
+local OLD_LEAVES = {
+	["rbxassetid://101356920561726"] = true,
+	["rbxassetid://111032253011996"] = true,
+	["rbxassetid://112561600399782"] = true,
+}
 -- Vein01 (root tips) .. Vein10 (crown), the veinColors of HomeTreeData
 local VEIN = {
 	Color3.fromRGB(52, 208, 188),
@@ -59,11 +63,15 @@ local PART = { T = "Trunk", L = "Leaves", U = "Under" }
 return function(): string
 	-- mesh["Oak"].Trunk ..; the collision must be asked for while the part is made
 	local mesh: { [string]: { [string]: MeshPart } } = {}
-	for _, id in { TRUNKS, LEAFMESH } do
+	for _, id in { TRUNKS, LEAFMESH, CORES } do
 		local pack = AssetService:LoadAssetAsync(id)
 		for _, d in pack:GetDescendants() do
 			local name, sort = string.match(d.Name, "^(%a+)_([TLU])$")
-			if name and sort and d:IsA("MeshPart") then
+			local vein, band = string.match(d.Name, "^(%a+)_V(%d+)$")
+			if vein and d:IsA("MeshPart") then
+				mesh[vein] = mesh[vein] or {}
+				mesh[vein]["Vein" .. band] = d:Clone()
+			elseif name and sort and d:IsA("MeshPart") then
 				mesh[name] = mesh[name] or {}
 				mesh[name][PART[sort]] = AssetService:CreateMeshPartAsync(
 					d.MeshContent,
@@ -91,7 +99,7 @@ return function(): string
 			local src = mesh[kind] and mesh[kind][p.Name]
 			local band = tonumber(string.match(p.Name, "^Vein(%d+)$"))
 			local sa: any = p:FindFirstChildOfClass("SurfaceAppearance")
-			if src and (p.Name == "Trunk" or OLD_LEAVES[p.TextureID]) then
+			if src and (p.Name == "Trunk" or p.Name == "Leaves" or p.Name == "Under") then
 				local size, cf = p.Size, p.CFrame
 				p:ApplyMesh(src)
 				p.Size, p.CFrame = size, cf
@@ -104,17 +112,30 @@ return function(): string
 					p.TextureID = LEAVES
 				end
 				(n :: any)[p.Name] += 1
-			elseif band and sa and VEIN[band] then
-				sa.EmissiveTint = VEIN[band]
+			elseif band and VEIN[band] and p.Parent:FindFirstChild("Trunk") then
+				-- a plain unlit part instead of a surface: the painted core could only glow green
+				if sa then
+					sa:Destroy()
+				end
+				if src then
+					local size, cf = p.Size, p.CFrame
+					p:ApplyMesh(src)
+					p.Size, p.CFrame = size, cf
+				end
+				local c = VEIN[band]:Lerp(Color3.new(1, 1, 1), 0.18)
+				p:SetAttribute("VeinColor", c)
+				p.TextureID = ""
+				p.Material = Enum.Material.Neon
+				p.Color = Color3.new(c.R * 0.4, c.G * 0.4, c.B * 0.4)
 				n.vein += 1
 			elseif p.Name == "Ridge" and sa and RIDGE_TINT[kind] then
 				local t = RIDGE_TINT[kind]
 				p:SetAttribute("Tint", t)
 				-- the same reckoning as in EnchantedForest
 				sa.Color = Color3.fromRGB(
-					math.min(178 * t.X, 255),
-					math.min(206 * t.Y, 255),
-					math.min(214 * t.Z, 255)
+					math.min(215 * t.X, 255),
+					math.min(225 * t.Y, 255),
+					math.min(225 * t.Z, 255)
 				)
 				sa.EmissiveTint = VEIN[4]
 				n.ridge += 1
