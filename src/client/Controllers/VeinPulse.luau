@@ -1,6 +1,6 @@
 --!strict
 -- Life travelling through the trees (dan 2026-12-22): veined trees, arches and logs carry ridges of swollen bark with a
--- teal-green core sunk into them (tools/worldgen/KitPass4). The core comes in bands, Vein01..Vein10, by the distance
+-- glowing core (turquoise at the roots, cyan, a little lavender high up) sunk into them (tools/worldgen/KitPass4). The core comes in bands, Vein01..Vein10, by the distance
 -- from the root tips; lighting them one after the other sends a slow, soft light from the roots up into the branches.
 -- The bark round it takes a breath of that light. Subtle at night, hardly there by day.
 -- Attribute Veins = strength (0.3 a trace .. 1 an ancient tree).
@@ -28,7 +28,7 @@ local DAY_REST, DAY_LIT = 0.6, 3
 local NIGHT_REST, NIGHT_LIT = 4, 14
 local BARK_NIGHT = 5 -- strength of the light in the bark
 local LIGHTS, LIGHT_RANGE, LIGHT_BRIGHT = 6, 24, 0.9
-local LIGHT_COLOUR = Color3.fromRGB(96, 226, 172)
+local LIGHT_COLOUR = Color3.fromRGB(104, 208, 232)
 
 local VeinPulse = {}
 
