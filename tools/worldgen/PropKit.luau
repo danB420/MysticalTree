@@ -27,6 +27,7 @@ export type Ids = {
 -- uploads of 2026-12-23; PropKit.kit() without arguments uses these
 local IDS: Ids = {
 	weapons = 109215638070055,
+	bows = 103255927282462,
 	props = 104775399889615,
 	arena = 112568300736272,
 	cave = 79995841776390,
