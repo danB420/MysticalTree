@@ -1894,7 +1894,7 @@ local function crossbow(kick: number, extra: Pose?): Pose
 			RR = 0,
 			Rk = 0.85,
 		},
-		{ Lg = 1, Lgd = -0.12, Lge = 0.92, Lk = 0.15 },
+		{ Lg = 1, Lgd = 0.12, Lge = 0.92, Lk = 0.15 },
 		body(-24, -7 + kick * 5, -20, -0.24, 0.08 - kick * 0.05),
 		{ nYaw = -4, nP = -4, nR = -7 },
 		feet(0.58, -0.52, 0.16),
@@ -1903,7 +1903,7 @@ local function crossbow(kick: number, extra: Pose?): Pose
 end
 local CROSS_LOW = join(
 	R(26, -46, 1.02, 34, 52, 0),
-	{ Lg = 1, Lgd = -0.12, Lge = 0.9, Lk = 0.1 },
+	{ Lg = 1, Lgd = 0.12, Lge = 0.9, Lk = 0.1 },
 	body(-16, -3, -14, -0.16),
 	feet(0.32, -0.3, 0.16)
 )
@@ -1932,7 +1932,7 @@ local function burst(len: number, shots: number, gap: number, reload: boolean): 
 end
 local CROSSBOW: Set = {
 	idle = CROSS_LOW,
-	run = join(R(30, -42, 1, 52, 44, 0), { Lg = 1, Lgd = -0.12, Lge = 0.85, cP = -2 }),
+	run = join(R(30, -42, 1, 52, 44, 0), { Lg = 1, Lgd = 0.12, Lge = 0.85, cP = -2 }),
 	runWeight = 0.92,
 	combo = { burst(1, 3, 0.11, true) },
 	signature = {

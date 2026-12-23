@@ -235,8 +235,8 @@ local function readBase(j: Joint): CFrame
 end
 
 -- Wrists bend only so far, so the weapon also turns in the fist. Only here: the server's weld stays as it is.
-local function regrip(rig: Rig, grip: CFrame)
-	rig.grip = grip
+-- Not to be called in a simulation step: the engine refuses to change a weld there.
+local function regrip(rig: Rig)
 	local weld = rig.weld
 	if not weld or not weld.Parent or not weld.Part1 or not weld.Part1.Parent then
 		local model = rig.char:FindFirstChild("Weapon")
@@ -244,7 +244,7 @@ local function regrip(rig: Rig, grip: CFrame)
 		rig.weld = weld
 	end
 	if weld then
-		weld.C0 = PALM * grip * ALONG
+		weld.C0 = PALM * rig.grip * ALONG
 	end
 end
 
@@ -267,7 +267,7 @@ local function animate(rig: Rig, now: number, dt: number)
 		for _, j in rig.joints do
 			j.written = nil
 		end
-		regrip(rig, CFrame.identity)
+		rig.grip = CFrame.identity
 		return
 	end
 	local transforms = PlayerRig.solve(dims, pose, rig.transforms)
@@ -281,7 +281,7 @@ local function animate(rig: Rig, now: number, dt: number)
 		end
 	end
 	local grip = transforms.Grip
-	regrip(rig, if own < 1 then CFrame.identity:Lerp(grip, own) else grip)
+	rig.grip = if own < 1 then CFrame.identity:Lerp(grip, own) else grip
 end
 
 -- The game's side ----------------------------------------------------------------------------------------
@@ -453,9 +453,12 @@ local function step(dt: number)
 	end
 end
 
--- Strings and arrows follow the hands, once these are where they belong this frame.
+-- Weapons, strings and arrows follow the hands, once these are where they belong this frame.
 local function draw(dt: number)
 	for char, rig in rigs do
+		if rig.active then
+			regrip(rig)
+		end
 		local model = if rig.active
 				and rig.animator.set
 				and rig.animator.set.string
