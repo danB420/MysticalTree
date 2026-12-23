@@ -16,7 +16,7 @@ local ClipRig = require(Shared.Anim.ClipRig)
 local CreatureMotion = require(Shared.Anim.CreatureMotion)
 local CreatureRig = require(Shared.Anim.CreatureRig)
 
-local TAG = "Creature"
+local TAGS = { "Creature", "Companion", "PlotCreature" } -- wild, following a player, living in a grove
 local MAX_DIST = 220
 local HALF_RATE_DIST = 110 -- further away every other frame is enough
 local SLOPE_DIST = 90
@@ -109,13 +109,24 @@ local function complete(e: Entry): boolean
 	return true
 end
 
+local function everyone(): { Instance }
+	local out: { Instance } = {}
+	for _, tag in TAGS do
+		for _, inst in CollectionService:GetTagged(tag) do
+			table.insert(out, inst)
+		end
+	end
+	return out
+end
+
 local function sweep()
 	for model, e in entries do
 		if not complete(e) then
 			entries[model] = nil
 		end
 	end
-	for _, inst in CollectionService:GetTagged(TAG) do
+	local all = everyone()
+	for _, inst in all do
 		attach(inst)
 		local e = if inst:IsA("Model") then entries[inst] else nil
 		-- a part that came late: measure again
@@ -134,7 +145,7 @@ local function sweep()
 			end
 		end
 	end
-	local exclude: { Instance } = CollectionService:GetTagged(TAG)
+	local exclude = all
 	for _, p in Players:GetPlayers() do
 		if p.Character then
 			table.insert(exclude, p.Character)
@@ -227,17 +238,16 @@ local function animate(e: Entry, near: boolean, now: number, dt: number)
 end
 
 function CreatureAnimator.start()
-	for _, inst in CollectionService:GetTagged(TAG) do
-		task.defer(attach, inst) -- children may still be streaming in
+	for _, tag in TAGS do
+		CollectionService:GetInstanceAddedSignal(tag):Connect(function(inst)
+			task.defer(attach, inst) -- children may still be streaming in
+		end)
+		CollectionService:GetInstanceRemovedSignal(tag):Connect(function(inst)
+			if inst:IsA("Model") then
+				entries[inst] = nil
+			end
+		end)
 	end
-	CollectionService:GetInstanceAddedSignal(TAG):Connect(function(inst)
-		task.defer(attach, inst)
-	end)
-	CollectionService:GetInstanceRemovedSignal(TAG):Connect(function(inst)
-		if inst:IsA("Model") then
-			entries[inst] = nil
-		end
-	end)
 	task.spawn(function()
 		while true do
 			sweep()

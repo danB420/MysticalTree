@@ -476,6 +476,42 @@ return function(Harness)
 			expect.truthy(clicked > 40, `only {clicked} buttons`)
 			noWarnings(expect, rt)
 		end,
+		["wild, companion and grove creatures are all animated"] = function(expect)
+			local rt, p = connected()
+			p:act("ChooseClass", "Warrior")
+			local at = p.player.Character.HumanoidRootPart.Position
+			local Collection = rt.service("CollectionService")
+			for _, tag in { "Creature", "Companion", "PlotCreature" } do
+				local make, frame, v = rt.I.create, CFrame.new, Vector3.new
+				local m = make("Model")
+				local function part(name, parent, size, offset)
+					local b = make("Part")
+					b.Name, b.Size, b.Anchored = name, size, true
+					b.CFrame = frame(at) * offset
+					b.Parent = m
+					if parent then
+						local j = make("Motor6D")
+						j.Name = if name == "Body" then "Root" else name
+						j.Part0, j.Part1, j.C0 = parent, b, parent.CFrame:ToObjectSpace(b.CFrame)
+						j.Parent = parent
+						return b, j
+					end
+					return b
+				end
+				local root = part("HumanoidRootPart", nil, v(2, 2, 3), frame(6, 2, 0))
+				local body, spine = part("Body", root, v(2, 2, 4), frame(6, 2, 0))
+				local _, neck = part("Head", body, v(1, 1, 1), frame(6, 3, -2.5))
+				m:SetAttribute("Motion", "bear")
+				m.Parent = rt.workspace
+				Collection:AddTag(m, tag)
+				rt:advance(1.5)
+				local a, b = spine.Transform, neck.Transform
+				rt:advance(0.4)
+				expect.truthy(spine.Transform ~= a or neck.Transform ~= b, `{tag} stands stiff`)
+				m:Destroy()
+			end
+			noWarnings(expect, rt)
+		end,
 		["a touch client starts too"] = function(expect)
 			local rt = Harness.server()
 			rt.inputFlags.TouchEnabled, rt.inputFlags.KeyboardEnabled, rt.inputFlags.MouseEnabled =

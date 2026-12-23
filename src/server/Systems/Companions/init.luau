@@ -167,7 +167,7 @@ local SIGNATURE_MOVE: { [string]: string } = {
 	Charge = "Charge",
 	Dive = "Swoop",
 	Slam = "Slam",
-	Flurry = "Melee",
+	Flurry = "Flurry",
 	Heal = "Nova",
 	Shield = "Nova",
 	Bolt = "Projectile",
@@ -840,7 +840,7 @@ local function resolveSignature(c: Companion, now: number)
 		c.phase = "flurry"
 		c.hitsLeft = sig.hits or 4
 		c.nextHit = now
-		setState(c, "Strike")
+		setState(c, "Strike", nil, c.hitsLeft * Config.FlurryGap)
 	else -- Bolt, Poison: something flies to the target
 		local lob = sig.kind == "Poison"
 		local land = if lob then Body.ground(to, 4) or to else to
