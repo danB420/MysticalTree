@@ -1,10 +1,9 @@
 --!strict
--- Class pick, level/XP, ability bar, stat allocation, inventory (creatures, weapons, seeds), Home Tree
--- panel (Seed Vault), seed pickups and the shared interact hint. The Soul Strand hatchery and its
--- reveal live in Hatchery.luau, which plugs into the hint and the panel through the API below. PLACEHOLDER styling until the UI art pass.
+-- The shared part of the interface: class picker, Stats window, Seed Vault, simple list windows for other
+-- controllers, toasts, seed pickups and the interact hint. The HUD (Controllers/Hud), the bag
+-- (Controllers/Inventory) and the Soul Strands (Controllers/Hatchery) build on it.
 -- Display only: every button sends a request; the server decides and answers with a new snapshot.
 
-local Debris = game:GetService("Debris")
 local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -18,7 +17,10 @@ local Classes = require(Shared.Content.Classes)
 local SpeciesDefs = require(Shared.Content.Species)
 local WeaponDefs = require(Shared.Content.Weapons)
 local Stats = require(Shared.Logic.Stats)
+local CombatConfig = require(Shared.Config.Combat)
 local HubConfig = require(Shared.Config.Hub)
+local PlayerConfig = require(Shared.Config.Player)
+local UiArt = require(Shared.Config.UiArt)
 local Input = require(script.Parent.Input)
 local State = require(script.Parent.State)
 local CombatClient = require(script.Parent.CombatClient)
@@ -28,276 +30,105 @@ local UiKit = require(script.Parent.UiKit)
 
 local player = Players.LocalPlayer :: Player
 
-local BG = Color3.fromRGB(22, 18, 40)
-local PANEL = Color3.fromRGB(34, 28, 60)
-local ACCENT = Color3.fromRGB(160, 120, 255)
-local TEXT = Color3.fromRGB(235, 228, 255)
-local DIM = Color3.fromRGB(150, 140, 180)
-
-local RARITY_COLOR: { [string]: Color3 } = {
-	Common = Color3.fromRGB(190, 190, 200),
-	Uncommon = Color3.fromRGB(110, 220, 120),
-	Rare = Color3.fromRGB(90, 160, 255),
-	Epic = Color3.fromRGB(190, 110, 255),
-	Legendary = Color3.fromRGB(255, 200, 70),
-	Mythic = Color3.fromRGB(255, 90, 140),
-	Secret = Color3.fromRGB(140, 255, 245),
-}
+local Color = UiKit.Color
 local TIERS = { "Common", "Uncommon", "Rare", "Epic", "Legendary", "Mythic", "Secret" }
-local SLOT_KEYS = { basic = "LMB", signature = "E", dash = "Ctrl" }
+local CLASS_ORDER = { "Warrior", "Mage", "Ranger", "Summoner" }
 
 local Menus = {}
 
+Menus.RARITY_COLOR = UiKit.Rarity
+Menus.TIERS = TIERS
+
 local gui: ScreenGui
-local panel: Frame
-local panelTitle: TextLabel
-local panelBody: ScrollingFrame
-local openPanel: string? = nil
-local customTitle = ""
-local customRender: ((ScrollingFrame) -> ())? = nil
-local classFrame: Frame
-
--- Small UI helpers --------------------------------------------------------------------------------------
-
-local function corner(parent: Instance, px: number)
-	local c = Instance.new("UICorner")
-	c.CornerRadius = UDim.new(0, px)
-	c.Parent = parent
-end
-
-local function label(parent: Instance, text: string, size: number, color: Color3?, bold: boolean?): TextLabel
-	local l = Instance.new("TextLabel")
-	l.BackgroundTransparency = 1
-	l.Size = UDim2.new(1, 0, 0, size + 6)
-	l.Font = if bold then Enum.Font.GothamBold else Enum.Font.Gotham
-	l.TextSize = size
-	l.TextColor3 = color or TEXT
-	l.TextXAlignment = Enum.TextXAlignment.Left
-	l.TextWrapped = true
-	l.Text = text
-	l.Parent = parent
-	return l
-end
-
-local function button(parent: Instance, text: string, onClick: () -> (), color: Color3?): TextButton
-	local b = Instance.new("TextButton")
-	b.AutoButtonColor = true
-	b.BackgroundColor3 = color or ACCENT
-	b.Size = UDim2.fromOffset(110, 30)
-	b.Font = Enum.Font.GothamBold
-	b.TextSize = 14
-	b.TextColor3 = Color3.new(1, 1, 1)
-	b.Text = text
-	corner(b, 8)
-	b.Activated:Connect(onClick)
-	b.Parent = parent
-	return b
-end
-
-local function row(parent: Instance, height: number): Frame
-	local f = Instance.new("Frame")
-	f.BackgroundColor3 = PANEL
-	f.Size = UDim2.new(1, -8, 0, height)
-	corner(f, 8)
-	local pad = Instance.new("UIPadding")
-	pad.PaddingLeft = UDim.new(0, 10)
-	pad.PaddingRight = UDim.new(0, 10)
-	pad.Parent = f
-	f.Parent = parent
-	return f
-end
-
-local function rowWithButton(
-	parent: Instance,
-	text: string,
-	color: Color3?,
-	btnText: string?,
-	onClick: (() -> ())?
-)
-	local r = row(parent, 40)
-	local l = label(r, text, 15, color, true)
-	l.Size = UDim2.new(1, -120, 1, 0)
-	if btnText and onClick then
-		local b = button(r, btnText, onClick)
-		b.AnchorPoint = Vector2.new(1, 0.5)
-		b.Position = UDim2.fromScale(1, 0.5)
-	end
-	return r
-end
+local picker: ScreenGui? = nil -- the class picker, while it is on screen
 
 local function speciesName(id: string): string
 	local d = SpeciesDefs[id]
 	return if d then d.displayName else id
 end
 
-local function toast(text: string, color: Color3?, seconds: number?)
-	local l = Instance.new("TextLabel")
-	l.AnchorPoint = Vector2.new(0.5, 0)
-	l.Position = UDim2.new(0.5, 0, 0, 110)
-	l.Size = UDim2.fromOffset(520, 34)
-	l.BackgroundColor3 = BG
-	l.BackgroundTransparency = 0.25
-	l.Font = Enum.Font.GothamBold
-	l.TextSize = 17
-	l.TextColor3 = color or TEXT
-	l.Text = text
-	corner(l, 10)
-	l.Parent = gui
-	Debris:AddItem(l, seconds or 3)
+function Menus.speciesName(id: string): string
+	return speciesName(id)
 end
 
-local function fmtTime(s: number): string
-	s = math.max(0, math.floor(s))
+function Menus.fmtTime(sec: number): string
+	local s = math.max(0, math.floor(sec))
 	return string.format("%d:%02d", s // 60, s % 60)
 end
 
--- Panels -------------------------------------------------------------------------------------------------
+-- Toasts -------------------------------------------------------------------------------------------------------
 
-local function clearBody()
-	for _, c in panelBody:GetChildren() do
-		if not c:IsA("UIListLayout") then
-			c:Destroy()
-		end
+type Toast = { frame: Frame, text: string, token: number }
+local toastStack: Frame
+local toasts: { Toast } = {}
+local toastOrder = 0
+local MAX_TOASTS = 3
+
+local function dropToast(t: Toast)
+	local i = table.find(toasts, t)
+	if i then
+		table.remove(toasts, i)
+		t.frame:Destroy()
 	end
 end
 
-local function renderStats(snap: any)
-	local p = snap.player
-	if not p then
+function Menus.toast(text: string, color: Color3?, seconds: number?)
+	if not toastStack then
 		return
 	end
-	label(
-		panelBody,
-		`Level {p.level}   ·   {p.available} point(s) to spend   ·   max {p.cap} per stat`,
-		15,
-		DIM
-	)
-	local blurbs = {
-		HP = "More health",
-		Agility = "Move and attack faster",
-		Focus = "Shorter cooldowns",
-		Defense = "Take less damage",
-		Power = "More damage (Summoner: stronger companions)",
-	}
-	for _, name in Stats.Names do
-		local v = p.stats[name] or 0
-		local canAdd = p.available > 0 and v < p.cap
-		rowWithButton(
-			panelBody,
-			`{name}: {v}    {blurbs[name]}`,
-			nil,
-			if canAdd then "+1" else nil,
-			function()
-				Net.fire("AllocateStat", name)
-			end
-		)
-	end
-	if p.dev then
-		label(panelBody, "Test tools (DEV place)", 14, DIM, true)
-		local r = row(panelBody, 40)
-		local list = Instance.new("UIListLayout")
-		list.FillDirection = Enum.FillDirection.Horizontal
-		list.Padding = UDim.new(0, 6)
-		list.VerticalAlignment = Enum.VerticalAlignment.Center
-		list.Parent = r
-		button(r, "Level +10", function()
-			Net.fire("DevCommand", "level", p.level + 10)
-		end, Color3.fromRGB(90, 80, 130))
-		button(r, "Reset stats", function()
-			Net.fire("DevCommand", "resetStats")
-		end, Color3.fromRGB(90, 80, 130))
-		button(r, "Finish hatches", function()
-			Net.fire("DevCommand", "finishHatch")
-		end, Color3.fromRGB(90, 80, 130))
-		local r2 = row(panelBody, 40)
-		local list2 = list:Clone()
-		list2.Parent = r2
-		for _, c in { "Warrior", "Mage", "Ranger", "Summoner" } do
-			local b = button(r2, c, function()
-				Net.fire("ChooseClass", c)
-			end, if p.class == c then ACCENT else Color3.fromRGB(90, 80, 130))
-			b.Size = UDim2.fromOffset(100, 30)
+	-- the same line again: keep it on screen instead of stacking copies
+	local mine: Toast? = nil
+	for _, t in toasts do
+		if t.text == text then
+			mine = t
 		end
 	end
-end
-
-local function renderVault(snap: any)
-	local seeds = snap.seeds or {}
-	label(panelBody, "Carried seeds are lost if you fall. Banked seeds are safe forever.", 14, DIM)
-	local carried = seeds.carried or {}
-	rowWithButton(
-		panelBody,
-		`Carrying {#carried} seed(s)`,
-		nil,
-		if #carried > 0 then "Bank all" else nil,
-		function()
-			Net.fire("HomeAction", "bank")
+	if not mine then
+		while #toasts >= MAX_TOASTS do
+			dropToast(toasts[1])
 		end
-	)
-	label(panelBody, "Banked", 15, DIM, true)
-	for _, s in seeds.banked or {} do
-		rowWithButton(panelBody, `Soul Seed: {speciesName(s.speciesId)}`, nil, "Withdraw", function()
-			Net.fire("HomeAction", "withdraw", s.id)
-		end)
+		toastOrder += 1
+		local f = Instance.new("Frame")
+		f.BackgroundColor3 = Color.ink
+		f.BackgroundTransparency = 0.12
+		f.AutomaticSize = Enum.AutomaticSize.XY
+		f.LayoutOrder = toastOrder
+		UiKit.corner(f, 8)
+		UiKit.stroke(f, if color then color:Lerp(Color.line, 0.45) else Color.line, 1.5)
+		local p = Instance.new("UIPadding")
+		p.PaddingLeft, p.PaddingRight = UDim.new(0, 18), UDim.new(0, 18)
+		p.PaddingTop, p.PaddingBottom = UDim.new(0, 7), UDim.new(0, 8)
+		p.Parent = f
+		local l = UiKit.text(f, text, {
+			size = 17,
+			bold = true,
+			color = color or Color.parchment,
+			align = Enum.TextXAlignment.Center,
+		})
+		l.Size = UDim2.new()
+		l.AutomaticSize = Enum.AutomaticSize.XY
+		local most = Instance.new("UISizeConstraint")
+		most.MaxSize = Vector2.new(540, 200)
+		most.Parent = l
+		local pop = Instance.new("UIScale")
+		pop.Scale = 0.85
+		pop.Parent = f
+		f.Parent = toastStack
+		TweenService:Create(pop, TweenInfo.new(0.18, Enum.EasingStyle.Back), { Scale = 1 }):Play()
+		mine = { frame = f, text = text, token = 0 }
+		table.insert(toasts, mine :: Toast)
 	end
+	local t = mine :: Toast
+	t.token += 1
+	local token = t.token
+	task.delay(seconds or 3, function()
+		if t.token == token then
+			dropToast(t)
+		end
+	end)
 end
 
-function Menus.refresh()
-	if (openPanel ~= nil) ~= panel.Visible then
-		Fx.sound(if openPanel then "ui_open" else "ui_close")
-	end
-	if not openPanel then
-		panel.Visible = false
-		return
-	end
-	panel.Visible = true
-	clearBody()
-	local snap = State.current
-	if openPanel == "stats" then
-		panelTitle.Text = "Stats"
-		renderStats(snap)
-	elseif openPanel == "vault" then
-		panelTitle.Text = "Seed Vault"
-		renderVault(snap)
-	elseif openPanel == "custom" and customRender then
-		panelTitle.Text = customTitle
-		customRender(panelBody)
-	end
-end
-
-local function toggle(name: string)
-	openPanel = if openPanel == name then nil else name
-	Menus.refresh()
-end
-
--- API for other controllers ------------------------------------------------------------------------------
-
-Menus.RARITY_COLOR = RARITY_COLOR
-Menus.TIERS = TIERS
-
-function Menus.openCustom(title: string, render: (ScrollingFrame) -> ())
-	customTitle = title
-	customRender = render
-	openPanel = "custom"
-	Menus.refresh()
-end
-
-function Menus.close()
-	openPanel = nil
-	Menus.refresh()
-end
-
-function Menus.isOpen(): boolean
-	return openPanel ~= nil
-end
-
--- True while a panel or the class picker needs the real mouse cursor (aim lock and crosshair step aside).
-function Menus.needsCursor(): boolean
-	return openPanel ~= nil
-		or UiKit.anyOpen()
-		or Inventory.isOpen()
-		or (classFrame ~= nil and classFrame.Visible)
-end
+-- Building blocks other controllers use ------------------------------------------------------------------------
 
 function Menus.rowWithButton(
 	parent: Instance,
@@ -306,23 +137,539 @@ function Menus.rowWithButton(
 	btnText: string?,
 	onClick: (() -> ())?
 ): Frame
-	return rowWithButton(parent, text, color, btnText, onClick)
+	local r = UiKit.panel(parent, UDim2.new(1, -8, 0, 48))
+	local l = UiKit.text(r, text, { size = 15, color = color, bold = true })
+	l.AutomaticSize = Enum.AutomaticSize.None
+	l.Position = UDim2.fromOffset(14, 0)
+	l.Size = UDim2.new(1, if btnText then -160 else -28, 1, 0)
+	if btnText and onClick then
+		local b = UiKit.button(r, btnText, onClick, "confirm")
+		b.AnchorPoint = Vector2.new(1, 0.5)
+		b.Position = UDim2.new(1, -8, 0.5, 0)
+		b.Size = UDim2.fromOffset(120, 36)
+	end
+	return r
 end
 
 function Menus.label(parent: Instance, text: string, size: number, color: Color3?, bold: boolean?): TextLabel
-	return label(parent, text, size, color, bold)
+	return UiKit.text(parent, text, { size = size, color = color, bold = bold })
 end
 
-function Menus.toast(text: string, color: Color3?, seconds: number?)
-	toast(text, color, seconds)
+-- Windows opened at a spot in the world close when the player walks away from it.
+local anchor: { window: UiKit.Window, at: Vector3, reach: number }? = nil
+local function anchorTo(w: UiKit.Window, at: Vector3?, reach: number)
+	anchor = if at then { window = w, at = at, reach = reach } else nil
 end
 
-function Menus.speciesName(id: string): string
-	return speciesName(id)
+local function rootPosition(): Vector3?
+	local char = player.Character
+	local root = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
+	return if root then root.Position else nil
 end
 
-function Menus.fmtTime(sec: number): string
-	return fmtTime(sec)
+local FLAT = Vector3.new(1, 0, 1)
+
+-- A simple list window: render fills the scrolling body, again on every new snapshot.
+local custom: UiKit.Window? = nil
+local customBody: ScrollingFrame
+local customRender: ((ScrollingFrame) -> ())? = nil
+
+local function drawCustom()
+	UiKit.clear(customBody)
+	if customRender then
+		customRender(customBody)
+	end
+end
+
+function Menus.openCustom(title: string, render: (ScrollingFrame) -> ())
+	local w = custom
+	if not w then
+		w = UiKit.window("Custom", title, Vector2.new(560, 460), drawCustom)
+		customBody = UiKit.scroll((w :: UiKit.Window).body, UDim2.fromScale(1, 1))
+		UiKit.list(customBody, 8)
+		custom = w
+	end
+	local win = w :: UiKit.Window
+	customRender = render
+	win.setTitle(title)
+	if win.isOpen() then
+		drawCustom()
+	else
+		win.open()
+	end
+	anchorTo(win, rootPosition(), HubConfig.StationReach + 4)
+end
+
+-- Seed Vault ---------------------------------------------------------------------------------------------------
+
+local vault: UiKit.Window? = nil
+local vaultList: ScrollingFrame
+
+local function seedRow(order: number, text: string, note: string, btn: string?, onClick: (() -> ())?)
+	local r = UiKit.panel(vaultList, UDim2.new(1, -10, 0, 58))
+	r.LayoutOrder = order
+	UiKit.icon(r, "seed", 42).Position = UDim2.fromOffset(10, 8)
+	local name = UiKit.text(r, text, { size = 16, bold = true, wrap = false })
+	name.Position = UDim2.fromOffset(62, 8)
+	name.Size = UDim2.new(1, -210, 0, 22)
+	local sub = UiKit.text(r, note, { size = 13, color = Color.dim, wrap = false })
+	sub.Position = UDim2.fromOffset(62, 31)
+	sub.Size = UDim2.new(1, -210, 0, 18)
+	if btn and onClick then
+		local b = UiKit.button(r, btn, onClick, "quiet")
+		b.AnchorPoint = Vector2.new(1, 0.5)
+		b.Position = UDim2.new(1, -12, 0.5, 0)
+		b.Size = UDim2.fromOffset(120, 38)
+	end
+end
+
+local function drawVault()
+	UiKit.clear(vaultList)
+	local seeds = State.current.seeds or {}
+	local carried = seeds.carried or {}
+	local top = UiKit.panel(vaultList, UDim2.new(1, -10, 0, 74), if #carried > 0 then Color.gold else nil)
+	top.LayoutOrder = 1
+	local capacity = seeds.capacity or 3
+	local title =
+		UiKit.text(top, `Carrying {#carried} of {capacity}`, { size = 18, bold = true, wrap = false })
+	title.Position = UDim2.fromOffset(16, 12)
+	title.Size = UDim2.new(1, -190, 0, 24)
+	local note = UiKit.text(
+		top,
+		if #carried > 0
+			then "Carried seeds are lost if you fall."
+			else "Seeds in the vault are safe for ever.",
+		{ size = 14, color = Color.dim, wrap = false }
+	)
+	note.Position = UDim2.fromOffset(16, 40)
+	note.Size = UDim2.new(1, -190, 0, 20)
+	local bank = UiKit.button(top, "Bank all", function()
+		Net.fire("HomeAction", "bank")
+	end, "confirm")
+	bank.AnchorPoint = Vector2.new(1, 0.5)
+	bank.Position = UDim2.new(1, -14, 0.5, 0)
+	bank.Size = UDim2.fromOffset(140, 44)
+	UiKit.setEnabled(bank, #carried > 0)
+
+	-- one row per species
+	local bySpecies: { [string]: { any } } = {}
+	local names: { string } = {}
+	for _, s in seeds.banked or {} do
+		if not bySpecies[s.speciesId] then
+			bySpecies[s.speciesId] = {}
+			table.insert(names, s.speciesId)
+		end
+		table.insert(bySpecies[s.speciesId], s)
+	end
+	table.sort(names, function(a, b)
+		return speciesName(a) < speciesName(b)
+	end)
+	UiKit.text(vaultList, "In the vault", { size = 20, title = true, order = 2 })
+	if #names == 0 then
+		UiKit.text(vaultList, "Nothing yet. Bring Soul Seeds home from the forest.", {
+			size = 15,
+			color = Color.dim,
+			order = 3,
+		})
+	end
+	for i, id in names do
+		local list = bySpecies[id]
+		seedRow(
+			3 + i,
+			`{speciesName(id)} Seed`,
+			if #list == 1 then "1 seed, ready for a Soul Strand" else `{#list} seeds, ready for a Soul Strand`,
+			"Take one",
+			function()
+				Net.fire("HomeAction", "withdraw", list[1].id)
+			end
+		)
+	end
+end
+
+function Menus.openVault()
+	local w = vault
+	if not w then
+		w = UiKit.window("Vault", "Seed Vault", Vector2.new(600, 500), drawVault)
+		vaultList = UiKit.scroll((w :: UiKit.Window).body, UDim2.fromScale(1, 1))
+		UiKit.list(vaultList, 8)
+		vault = w
+	end
+	(w :: UiKit.Window).open()
+	anchorTo(w :: UiKit.Window, rootPosition(), HubConfig.StationReach + 4)
+end
+
+-- Stats window -------------------------------------------------------------------------------------------------
+
+local STAT_ICON: { [string]: string } =
+	{ HP = "HP", Agility = "Agility", Focus = "Focus", Defense = "Defense", Power = "Power" }
+local STAT_TITLE: { [string]: string } =
+	{ HP = "Health", Agility = "Agility", Focus = "Focus", Defense = "Defense", Power = "Power" }
+
+local statsWindow: UiKit.Window? = nil
+local statsList: ScrollingFrame
+local statsSide: ScrollingFrame
+local confirming: string? = nil -- "respec" | "rebirth" while its question is showing
+
+local function percent(x: number): string
+	local v = math.floor(x * 1000 + 0.5) / 10
+	return if v == math.floor(v) then `{math.floor(v)}%` else `{v}%`
+end
+
+local function blocked(defense: number): number
+	return 1 - CombatConfig.DefenseK / (CombatConfig.DefenseK + defense)
+end
+
+-- What a stat does now, and what one more point adds. Everything comes from Logic/Stats.derive.
+local function statText(name: string, points: any): (string, string)
+	local now = Stats.derive(points, CombatConfig.PlayerBaseHP)
+	local more = table.clone(points)
+	more[name] += 1
+	local after = Stats.derive(more, CombatConfig.PlayerBaseHP)
+	if name == "HP" then
+		return `{UiKit.number(now.maxHp)} health`, `+{UiKit.number(after.maxHp - now.maxHp)} health`
+	elseif name == "Agility" then
+		return `Move and attack {percent(now.speedMult - 1)} faster`,
+			`+{percent(after.speedMult - now.speedMult)} speed`
+	elseif name == "Focus" then
+		local gain = now.cdrMult - after.cdrMult
+		return `Signature returns {percent(1 - now.cdrMult)} sooner`,
+			if gain > 0 then `{percent(gain)} sooner` else "at its limit"
+	elseif name == "Defense" then
+		return `Blocks {percent(blocked(now.defense))} of each hit`,
+			`+{percent(blocked(after.defense) - blocked(now.defense))} blocked`
+	end
+	local class = State.current.player and State.current.player.class
+	return if class == "Summoner"
+		then `Companions {percent(now.powerMult - 1)} stronger`
+		else `{percent(now.powerMult - 1)} more damage`,
+		`+{percent(after.powerMult - now.powerMult)}`
+end
+
+-- Points are sent one by one, no faster than the server accepts them.
+local queue = 0
+local queueStat = ""
+local function allocate(name: string, n: number)
+	if queue > 0 then
+		return
+	end
+	queue, queueStat = n, name
+	task.spawn(function()
+		while queue > 0 do
+			queue -= 1
+			Net.fire("AllocateStat", queueStat)
+			task.wait(0.22)
+		end
+	end)
+end
+
+local function drawPoints(p: any)
+	UiKit.clear(statsList)
+	local head = UiKit.panel(statsList, UDim2.new(1, -10, 0, 50), if p.available > 0 then Color.gold else nil)
+	local text = if p.available == 1
+		then "1 point to spend"
+		elseif p.available > 1 then `{p.available} points to spend`
+		else "Every level gives one point"
+	local l = UiKit.text(head, text, { size = 19, title = true, wrap = false })
+	l.Position = UDim2.fromOffset(16, 11)
+	l.Size = UDim2.new(1, -170, 0, 26)
+	local cap = UiKit.text(head, `Up to {p.cap} in one`, {
+		size = 13,
+		color = Color.dim,
+		align = Enum.TextXAlignment.Right,
+		wrap = false,
+	})
+	cap.AnchorPoint = Vector2.new(1, 0)
+	cap.Position = UDim2.new(1, -16, 0, 15)
+	cap.Size = UDim2.fromOffset(150, 20)
+	for i, name in Stats.Names do
+		local v = p.stats[name] or 0
+		local r = UiKit.panel(statsList, UDim2.new(1, -10, 0, 74))
+		r.LayoutOrder = i
+		UiKit.icon(r, STAT_ICON[name], 46).Position = UDim2.fromOffset(12, 13)
+		local title = UiKit.text(r, `{STAT_TITLE[name]}  {v}`, { size = 18, bold = true, wrap = false })
+		title.Position = UDim2.fromOffset(70, 7)
+		title.Size = UDim2.new(1, -210, 0, 24)
+		local nowText, nextText = statText(name, p.stats)
+		local now = UiKit.text(r, nowText, { size = 14, wrap = false })
+		now.Position = UDim2.fromOffset(70, 30)
+		now.Size = UDim2.new(1, -200, 0, 19)
+		local full = v >= p.cap
+		local nxt = UiKit.text(r, if full then "Full for your level" else `Next point: {nextText}`, {
+			size = 13,
+			color = if full then Color.dim else Color.xp,
+			wrap = false,
+		})
+		nxt.Position = UDim2.fromOffset(70, 49)
+		nxt.Size = UDim2.new(1, -200, 0, 18)
+		local can = p.available > 0 and not full
+		local five = math.min(5, p.available, p.cap - v)
+		local one = UiKit.button(r, "+1", function()
+			allocate(name, 1)
+		end, "confirm")
+		one.AnchorPoint = Vector2.new(1, 0.5)
+		one.Position = UDim2.new(1, -14, 0.5, 0)
+		one.Size = UDim2.fromOffset(52, 42)
+		UiKit.setEnabled(one, can)
+		if five > 1 then
+			local many = UiKit.button(r, `+{five}`, function()
+				allocate(name, five)
+			end, "quiet")
+			many.AnchorPoint = Vector2.new(1, 0.5)
+			many.Position = UDim2.new(1, -72, 0.5, 0)
+			many.Size = UDim2.fromOffset(52, 42)
+		end
+	end
+end
+
+local function sideBox(order: number, title: string, edge: Color3?): Frame
+	local box = UiKit.panel(statsSide, UDim2.new(1, -10, 0, 0), edge)
+	box.AutomaticSize = Enum.AutomaticSize.Y
+	box.LayoutOrder = order
+	UiKit.pad(box, 14)
+	UiKit.list(box, 6)
+	UiKit.text(box, title, { size = 20, title = true, order = 0 })
+	return box
+end
+
+local function question(
+	order: number,
+	title: string,
+	gone: { string },
+	stays: { string },
+	yes: string,
+	action: () -> ()
+)
+	local box = sideBox(order, title, Color.danger)
+	UiKit.text(
+		box,
+		"Starts over",
+		{ size = 14, bold = true, color = Color3.fromRGB(230, 140, 120), order = 1 }
+	)
+	for i, line in gone do
+		UiKit.text(box, `·  {line}`, { size = 14, order = 1 + i })
+	end
+	UiKit.text(box, "Stays with you", { size = 14, bold = true, color = Color.xp, order = 20 })
+	for i, line in stays do
+		UiKit.text(box, `·  {line}`, { size = 14, order = 20 + i })
+	end
+	local row = Instance.new("Frame")
+	row.BackgroundTransparency = 1
+	row.LayoutOrder = 60
+	row.Size = UDim2.new(1, 0, 0, 44)
+	UiKit.list(row, 8, true)
+	row.Parent = box
+	local no = UiKit.button(row, "Not now", function()
+		confirming = nil
+		Menus.refresh()
+	end, "quiet")
+	no.LayoutOrder = 1
+	no.Size = UDim2.fromOffset(104, 40)
+	local b = UiKit.button(row, yes, function()
+		confirming = nil
+		action()
+		Menus.refresh()
+	end, "danger")
+	b.LayoutOrder = 2
+	b.Size = UDim2.fromOffset(150, 40)
+end
+
+local function drawSide(p: any)
+	UiKit.clear(statsSide)
+	local d = Stats.derive(p.stats, CombatConfig.PlayerBaseHP)
+	local box = sideBox(1, `{p.class or "Wanderer"}, level {p.level}`)
+	local weapon = WeaponDefs[p.equipped or ""]
+	local damage = if p.class == "Summoner"
+		then `x{string.format("%.2f", d.powerMult)}`
+		elseif weapon then UiKit.number(weapon.damage * d.powerMult)
+		else "0"
+	local lines: { { string } } = {
+		{ "HP", "Health", UiKit.number(d.maxHp) },
+		{ "Attack", if p.class == "Summoner" then "Companion power" else "Weapon damage", damage },
+		{ "Defense", "Damage blocked", percent(blocked(d.defense)) },
+		{ "MovementSpeed", "Move and attack speed", `+{percent(d.speedMult - 1)}` },
+		{ "Focus", "Signature cooldown", `-{percent(1 - d.cdrMult)}` },
+		{ "star", "Critical hits", percent(d.critChance) },
+	}
+	for i, line in lines do
+		local r = Instance.new("Frame")
+		r.BackgroundTransparency = 1
+		r.LayoutOrder = i
+		r.Size = UDim2.new(1, 0, 0, 28)
+		UiKit.icon(r, line[1], 26)
+		local name = UiKit.text(r, line[2], { size = 14, color = Color.dim, wrap = false })
+		name.Position = UDim2.fromOffset(34, 3)
+		name.Size = UDim2.new(1, -100, 0, 20)
+		local v = UiKit.text(r, line[3], {
+			size = 15,
+			bold = true,
+			wrap = false,
+			align = Enum.TextXAlignment.Right,
+		})
+		v.Position = UDim2.fromScale(0.5, 0)
+		v.Size = UDim2.new(0.5, 0, 0, 24)
+		r.Parent = box
+	end
+	if (p.rebirths or 0) > 0 then
+		UiKit.text(
+			box,
+			`Reborn {p.rebirths} time{if p.rebirths == 1 then "" else "s"}: gold income x{p.incomeMultiplier}`,
+			{
+				size = 14,
+				color = Color.gold,
+				order = 20,
+			}
+		)
+	end
+
+	local canChange = p.level >= PlayerConfig.RespecAndClassChangeLevel
+	local rebirthAt = p.rebirthLevel or PlayerConfig.RebirthLevel
+	if canChange then
+		if confirming == "respec" then
+			question(
+				2,
+				"Take back your points?",
+				{ "All five stats go back to 0" },
+				{
+					"Your level, and every point to spend again",
+					"Creatures, weapons, gold",
+				},
+				"Take them back",
+				function()
+					Net.fire("QuestAction", "respec")
+				end
+			)
+		else
+			local again = sideBox(2, "A different path")
+			UiKit.text(again, "Spend your points another way, or take up another class. Both are free.", {
+				size = 14,
+				order = 1,
+			})
+			local row = Instance.new("Frame")
+			row.BackgroundTransparency = 1
+			row.LayoutOrder = 2
+			row.Size = UDim2.new(1, 0, 0, 42)
+			UiKit.list(row, 8, true)
+			row.Parent = again
+			local b = UiKit.button(row, "Reset points", function()
+				confirming = "respec"
+				Menus.refresh()
+			end, "quiet")
+			b.LayoutOrder = 1
+			b.Size = UDim2.fromOffset(128, 38)
+			UiKit.setEnabled(b, Stats.spent(p.stats) > 0)
+			local c = UiKit.button(row, "Change class", function()
+				Menus.chooseClass()
+			end, "quiet")
+			c.LayoutOrder = 2
+			c.Size = UDim2.fromOffset(128, 38)
+		end
+	end
+	if canChange or (p.rebirths or 0) > 0 then
+		local step = PlayerConfig.Rebirth.IncomePerRebirth
+		if confirming == "rebirth" and p.level >= rebirthAt then
+			question(
+				3,
+				"Begin again?",
+				{
+					`Your level goes back to 1, and its XP to 0`,
+					"All five stats go back to 0",
+				},
+				{
+					"Creatures, seeds and team places",
+					"Weapons with their stars, chests, gold and rubies",
+					`+{percent(step)} gold income, for ever`,
+				},
+				"Be reborn",
+				function()
+					Net.fire("QuestAction", "rebirth")
+				end
+			)
+		else
+			local box2 = sideBox(3, "Rebirth", if p.level >= rebirthAt then Color.gold else nil)
+			UiKit.text(
+				box2,
+				`Return to level 1 and keep everything you own. Your gold income grows by {percent(step)} for ever.`,
+				{ size = 14, order = 1 }
+			)
+			local b = UiKit.button(
+				box2,
+				if p.level >= rebirthAt then "Rebirth" else `At level {rebirthAt}`,
+				function()
+					confirming = "rebirth"
+					Menus.refresh()
+				end,
+				"primary"
+			)
+			b.LayoutOrder = 2
+			b.Size = UDim2.fromOffset(150, 40)
+			UiKit.setEnabled(b, p.level >= rebirthAt)
+		end
+	end
+end
+
+local function drawStats()
+	local p = State.current.player
+	if not p then
+		return
+	end
+	drawPoints(p)
+	drawSide(p)
+end
+
+function Menus.toggleStats()
+	local w = statsWindow
+	if not w then
+		w = UiKit.window("Stats", "Stats", Vector2.new(860, 540), function()
+			confirming = nil
+			drawStats()
+		end)
+		local body = (w :: UiKit.Window).body
+		statsList = UiKit.scroll(body, UDim2.new(1, -336, 1, 0))
+		UiKit.list(statsList, 8)
+		statsSide = UiKit.scroll(body, UDim2.new(0, 326, 1, 0), UDim2.new(1, -326, 0, 0))
+		UiKit.list(statsSide, 8)
+		statsWindow = w
+	end
+	(w :: UiKit.Window).toggle()
+end
+
+-- API for other controllers ------------------------------------------------------------------------------------
+
+-- Draws the open window of this module again (new snapshot, a question opened or closed).
+function Menus.refresh()
+	if statsWindow and statsWindow.isOpen() then
+		drawStats()
+	end
+	if vault and vault.isOpen() then
+		drawVault()
+	end
+	if custom and custom.isOpen() then
+		drawCustom()
+	end
+end
+
+function Menus.close()
+	for _, w in { custom, vault, statsWindow } do
+		if w then
+			w.close()
+		end
+	end
+end
+
+function Menus.isOpen(): boolean
+	return (custom ~= nil and custom.isOpen())
+		or (vault ~= nil and vault.isOpen())
+		or (statsWindow ~= nil and statsWindow.isOpen())
+end
+
+-- True while a window or the class picker needs the real mouse cursor (aim lock and crosshair step aside).
+function Menus.needsCursor(): boolean
+	return UiKit.anyOpen() or picker ~= nil
+end
+
+-- True while the class picker is on screen.
+function Menus.isChoosing(): boolean
+	return picker ~= nil
 end
 
 -- A controller that owns a station's window registers it here; open(station) runs when the player interacts.
@@ -363,216 +710,270 @@ function Menus.makeSeedPod(height: number): BasePart
 	return p
 end
 
--- Class picker -------------------------------------------------------------------------------------------
+-- Class picker ---------------------------------------------------------------------------------------------------
+-- Four tall cards rise from below; choosing one shows a button to confirm it.
 
-local function buildClassPicker()
-	classFrame = Instance.new("Frame")
-	classFrame.AnchorPoint = Vector2.new(0.5, 0.5)
-	classFrame.Position = UDim2.fromScale(0.5, 0.5)
-	classFrame.Size = UDim2.fromOffset(760, 300)
-	classFrame.BackgroundColor3 = BG
-	classFrame.BackgroundTransparency = 0.1
-	classFrame.Visible = false
-	corner(classFrame, 14)
-	classFrame.Parent = gui
-	local title = label(classFrame, "Choose your class", 24, TEXT, true)
-	title.TextXAlignment = Enum.TextXAlignment.Center
-	title.Position = UDim2.fromOffset(0, 12)
-	local holder = Instance.new("Frame")
-	holder.BackgroundTransparency = 1
-	holder.Position = UDim2.fromOffset(16, 60)
-	holder.Size = UDim2.new(1, -32, 1, -76)
-	holder.Parent = classFrame
-	local grid = Instance.new("UIListLayout")
-	grid.FillDirection = Enum.FillDirection.Horizontal
-	grid.Padding = UDim.new(0, 12)
-	grid.Parent = holder
-	for _, id in { "Warrior", "Mage", "Ranger", "Summoner" } do
-		local c = Classes[id]
-		local w = WeaponDefs[c.starterWeapon]
+local PLAYSTYLE: { [string]: string } = {
+	Warrior = "Up close",
+	Mage = "Spells from afar",
+	Ranger = "Long range",
+	Summoner = "Leads the team",
+}
+local CARD = Vector2.new(268, 446)
+
+local function buildPicker(canCancel: boolean)
+	local g = Instance.new("ScreenGui")
+	g.Name = "ClassPicker" -- listed in UiScale
+	g.ResetOnSpawn = false
+	g.IgnoreGuiInset = true
+	g.DisplayOrder = 40
+	g.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+	picker = g
+	local current = State.current.player and State.current.player.class
+
+	local back = Instance.new("Frame")
+	back.Size = UDim2.fromScale(1, 1)
+	back.BackgroundColor3 = Color3.fromRGB(16, 12, 18)
+	back.BackgroundTransparency = 1
+	back.BorderSizePixel = 0
+	back.Active = true
+	back.Parent = g
+	local shade = Instance.new("UIGradient") -- the forest stays visible through the middle
+	shade.Rotation = 90
+	shade.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0),
+		NumberSequenceKeypoint.new(0.45, 0.35),
+		NumberSequenceKeypoint.new(1, 0),
+	})
+	shade.Parent = back
+	TweenService:Create(back, TweenInfo.new(0.8), { BackgroundTransparency = 0.08 }):Play()
+
+	local stage = Instance.new("Frame")
+	stage.AnchorPoint = Vector2.new(0.5, 0.5)
+	stage.Position = UDim2.fromScale(0.5, 0.5)
+	stage.Size = UDim2.fromOffset(CARD.X * 4 + 60, 690)
+	stage.BackgroundTransparency = 1
+	stage.Parent = g
+	local fit = Instance.new("UIScale")
+	fit.Parent = stage
+
+	local title = UiKit.text(stage, "Choose your path", {
+		size = 46,
+		title = true,
+		align = Enum.TextXAlignment.Center,
+		wrap = false,
+	})
+	title.Size = UDim2.new(1, 0, 0, 52)
+	title.TextTransparency = 1
+	TweenService:Create(title, TweenInfo.new(0.8), { TextTransparency = 0 }):Play()
+	local rule = Instance.new("Frame")
+	rule.BackgroundTransparency = 1
+	rule.AnchorPoint = Vector2.new(0.5, 0)
+	rule.Position = UDim2.new(0.5, 0, 0, 54)
+	rule.Size = UDim2.fromOffset(420, 34)
+	UiKit.ornament(rule, "divider")
+	rule.Parent = stage
+	local sub = UiKit.text(
+		stage,
+		`The weapon you hold is the way you fight. From level {PlayerConfig.RespecAndClassChangeLevel} you may take another path.`,
+		{ size = 16, align = Enum.TextXAlignment.Center, wrap = false }
+	)
+	sub.Position = UDim2.fromOffset(0, 90)
+	sub.TextTransparency = 1
+	TweenService:Create(sub, TweenInfo.new(0.8), { TextTransparency = 0.1 }):Play()
+
+	local footer = Instance.new("Frame")
+	footer.BackgroundTransparency = 1
+	footer.AnchorPoint = Vector2.new(0.5, 1)
+	footer.Position = UDim2.fromScale(0.5, 1)
+	footer.Size = UDim2.fromOffset(620, 56)
+	local row = UiKit.list(footer, 14, true)
+	row.HorizontalAlignment = Enum.HorizontalAlignment.Center
+	footer.Parent = stage
+
+	local chosen: string? = nil
+	local sent = false
+	local begin: TextButton
+	local strokes: { [string]: UIStroke } = {}
+	local faces: { [string]: TextButton } = {}
+	local function choose(id: string)
+		chosen = id
+		for other, s in strokes do
+			local on = other == id
+			s.Color = if on then Color.gold else Color.line
+			s.Thickness = if on then 4 else 1.5
+			TweenService
+				:Create(faces[other], TweenInfo.new(0.2), {
+					BackgroundColor3 = if on
+						then Color.card:Lerp(UiArt.ClassColor[other], 0.32)
+						else Color.bark,
+				})
+				:Play()
+		end
+		begin.Text = if id == current then `You are a {id}` else `Begin as a {id}`
+		UiKit.setEnabled(begin, id ~= current)
+		if UserInputService.PreferredInput == Enum.PreferredInput.Gamepad then
+			game:GetService("GuiService").SelectedObject = begin
+		end
+	end
+	begin = UiKit.button(footer, "Choose a card", function()
+		if chosen and not sent then
+			sent = true
+			begin.Text = "..."
+			Net.fire("ChooseClass", chosen)
+			task.delay(4, function() -- no answer: let the player try again
+				if picker == g then
+					sent = false
+					choose(chosen :: string)
+				end
+			end)
+		end
+	end, "confirm")
+	begin.LayoutOrder = 2
+	begin.Size = UDim2.fromOffset(300, 54)
+	begin.TextSize = 24
+	begin:SetAttribute("Sfx", "equip")
+	UiKit.setEnabled(begin, false)
+	if canCancel then
+		local no = UiKit.button(footer, "Stay as I am", function()
+			picker = nil
+			g:Destroy()
+		end, "quiet")
+		no.LayoutOrder = 1
+		no.Size = UDim2.fromOffset(180, 54)
+	end
+
+	for i, id in CLASS_ORDER do
+		local def = Classes[id]
+		local weapon = WeaponDefs[def.starterWeapon]
 		local card = Instance.new("TextButton")
+		card.Name = id
 		card.Text = ""
-		card.BackgroundColor3 = PANEL
-		card.Size = UDim2.new(0.25, -9, 1, 0)
-		corner(card, 12)
-		local pad = Instance.new("UIPadding")
-		pad.PaddingLeft = UDim.new(0, 10)
-		pad.PaddingRight = UDim.new(0, 10)
-		pad.PaddingTop = UDim.new(0, 10)
-		pad.Parent = card
-		local l = Instance.new("UIListLayout")
-		l.Padding = UDim.new(0, 4)
-		l.Parent = card
-		label(card, c.displayName, 20, ACCENT, true)
-		label(card, c.blurb, 14, TEXT).Size = UDim2.new(1, 0, 0, 40)
-		label(card, `Weapon: {w.displayName}`, 13, DIM)
-		label(card, `LMB  {w.basic.name}`, 13, TEXT)
-		label(card, `E  {w.signature.name}`, 13, TEXT)
-		card.Activated:Connect(function()
-			Net.fire("ChooseClass", id)
+		card.AutoButtonColor = false
+		card.BackgroundColor3 = Color.bark
+		card.Size = UDim2.fromOffset(CARD.X, CARD.Y)
+		UiKit.corner(card, 12)
+		UiKit.shade(card, 0.7)
+		strokes[id] = UiKit.stroke(card, Color.line, 1.5)
+		faces[id] = card
+		local rest = UDim2.fromOffset((i - 1) * (CARD.X + 20), 134)
+		card.Position = rest + UDim2.fromOffset(0, 720)
+		TweenService:Create(
+			card,
+			TweenInfo.new(0.9, Enum.EasingStyle.Quint, Enum.EasingDirection.Out, 0, false, 0.25 + i * 0.12),
+			{ Position = rest }
+		):Play()
+
+		local disc = Instance.new("Frame")
+		disc.AnchorPoint = Vector2.new(0.5, 0)
+		disc.Position = UDim2.new(0.5, 0, 0, 18)
+		disc.Size = UDim2.fromOffset(112, 112)
+		disc.BackgroundColor3 = UiArt.ClassColor[id]:Lerp(Color.ink, 0.35)
+		UiKit.corner(disc, 56)
+		if not UiKit.ornament(disc, "slot") then
+			UiKit.stroke(disc, Color.gold, 3)
+		end
+		local icon = UiKit.icon(disc, id, 74)
+		icon.AnchorPoint = Vector2.new(0.5, 0.5)
+		icon.Position = UDim2.fromScale(0.5, 0.5)
+		icon.ZIndex = 2
+		disc.Parent = card
+
+		local info = Instance.new("Frame")
+		info.BackgroundTransparency = 1
+		info.Position = UDim2.fromOffset(18, 136)
+		info.Size = UDim2.new(1, -36, 1, -144)
+		UiKit.list(info, 3)
+		info.Parent = card
+		local centre = Enum.TextXAlignment.Center
+		UiKit.text(info, def.displayName, { size = 30, title = true, align = centre, order = 1 })
+		UiKit.text(
+			info,
+			PLAYSTYLE[id],
+			{ size = 14, bold = true, color = Color.dim, align = centre, order = 2 }
+		)
+		UiKit.text(info, def.blurb, { size = 14, align = centre, order = 3 })
+		local gap = Instance.new("Frame")
+		gap.BackgroundTransparency = 1
+		gap.LayoutOrder = 4
+		gap.Size = UDim2.new(1, 0, 0, 4)
+		gap.Parent = info
+		for k, slot in { "basic", "signature" } do
+			local ability = (weapon :: any)[slot]
+			local head = UiKit.iconText(
+				info,
+				if slot == "basic" then weapon.weaponType else (UiArt.Signatures[ability.kind] or "Power"),
+				ability.name,
+				15,
+				Color.gold
+			)
+			head.LayoutOrder = 3 + k * 2
+			UiKit.text(info, ability.blurb or "", { size = 13, order = 4 + k * 2 })
+		end
+		card.MouseEnter:Connect(function()
+			if chosen ~= id then
+				strokes[id].Color = Color.gold
+			end
 		end)
-		card.Parent = holder
+		card.MouseLeave:Connect(function()
+			if chosen ~= id then
+				strokes[id].Color = Color.line
+			end
+		end)
+		card.Activated:Connect(function()
+			choose(id)
+		end)
+		card.Parent = stage
+	end
+	g.Parent = player:WaitForChild("PlayerGui")
+
+	local function refit()
+		local auto = g:FindFirstChildOfClass("UIScale")
+		local room = g.AbsoluteSize / math.max(0.01, if auto then auto.Scale else 1)
+		fit.Scale = math.clamp(math.min((room.X - 40) / stage.Size.X.Offset, (room.Y - 30) / 690), 0.4, 1.1)
+	end
+	g:GetPropertyChangedSignal("AbsoluteSize"):Connect(refit)
+	task.defer(refit)
+	if UserInputService.PreferredInput == Enum.PreferredInput.Gamepad then
+		task.delay(1.4, function()
+			if picker == g then
+				game:GetService("GuiService").SelectedObject = faces.Warrior
+			end
+		end)
 	end
 end
 
--- HUD: level, ability bar, seed slots -------------------------------------------------------------------
-
-local levelText: TextLabel
-local xpFill: Frame
-local abilitySlots: {
-	[string]: { name: TextLabel, shade: Frame, cd: TextLabel, ring: UIStroke, wasCooling: boolean },
-} =
-	{}
-local seedSlots: { Frame } = {}
-
-local function buildHud()
-	local top = Instance.new("Frame")
-	top.BackgroundColor3 = BG
-	top.BackgroundTransparency = 0.25
-	top.Position = UDim2.fromOffset(12, 60)
-	top.Size = UDim2.fromOffset(230, 92)
-	corner(top, 10)
-	top.Parent = gui
-	levelText = label(top, "", 15, TEXT, true)
-	levelText.Position = UDim2.fromOffset(10, 4)
-	levelText.Size = UDim2.new(1, -20, 0, 20)
-	local xpBack = Instance.new("Frame")
-	xpBack.BackgroundColor3 = Color3.fromRGB(15, 12, 28)
-	xpBack.Position = UDim2.fromOffset(10, 28)
-	xpBack.Size = UDim2.new(1, -20, 0, 8)
-	corner(xpBack, 4)
-	xpBack.Parent = top
-	xpFill = Instance.new("Frame")
-	xpFill.BackgroundColor3 = RARITY_COLOR.Legendary
-	xpFill.Size = UDim2.fromScale(0, 1)
-	corner(xpFill, 4)
-	xpFill.Parent = xpBack
-	local b1 = button(top, "Stats [C]", function()
-		toggle("stats")
-	end)
-	b1.Position = UDim2.fromOffset(10, 48)
-	b1.Size = UDim2.fromOffset(100, 34)
-	local b2 = button(top, "Bag [B]", function()
-		Inventory.toggle()
-	end)
-	b2.Position = UDim2.fromOffset(118, 48)
-	b2.Size = UDim2.fromOffset(100, 34)
-
-	local bar = Instance.new("Frame")
-	bar.BackgroundTransparency = 1
-	bar.AnchorPoint = Vector2.new(0.5, 1)
-	bar.Position = UDim2.new(0.5, 0, 1, -92)
-	bar.Size = UDim2.fromOffset(2 * 110 + 80 + 30, 54)
-	bar.Parent = gui
-	local layout = Instance.new("UIListLayout")
-	layout.FillDirection = Enum.FillDirection.Horizontal
-	layout.HorizontalAlignment = Enum.HorizontalAlignment.Center
-	layout.Padding = UDim.new(0, 10)
-	layout.Parent = bar
-	for _, slot in { "basic", "signature", "dash" } do
-		local f = Instance.new("TextButton")
-		f.Text = ""
-		f.AutoButtonColor = false
-		f.BackgroundColor3 = BG
-		f.BackgroundTransparency = 0.2
-		f.Size = UDim2.fromOffset(if slot == "dash" then 80 else 110, 54)
-		corner(f, 10)
-		f.Parent = bar
-		local key = label(f, SLOT_KEYS[slot], 12, DIM, true)
-		key.Position = UDim2.fromOffset(8, 2)
-		key.Size = UDim2.new(1, -16, 0, 16)
-		local name = label(f, "", 13, TEXT, true)
-		name.Position = UDim2.fromOffset(8, 20)
-		name.Size = UDim2.new(1, -16, 0, 30)
-		local shade = Instance.new("Frame")
-		shade.BackgroundColor3 = Color3.new(0, 0, 0)
-		shade.BackgroundTransparency = 0.45
-		shade.AnchorPoint = Vector2.new(0, 1)
-		shade.Position = UDim2.fromScale(0, 1)
-		shade.Size = UDim2.fromScale(1, 0)
-		shade.BorderSizePixel = 0
-		shade.Parent = f
-		local cdText = label(f, "", 20, TEXT, true)
-		cdText.Size = UDim2.fromScale(1, 1)
-		cdText.TextXAlignment = Enum.TextXAlignment.Center
-		cdText.ZIndex = 3
-		local ring = Instance.new("UIStroke")
-		ring.Color = ACCENT
-		ring.Thickness = 0
-		ring.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-		ring.Parent = f
-		abilitySlots[slot] = { name = name, shade = shade, cd = cdText, ring = ring, wasCooling = false }
-		if slot == "dash" then
-			name.Text = "Dash"
-		end
-		-- touch: the slot itself is the button
-		local verb = if slot == "basic" then "Attack" elseif slot == "dash" then "Dash" else "Signature"
-		Input.bindTouchButton(f, verb :: any)
-	end
-
-	local seedsBar = Instance.new("Frame")
-	seedsBar.BackgroundColor3 = BG
-	seedsBar.BackgroundTransparency = 0.25
-	seedsBar.AnchorPoint = Vector2.new(0.5, 0)
-	seedsBar.Position = UDim2.new(0.5, 0, 0, 56)
-	seedsBar.Size = UDim2.fromOffset(4 * 46 + 90, 46)
-	corner(seedsBar, 10)
-	seedsBar.Parent = gui
-	local sl = Instance.new("UIListLayout")
-	sl.FillDirection = Enum.FillDirection.Horizontal
-	sl.VerticalAlignment = Enum.VerticalAlignment.Center
-	sl.Padding = UDim.new(0, 6)
-	sl.Parent = seedsBar
-	local pad = Instance.new("UIPadding")
-	pad.PaddingLeft = UDim.new(0, 10)
-	pad.Parent = seedsBar
-	sl.SortOrder = Enum.SortOrder.LayoutOrder
-	local t = label(seedsBar, "Seeds", 13, DIM, true)
-	t.Size = UDim2.fromOffset(46, 36)
-	for i = 1, 4 do
-		local s = Instance.new("Frame")
-		s.Size = UDim2.fromOffset(36, 36)
-		s.BackgroundColor3 = PANEL
-		s.LayoutOrder = i
-		corner(s, 18)
-		local l = label(s, "", 14, TEXT, true)
-		l.Size = UDim2.fromScale(1, 1)
-		l.TextXAlignment = Enum.TextXAlignment.Center
-		if i == 4 then
-			s.BackgroundTransparency = 0.6 -- reserved 4th seed slot
-		end
-		s.Parent = seedsBar
-		table.insert(seedSlots, s)
+-- The picker again, for a player who may change class (level 40).
+function Menus.chooseClass()
+	UiKit.closeAll()
+	if not picker then
+		buildPicker(true)
 	end
 end
 
-local function updateHud(snap: any)
-	local p = snap.player
-	if p then
-		levelText.Text = `{p.class or "No class"}  ·  Level {p.level}`
-		xpFill.Size = UDim2.fromScale(math.clamp(p.xp / math.max(1, p.xpToNext), 0, 1), 1)
-		classFrame.Visible = p.class == nil
-		local w = WeaponDefs[p.equipped or ""] or (p.class and WeaponDefs[Classes[p.class].starterWeapon])
-		if w then
-			abilitySlots.basic.name.Text = w.basic.name
-			abilitySlots.signature.name.Text = w.signature.name
+local lastClass: string? = nil
+local function updatePicker(p: any)
+	if p.class == nil then
+		if not picker then
+			buildPicker(false)
 		end
-	end
-	local seeds = snap.seeds
-	if seeds then
-		for i, s in seedSlots do
-			local seed = if i <= 3 then (seeds.carried or {})[i] else (seeds.reserved or nil)
-			local l = s:FindFirstChildOfClass("TextLabel") :: TextLabel
-			if seed then
-				s.BackgroundColor3 = Color3.fromRGB(120, 255, 170)
-				l.Text = speciesName(seed.speciesId):sub(1, 1)
-				l.TextColor3 = BG
-			else
-				s.BackgroundColor3 = PANEL
-				l.Text = ""
+	elseif picker and (lastClass ~= p.class) then
+		local g = picker :: ScreenGui
+		picker = nil
+		for _, c in g:GetChildren() do
+			if c:IsA("Frame") then
+				TweenService:Create(
+					c,
+					TweenInfo.new(0.45, Enum.EasingStyle.Quad, Enum.EasingDirection.In),
+					{ Position = c.Position + UDim2.fromScale(0, 1.1) }
+				):Play()
 			end
 		end
+		task.delay(0.5, function()
+			g:Destroy()
+		end)
 	end
+	lastClass = p.class
 end
 
 -- Seed pickups (only the owner sees and can claim them) -------------------------------------------------
@@ -672,9 +1073,10 @@ end
 
 local SEED_REACH = 12
 local hint: TextButton
+local hintBox: Frame
+local hintGlyph: TextLabel
+local hintText: TextLabel
 local hintAction: (() -> ())? = nil
-local openStation: BasePart? = nil
-
 local hintKey = "F"
 
 local function nearestInteract(): (string?, (() -> ())?, string)
@@ -702,13 +1104,11 @@ local function nearestInteract(): (string?, (() -> ())?, string)
 				bestText, bestD = tostring(st:GetAttribute("Prompt") or `Open {st.Name}`), d.Magnitude
 				local part = st
 				bestFn = function()
-					openStation = part
 					local custom = panelHandlers[panelName]
 					if custom then
 						custom(part)
-					else
-						openPanel = panelName
-						Menus.refresh()
+					elseif panelName == "vault" then
+						Menus.openVault()
 					end
 				end
 			end
@@ -725,16 +1125,41 @@ end
 
 local function buildHint()
 	hint = Instance.new("TextButton")
+	hint.Name = "Interact"
+	hint.AutoButtonColor = false
+	hint.Text = ""
 	hint.AnchorPoint = Vector2.new(0.5, 1)
-	hint.Position = UDim2.new(0.5, 0, 1, -156)
-	hint.Size = UDim2.fromOffset(240, 36)
-	hint.BackgroundColor3 = BG
-	hint.BackgroundTransparency = 0.2
-	hint.Font = Enum.Font.GothamBold
-	hint.TextSize = 16
-	hint.TextColor3 = TEXT
+	hint.Position = UDim2.new(0.5, 0, 1, -160)
+	hint.AutomaticSize = Enum.AutomaticSize.X
+	hint.Size = UDim2.fromOffset(0, 44)
+	hint.BackgroundColor3 = Color.ink
+	hint.BackgroundTransparency = 0.1
+	hint.Selectable = false
 	hint.Visible = false
-	corner(hint, 10)
+	UiKit.corner(hint, 10)
+	UiKit.stroke(hint, Color.gold, 1.5)
+	local pad = Instance.new("UIPadding")
+	pad.PaddingLeft, pad.PaddingRight = UDim.new(0, 9), UDim.new(0, 18)
+	pad.Parent = hint
+	UiKit.list(hint, 10, true)
+	hintBox = Instance.new("Frame")
+	hintBox.LayoutOrder = 1
+	hintBox.Size = UDim2.fromOffset(30, 30)
+	hintBox.BackgroundColor3 = Color.gold
+	UiKit.corner(hintBox, 6)
+	UiKit.shade(hintBox, 0.75)
+	hintGlyph = UiKit.text(hintBox, "F", {
+		size = 17,
+		bold = true,
+		color = Color.ink,
+		align = Enum.TextXAlignment.Center,
+		wrap = false,
+	})
+	hintGlyph.Size = UDim2.fromScale(1, 1)
+	hintBox.Parent = hint
+	hintText = UiKit.text(hint, "", { size = 17, bold = true, wrap = false, order = 2 })
+	hintText.AutomaticSize = Enum.AutomaticSize.X
+	hintText.Size = UDim2.fromOffset(0, 30)
 	hint.Parent = gui
 	hint.Activated:Connect(function()
 		if hintAction then
@@ -747,24 +1172,24 @@ local function updateHint()
 	local text, fn, key = nearestInteract()
 	hintAction = fn
 	hintKey = key
-	hint.Visible = text ~= nil and openPanel == nil and not UiKit.anyOpen()
+	hint.Visible = text ~= nil and not UiKit.anyOpen() and picker == nil
 	-- E doubles as the signature ability; while E means "interact", the ability waits.
-	CombatClient.blocked.Signature = text ~= nil and fn ~= nil and key == "E" and openPanel == nil
+	CombatClient.blocked.Signature = text ~= nil and fn ~= nil and key == "E" and not UiKit.anyOpen()
 	if text then
-		hint.Text = if UserInputService.TouchEnabled or not fn
-			then text
-			else `Press {key} to {text:sub(1, 1):lower()}{text:sub(2)}`
+		hintText.Text = text
+		hintText.TextColor3 = if fn then Color.parchment else Color.dim
+		local touch = UserInputService.PreferredInput == Enum.PreferredInput.Touch
+		hintBox.Visible = fn ~= nil and not touch
+		hintGlyph.Text = Input.label(if key == "E" then "Signature" else "Interact")
 	end
-	if openPanel == "vault" then
-		-- walked away from the station: close it
-		local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
-		local stillNear = openStation ~= nil
-			and root ~= nil
-			and ((openStation.Position - root.Position) * Vector3.new(1, 0, 1)).Magnitude
-				<= HubConfig.StationReach + 4
-		if not stillNear then
-			openPanel = nil
-			Menus.refresh()
+	local a = anchor
+	if a then
+		local at = rootPosition()
+		if not a.window.isOpen() then
+			anchor = nil
+		elseif at == nil or ((a.at - at) * FLAT).Magnitude > a.reach then
+			a.window.close()
+			anchor = nil
 		end
 	end
 end
@@ -784,95 +1209,78 @@ local function onSeedEvent(ev: any)
 		removeDrop(ev.id)
 		Fx.sound("seed_claim")
 		Fx.feed("seed", "Soul Seed", Color3.fromRGB(220, 130, 255))
-		toast("Soul Seed claimed. Bank it at the Home Tree before you fall!", Color3.fromRGB(120, 255, 170))
+		Menus.toast(
+			"Soul Seed claimed. Bank it at the Home Tree before you fall!",
+			Color3.fromRGB(120, 255, 170)
+		)
 	elseif t == "expired" then
 		removeDrop(ev.id)
 	elseif t == "teamfull" then
-		toast("Your team is full. Unequip a creature first.", RARITY_COLOR.Legendary)
+		Menus.toast("Your team is full. Unequip a creature first.", UiKit.Rarity.Legendary)
 	elseif t == "full" then
 		bagFullUntil = os.clock() + 8
-		toast("Seed bag full. Bank your seeds at the Seed Vault.", RARITY_COLOR.Legendary)
+		Menus.toast("Seed bag full. Bank your seeds at the Seed Vault.", UiKit.Rarity.Legendary)
 	elseif t == "lost" then
 		for id in drops do
 			removeDrop(id)
 		end
 		if (tonumber(ev.count) or 0) > 0 then
-			toast(`{ev.count} unbanked seed(s) lost.`, Color3.fromRGB(255, 120, 120), 4)
+			Menus.toast(`{ev.count} unbanked seed(s) lost.`, Color3.fromRGB(255, 120, 120), 4)
 		end
 	elseif t == "banked" then
-		toast("Seeds banked. They're safe now.", Color3.fromRGB(120, 200, 255))
+		Menus.toast("Seeds banked. They're safe now.", Color3.fromRGB(120, 200, 255))
 	elseif t == "ready" then
-		toast("A seed on the Soul Strands is ready to hatch!", RARITY_COLOR.Legendary, 4)
+		Menus.toast("A seed on the Soul Strands is ready to hatch!", UiKit.Rarity.Legendary, 4)
 	elseif t == "announce" then
-		toast(`{ev.player} hatched a {ev.rarity} {ev.name}!`, RARITY_COLOR[tostring(ev.rarity)], 5)
+		Menus.toast(`{ev.player} hatched a {ev.rarity} {ev.name}!`, UiKit.Rarity[tostring(ev.rarity)], 5)
 	elseif t == "open" then
-		openPanel = tostring(ev.panel)
-		Menus.refresh()
+		if ev.panel == "vault" then
+			Menus.openVault()
+		end
 	end
 end
 
--- Lifecycle ------------------------------------------------------------------------------------------------
-
-local function buildPanel()
-	panel = Instance.new("Frame")
-	panel.AnchorPoint = Vector2.new(0.5, 0.5)
-	panel.Position = UDim2.fromScale(0.5, 0.5)
-	panel.Size = UDim2.fromOffset(620, 460)
-	panel.BackgroundColor3 = BG
-	panel.BackgroundTransparency = 0.08
-	panel.Visible = false
-	corner(panel, 14)
-	panel.Parent = gui
-	panelTitle = label(panel, "", 22, TEXT, true)
-	panelTitle.Position = UDim2.fromOffset(16, 10)
-	panelTitle.Size = UDim2.new(1, -80, 0, 30)
-	local close = button(panel, "X", function()
-		openPanel = nil
-		Menus.refresh()
-	end, Color3.fromRGB(90, 70, 120))
-	close.AnchorPoint = Vector2.new(1, 0)
-	close.Position = UDim2.new(1, -12, 0, 12)
-	close.Size = UDim2.fromOffset(36, 30)
-	panelBody = Instance.new("ScrollingFrame")
-	panelBody.BackgroundTransparency = 1
-	panelBody.Position = UDim2.fromOffset(12, 52)
-	panelBody.Size = UDim2.new(1, -24, 1, -64)
-	panelBody.AutomaticCanvasSize = Enum.AutomaticSize.Y
-	panelBody.CanvasSize = UDim2.new()
-	panelBody.ScrollBarThickness = 6
-	panelBody.Parent = panel
-	local layout = Instance.new("UIListLayout")
-	layout.Padding = UDim.new(0, 6)
-	layout.SortOrder = Enum.SortOrder.LayoutOrder
-	layout.Parent = panelBody
-end
+-- Lifecycle ------------------------------------------------------------------------------------------------------
 
 function Menus.start()
 	gui = Instance.new("ScreenGui")
 	gui.Name = "Menus"
 	gui.ResetOnSpawn = false
-	gui.Parent = player:WaitForChild("PlayerGui")
-	buildHud()
-	buildPanel()
-	buildClassPicker()
+	gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+	gui.DisplayOrder = 25 -- toasts stay readable above an open window
+	toastStack = Instance.new("Frame")
+	toastStack.Name = "Toasts"
+	toastStack.AnchorPoint = Vector2.new(0.5, 1)
+	toastStack.Position = UDim2.new(0.5, 0, 1, -256) -- above the interact hint and the status chips
+	toastStack.Size = UDim2.fromOffset(560, 120)
+	toastStack.BackgroundTransparency = 1
+	local stack = UiKit.list(toastStack, 6)
+	stack.HorizontalAlignment = Enum.HorizontalAlignment.Center
+	stack.VerticalAlignment = Enum.VerticalAlignment.Bottom
+	toastStack.Parent = gui
 	buildHint()
-	State.Changed:Connect(function(snap)
-		updateHud(snap)
-		if openPanel then
-			Menus.refresh()
+	gui.Parent = player:WaitForChild("PlayerGui")
+
+	local function onSnapshot(snap: any)
+		if snap.player then
+			updatePicker(snap.player)
 		end
+		Menus.refresh()
+	end
+	State.Changed:Connect(onSnapshot)
+	onSnapshot(State.current)
+
+	UiKit.WindowChanged.Event:Connect(function(_name, isOpen)
+		Fx.sound(if isOpen then "ui_open" else "ui_close")
 	end)
 	Input.Pressed:Connect(function(verb)
-		if verb == "Inventory" then
+		if picker then
+			return
+		elseif verb == "Inventory" then
 			Inventory.toggle()
 		elseif verb == "Stats" then
-			toggle("stats")
-		elseif
-			(verb == "Interact" or verb == "Signature")
-			and hintAction
-			and openPanel == nil
-			and not UiKit.anyOpen()
-		then
+			Menus.toggleStats()
+		elseif (verb == "Interact" or verb == "Signature") and hintAction and not UiKit.anyOpen() then
 			-- each hint names its own key (all F today; E stays possible for future sources)
 			if hintKey == (if verb == "Interact" then "F" else "E") then
 				hintAction()
@@ -883,34 +1291,16 @@ function Menus.start()
 	RunService.Heartbeat:Connect(function()
 		autoClaim()
 		updateHint()
-		local now = os.clock()
-		for slot, s in abilitySlots do
-			local cd = CombatClient.Cooldown[slot]
-			local f = if cd and cd.duration > 0 then math.clamp((cd.untilT - now) / cd.duration, 0, 1) else 0
-			s.shade.Size = UDim2.fromScale(1, f)
-			local cooling = f > 0 and cd ~= nil and cd.duration > 1
-			s.cd.Text = if cooling and cd then string.format("%.0f", math.ceil(cd.untilT - now)) else ""
-			s.name.TextTransparency = if cooling then 0.6 else 0
-			if s.wasCooling and not cooling and slot ~= "dash" then
-				-- ready again: a bright ring pulse and a soft chime
-				s.ring.Thickness = 4
-				s.ring.Transparency = 0
-				TweenService:Create(s.ring, TweenInfo.new(0.5), { Thickness = 0, Transparency = 1 }):Play()
-				Fx.sound("ready")
-			end
-			s.wasCooling = cooling
-		end
 	end)
-	-- panels close on walking away from a station is handled by the server refusing; close on death
 	player.CharacterAdded:Connect(function()
-		if openPanel == "vault" or openPanel == "custom" then
-			openPanel = nil
-			Menus.refresh()
+		-- windows that belong to a place in the world don't survive a respawn somewhere else
+		if vault then
+			vault.close()
+		end
+		if custom then
+			custom.close()
 		end
 	end)
-	if UserInputService.TouchEnabled then
-		toast("Tap the ability slots to fight.", DIM, 4)
-	end
 end
 
 return Menus

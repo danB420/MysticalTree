@@ -3,6 +3,7 @@
 -- species base x growth per level x the multiplier rolled for that stat at hatch.
 
 local CreatureConfig = require(script.Parent.Parent.Config.Creature)
+local PlayerConfig = require(script.Parent.Parent.Config.Player)
 local Companions = require(script.Parent.Parent.Content.Companions)
 local Curves = require(script.Parent.Curves)
 
@@ -14,6 +15,8 @@ export type Record = {
 	x: number?,
 	g: number?,
 	st: { [string]: number }?,
+	n: string?, -- given name
+	f: boolean?, -- favourite
 }
 export type StatBlock = {
 	HP: number,
@@ -69,6 +72,34 @@ function CreatureStats.addXp(level: number, xp: number, amount: number): (number
 		end
 	end
 	return level, xp, used
+end
+
+-- XP one unit of this food is worth to this species (0: it won't eat it).
+function CreatureStats.foodXp(speciesId: string, foodId: string): number
+	return if Companions.get(speciesId).food == foodId then CreatureConfig.FoodXp[foodId] or 0 else 0
+end
+
+-- How many units of food take a creature from (level, xp) to the level cap (0 at the cap).
+function CreatureStats.foodToCap(level: number, xp: number, perUnit: number): number
+	if perUnit <= 0 then
+		return 0
+	end
+	local need = -xp
+	for l = level, CreatureConfig.MaxLevel - 1 do
+		need += Curves.xpToNext(CreatureConfig.XpCurve, l)
+	end
+	return if level >= CreatureConfig.MaxLevel then 0 else math.max(0, math.ceil(need / perUnit))
+end
+
+-- Active team slots a player of this level has.
+function CreatureStats.teamSlots(playerLevel: number): number
+	local n = 0
+	for _, needed in PlayerConfig.ActiveSlotUnlockLevels do
+		if playerLevel >= needed then
+			n += 1
+		end
+	end
+	return math.max(1, n)
 end
 
 return table.freeze(CreatureStats)

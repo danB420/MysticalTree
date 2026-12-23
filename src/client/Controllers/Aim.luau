@@ -23,7 +23,7 @@ Aim.locked = false
 
 local cross: Frame
 local wasLocked = false
--- the four outer ticks (and their direction from the centre) close in while a bow is drawn
+-- the four outer ticks (and their direction from the centre) close in while an attack is held
 local ticks: { { frame: Frame, dir: Vector2 } } = {}
 local chargeBar: Frame
 local chargeFill: Frame
@@ -64,7 +64,7 @@ local function buildCrosshair()
 	end
 	tick(cross, Vector2.new(3, 3), UDim2.fromScale(0.5, 0.5))
 
-	-- draw meter under the crosshair (bow)
+	-- meter under the crosshair (bow draw, charged melee blow)
 	chargeBar = Instance.new("Frame")
 	chargeBar.AnchorPoint = Vector2.new(0.5, 0)
 	chargeBar.Size = UDim2.fromOffset(40, 4)
@@ -85,7 +85,7 @@ end
 
 local FULL = Color3.fromRGB(255, 214, 120)
 
--- Bow draw feedback (CombatClient.charge): nil hides it, 0..1 = draw amount (1 = full draw, gold).
+-- Held attack feedback (CombatClient.charge): nil hides it, 0..1 = how far it is drawn or charged (1 = gold).
 local function setCharge(alpha: number?)
 	if alpha == charge then
 		return
@@ -133,13 +133,11 @@ local function step()
 	end
 	local mouse = UserInputService.MouseEnabled
 	UserInputService.MouseIconEnabled = free or not mouse
-	cross.Visible = mouse and not free
+	cross.Visible = (mouse or UserInputService.GamepadEnabled) and not free
 	Targeting.enabled = not free
 	setCharge(CombatClient.charge)
 	if cross.Visible then
-		local pos = if lock
-			then workspace.CurrentCamera.ViewportSize / 2
-			else UserInputService:GetMouseLocation()
+		local pos = if lock then workspace.CurrentCamera.ViewportSize / 2 else Targeting.cursor()
 		cross.Position = UDim2.fromOffset(pos.X, pos.Y)
 	end
 end

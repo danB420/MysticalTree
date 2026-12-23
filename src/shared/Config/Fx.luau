@@ -44,10 +44,41 @@ Fx.HitStopHeavy = 0.1
 Fx.ShakeHeavy = 0.35 -- degrees
 Fx.ShakeHurt = 0.5
 
+-- Most effect parts and light trails alive at once (halved when the player asks for reduced effects). Beyond
+-- the limit the oldest is reused, so a five-player fight never piles up parts.
+Fx.MaxParts = 160
+Fx.MaxTrails = 48
+Fx.MaxNumbers = 28
+
+-- Swing look per weapon type: seconds the arc takes, height of the light blade, sound pitch and volume.
+Fx.Swing = table.freeze({
+	sword = table.freeze({ time = 0.16, blade = 0.3, pitch = 1, volume = 1 }),
+	dagger = table.freeze({ time = 0.1, blade = 0.2, pitch = 1.3, volume = 0.75 }),
+	axe = table.freeze({ time = 0.24, blade = 0.5, pitch = 0.82, volume = 1.05 }),
+	mace = table.freeze({ time = 0.24, blade = 0.6, pitch = 0.72, volume = 1.1 }),
+	greatsword = table.freeze({ time = 0.32, blade = 0.7, pitch = 0.64, volume = 1.2 }),
+	warstaff = table.freeze({ time = 0.22, blade = 0.45, pitch = 0.9, volume = 0.9 }),
+}) :: { [string]: { time: number, blade: number, pitch: number, volume: number } }
+
+-- Shot sound pitch and volume per weapon type.
+Fx.Shot = table.freeze({
+	wand = table.freeze({ pitch = 1.12, volume = 0.85 }),
+	staff = table.freeze({ pitch = 0.8, volume = 1.1 }),
+	warstaff = table.freeze({ pitch = 0.95, volume = 0.6 }),
+	bow = table.freeze({ pitch = 1, volume = 1 }),
+	greatbow = table.freeze({ pitch = 0.75, volume = 1.25 }),
+	crossbow = table.freeze({ pitch = 1.25, volume = 0.7 }),
+	skull = table.freeze({ pitch = 1, volume = 1 }),
+}) :: { [string]: { pitch: number, volume: number } }
+
+Fx.HealColor = Color3.fromRGB(150, 235, 150)
+
 Fx.DamageColors = table.freeze({
 	normal = Color3.fromRGB(240, 232, 255),
 	heavy = Color3.fromRGB(255, 205, 90),
 	hurt = Color3.fromRGB(255, 85, 85),
+	crit = Color3.fromRGB(255, 160, 60),
+	quiet = Color3.fromRGB(205, 200, 215), -- companions and other players
 })
 
 -- Inside this distance from the world origin is the Mother Tree hub (ring river 248-278, Blockout HUB_R).

@@ -1,7 +1,7 @@
 --!strict
--- TEMPORARY Summoner companions (owner decision 2026-12-19): two Spirit Wisps per Summoner until hatched
--- companions arrive in M5. They follow, attack the Skull Mark target first, then anything attacking the
--- player. Rally speeds them up; Power scales their damage. PLACEHOLDER visuals (glowing orbs).
+-- Spirit Wisps: a Summoner whose team is empty (nothing hatched yet, or everyone is down) is never helpless. Two
+-- small spirits follow, attack the Skull Mark target first, then anything attacking the player. Rally speeds them
+-- up; Power scales their damage. They leave the moment a real companion stands beside the Summoner.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -15,6 +15,7 @@ local Stats = require(Shared.Logic.Stats)
 local Net = require(Shared.Net.Net)
 local Character = require(script.Parent.Character)
 local Combat = require(script.Parent.Combat)
+local Companions = require(script.Parent.Companions)
 local Creatures = require(script.Parent.Creatures)
 local PlayerData = require(script.Parent.PlayerData)
 
@@ -32,16 +33,16 @@ local Wisps = {}
 local owned: { [Player]: { Wisp } } = {}
 local folder: Folder
 
-local function isSummoner(player: Player): boolean
+local function needsWisps(player: Player): boolean
 	local data = PlayerData.get(player)
-	return data ~= nil and data.player.class == "Summoner"
+	return data ~= nil and data.player.class == "Summoner" and Companions.activeCount(player) == 0
 end
 
 local function make(i: number): Wisp
 	local p = Instance.new("Part")
 	p.Name = "SpiritWisp"
 	p.Shape = Enum.PartType.Ball
-	p.Size = Vector3.new(1.3, 1.3, 1.3)
+	p.Size = Vector3.new(0.9, 0.9, 0.9)
 	p.Material = Enum.Material.SmoothPlastic -- Neon blooms white at night (dan: subtle glow)
 	p.Color = COLOR
 	p.Transparency = 0.2
@@ -55,7 +56,19 @@ local function make(i: number): Wisp
 	light.Range = 8
 	light.Brightness = 0.5
 	light.Parent = p
-	p:SetAttribute("PLACEHOLDER", true)
+	-- a soft trail of light, so they read as spirits and not as balls
+	local a0, a1 = Instance.new("Attachment"), Instance.new("Attachment")
+	a0.Position, a1.Position = Vector3.new(0, 0.4, 0), Vector3.new(0, -0.4, 0)
+	a0.Parent, a1.Parent = p, p
+	local trail = Instance.new("Trail")
+	trail.Attachment0, trail.Attachment1 = a0, a1
+	trail.Color = ColorSequence.new(COLOR)
+	trail.Transparency = NumberSequence.new(0.4, 1)
+	trail.WidthScale = NumberSequence.new(1, 0)
+	trail.Lifetime = 0.35
+	trail.LightEmission = 0.4
+	trail.FaceCamera = true
+	trail.Parent = p
 	p.Parent = folder
 	return { part = p, nextAttack = 0, phase = i * math.pi }
 end
@@ -90,7 +103,7 @@ local function step(dt: number)
 	local now = os.clock()
 	for _, player in Players:GetPlayers() do
 		local _, _, root = Character.getAlive(player)
-		if not root or not isSummoner(player) then
+		if not root or not needsWisps(player) then
 			clear(player)
 			continue
 		end
@@ -131,7 +144,7 @@ local function step(dt: number)
 			if target and now >= w.nextAttack and (target.root.Position - pos).Magnitude <= 8 then
 				w.nextAttack = now + 1 / rate
 				local dmg = Damage.mitigate(DAMAGE * power, target.species.defense, CombatConfig.DefenseK)
-				local applied = Creatures.applyDamage(target, dmg, player)
+				local applied = Creatures.applyDamage(target, dmg, player, true)
 				if applied > 0 then
 					Character.markCombat(player)
 					Net.fireAll("CombatEvent", { t = "hit", target = target.model, amount = applied })

@@ -1,7 +1,8 @@
 --!strict
 -- Drives procedural creature animation on this client (Motor6D.Transform is local, never replicated).
 -- Server creatures carry attribute Motion (style in shared/Anim/CreatureMotion) and State; speed comes from
--- the replicated root velocity. Far creatures are skipped.
+-- the replicated root velocity. Attribute Move names the special move an attack plays on top of the style.
+-- Far creatures are skipped.
 
 local CollectionService = game:GetService("CollectionService")
 local RunService = game:GetService("RunService")
@@ -12,7 +13,15 @@ local CreatureMotion = require(game:GetService("ReplicatedStorage").Shared.Anim.
 local TAG = "Creature"
 local MAX_DIST = 220
 
-type Entry = { model: Model, body: BasePart, root: BasePart, style: string, t0: number }
+type Entry = {
+	model: Model,
+	body: BasePart,
+	root: BasePart,
+	style: string,
+	t0: number,
+	state: string,
+	stateAt: number, -- when this client saw the state change: special moves are timed from it
+}
 
 local CreatureAnimator = {}
 local entries: { [Model]: Entry } = {}
@@ -25,7 +34,15 @@ local function attach(inst: Instance)
 	local body = inst:FindFirstChild("Body")
 	local root = inst:FindFirstChild("HumanoidRootPart")
 	if type(style) == "string" and body and body:IsA("BasePart") and root and root:IsA("BasePart") then
-		entries[inst] = { model = inst, body = body, root = root, style = style, t0 = math.random() * 10 }
+		entries[inst] = {
+			model = inst,
+			body = body,
+			root = root,
+			style = style,
+			t0 = math.random() * 10,
+			state = "",
+			stateAt = 0,
+		}
 	end
 end
 
@@ -69,8 +86,7 @@ local function withRoot(p: CreatureMotion.Pose): CreatureMotion.Pose
 	return p
 end
 
-local function pose(e: Entry, t: number): CreatureMotion.Pose?
-	local state = (e.model:GetAttribute("State") :: string?) or "Idle"
+local function basePose(e: Entry, state: string, t: number): CreatureMotion.Pose?
 	local v = e.root.AssemblyLinearVelocity
 	local speed = Vector3.new(v.X, 0, v.Z).Magnitude
 	if e.style == "deer" then
@@ -83,6 +99,10 @@ local function pose(e: Entry, t: number): CreatureMotion.Pose?
 		return CreatureMotion.squirrel(state, t, speed)
 	elseif e.style == "stagling" then
 		return CreatureMotion.stagling(state, t, speed)
+	elseif e.style == "bear" then
+		return CreatureMotion.bear(state, t, speed)
+	elseif e.style == "guardian" then
+		return CreatureMotion.guardian(state, t, speed)
 	elseif e.style == "owl" then
 		local s = OWL_POSE[state] or "Fly"
 		if s == "Fly" and speed < 3 and state == "Wander" then
@@ -97,6 +117,20 @@ local function pose(e: Entry, t: number): CreatureMotion.Pose?
 		return withRoot(CreatureMotion.frog(if hopping then "Hop" else "Idle", if hopping then ht else t))
 	end
 	return nil
+end
+
+local function pose(e: Entry, now: number): CreatureMotion.Pose?
+	local state = (e.model:GetAttribute("State") :: string?) or "Idle"
+	if state ~= e.state then
+		e.state, e.stateAt = state, now
+	end
+	local t = now + e.t0
+	local p = basePose(e, state, t)
+	local move = e.model:GetAttribute("Move")
+	if p and type(move) == "string" then
+		return CreatureMotion.special(move, state, t, now - e.stateAt, p)
+	end
+	return p
 end
 
 function CreatureAnimator.start()
@@ -123,7 +157,7 @@ function CreatureAnimator.start()
 			elseif ((model:GetAttribute("FreezeUntil") :: number?) or 0) > now then
 				continue -- hit-stop (Fx.hitStop): hold the current pose for a beat
 			elseif (e.root.Position - eye).Magnitude < MAX_DIST then
-				local p = pose(e, now + e.t0)
+				local p = pose(e, now)
 				if p then
 					CreatureMotion.apply(e.body, p)
 				end

@@ -58,32 +58,18 @@ local function afterimage(char: Model, delay: number)
 		if not char.Parent then
 			return
 		end
-		local ghost = Instance.new("Model")
-		ghost.Name = "DashGhost"
-		for _, part in char:GetDescendants() do
-			if
-				part:IsA("BasePart")
-				and part.Name ~= "HumanoidRootPart"
-				and part.Transparency < 0.9
-				and part.Size.Magnitude < 12
-			then
-				local p = Instance.new("Part")
-				p.Anchored = true
-				p.CanCollide = false
-				p.CanQuery = false
-				p.CanTouch = false
-				p.CastShadow = false
-				p.Material = Enum.Material.SmoothPlastic
-				p.Color = GHOST_COLOR
-				p.Size = part.Size
-				p.CFrame = part.CFrame
-				p.Transparency = 0.55
-				p.Parent = ghost
-				TweenService:Create(p, TweenInfo.new(0.3, Enum.EasingStyle.Quad), { Transparency = 1 }):Play()
+		for _, part in char:GetChildren() do
+			if part:IsA("BasePart") and part.Name ~= "HumanoidRootPart" and part.Transparency < 0.9 then
+				local p = Fx.part({
+					color = GHOST_COLOR,
+					size = part.Size,
+					cf = part.CFrame,
+					transparency = 0.55,
+					life = 0.32,
+				})
+				Fx.tween(p, 0.3, { Transparency = 1 })
 			end
 		end
-		ghost.Parent = workspace
-		Debris:AddItem(ghost, 0.35)
 	end)
 end
 
@@ -97,7 +83,7 @@ local function dashFx(char: Model)
 	Fx.groundRing(feet, 4, DUST_COLOR, 0.35)
 	Fx.motes(feet + Vector3.new(0, 0.5, 0), DUST_COLOR, 6)
 	Fx.sound("dash", root.Position, if char == player.Character then 1 else 0.7)
-	for i = 0, 2 do
+	for i = 0, if Fx.reduced() then 0 else 2 do
 		afterimage(char, i * 0.05)
 	end
 end

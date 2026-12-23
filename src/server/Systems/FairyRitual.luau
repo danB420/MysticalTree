@@ -11,6 +11,7 @@ local Shared = ReplicatedStorage.Shared
 local Config = require(Shared.Config.FairyRitual)
 local DayCycle = require(Shared.Logic.DayCycle)
 local Net = require(Shared.Net.Net)
+local Bus = require(script.Parent.Bus)
 local Character = require(script.Parent.Character)
 local Seeds = require(script.Parent.Seeds)
 
@@ -58,6 +59,14 @@ local function close(circle: BasePart)
 						gifts[rng:NextInteger(1, #gifts)],
 						root.Position + root.CFrame.LookVector * 5
 					)
+					Bus.fire("ritual", player)
+					Net.fireClient("GameEvent", player, {
+						t = "announce",
+						title = "Trusted by the Fairies",
+						text = "They leave a Soul Seed at your feet, still warm with light.",
+						kind = "event",
+						seconds = 6,
+					})
 				end
 			end
 		end
@@ -73,6 +82,13 @@ local function dance(folder: Folder)
 	local started = workspace:GetServerTimeNow()
 	workspace:SetAttribute("RitualStart", started)
 	Net.fireAll("SeedEvent", { t = "ritualstart" })
+	Net.fireAll("GameEvent", {
+		t = "announce",
+		title = "The Fairy Dance",
+		text = "The fairies are dancing over Lotus Lake. Join them in the circles of light.",
+		kind = "event",
+		seconds = 6,
+	})
 	local last = 0
 	while workspace:GetServerTimeNow() - started < Config.Seconds do
 		if select(1, DayCycle.now()) ~= "Night" then

@@ -36,7 +36,7 @@ end
 -- True when the player could pay and has paid. Never goes below zero.
 function Wallet.spend(player: Player, currency: Currency, amount: number): boolean
 	local data = PlayerData.get(player)
-	if not data or amount ~= amount or amount < 0 then
+	if not data or amount ~= amount or amount < 0 or amount == math.huge then
 		return false
 	end
 	local n = whole(amount)

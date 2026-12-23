@@ -1,6 +1,8 @@
 --!strict
--- Class pick, player XP/levels, stat allocation and weapon equipping (GDD §10/§11).
--- Class: chosen once at start; free changes from level 40 (and anytime in Studio for testing).
+-- Class pick, player XP/levels, stat allocation, respec, rebirth, weapon equipping and saved settings (GDD §10/§11).
+-- Class: chosen once at start; free changes and a free respec from level 40 (class anytime in Studio for testing).
+-- Rebirth (level 40, then 50, 60 ...): level, XP and points start over, everything owned stays, and gold income is
+-- permanently higher (Progression.incomeMultiplier, used by whoever pays out income).
 
 local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -18,9 +20,8 @@ local Character = require(script.Parent.Character)
 local Creatures = require(script.Parent.Creatures)
 local PlayerData = require(script.Parent.PlayerData)
 local Sync = require(script.Parent.Sync)
+local Wallet = require(script.Parent.Wallet)
 local Weapons = require(script.Parent.Weapons)
-
-local XP_PER_HP = 0.4 -- PROVISIONAL: creature XP = max HP * this
 
 local Progression = {}
 
@@ -28,6 +29,39 @@ local Progression = {}
 -- (dan and his invited testers; dan 2026-12-20). Never on a production place.
 local function isDev(): boolean
 	return RunService:IsStudio() or table.find(PlayerConfig.DevPlaceIds, game.PlaceId) ~= nil
+end
+Progression.isDev = isDev
+
+-- Test commands of other systems (DevCommand remote): fn(player, data, number?).
+local devCommands: { [string]: (Player, any, number?) -> () } = {}
+function Progression.addDevCommand(name: string, fn: (Player, any, number?) -> ())
+	devCommands[name] = fn
+end
+
+-- Team slots reached once stay open, also after a rebirth.
+local function rememberSlots(data: any)
+	local n = 0
+	for _, level in PlayerConfig.ActiveSlotUnlockLevels do
+		if data.player.level >= level then
+			n += 1
+		end
+	end
+	data.team.unlockedSlots = math.max(data.team.unlockedSlots or 1, n)
+end
+
+-- The level the next rebirth asks for.
+local function rebirthLevel(p: any): number
+	return math.min(
+		PlayerConfig.MaxLevel,
+		PlayerConfig.RebirthLevel + PlayerConfig.Rebirth.LevelStep * (p.rebirths or 0)
+	)
+end
+
+-- Permanent multiplier on general gold income from rebirths (1 = none).
+function Progression.incomeMultiplier(player: Player): number
+	local data = PlayerData.get(player)
+	local n = if data then data.player.rebirths or 0 else 0
+	return math.min(PlayerConfig.Rebirth.MaxIncomeMultiplier, 1 + n * PlayerConfig.Rebirth.IncomePerRebirth)
 end
 
 local function reequip(player: Player)
@@ -52,7 +86,9 @@ local function chooseClass(player: Player, className: string)
 	end
 	p.class = className
 	-- class changes keep everything; the class's starter weapon is granted if missing (GDD §10)
-	Weapons.grant(player, def.starterWeapon)
+	if not data.weapons[def.starterWeapon] then
+		Weapons.grant(player, def.starterWeapon)
+	end
 	local current = data.equippedWeaponId and WeaponDefs[data.equippedWeaponId]
 	if not current or current.class ~= className then
 		data.equippedWeaponId = def.starterWeapon
@@ -91,9 +127,63 @@ local function equip(player: Player, weaponId: string)
 	Sync.push(player)
 end
 
+local function clearPoints(player: Player, data: any)
+	for _, name in Stats.Names do
+		data.player.stats[name] = 0
+	end
+	Character.applyStats(player)
+end
+
+local function toast(player: Player, text: string)
+	Net.fireClient("GameEvent", player, { t = "toast", text = text })
+end
+
+-- Free from level 40: every point comes back to be spent again.
+function Progression.respec(player: Player): boolean
+	local data = PlayerData.get(player)
+	if not data or data.player.level < PlayerConfig.RespecAndClassChangeLevel then
+		return false
+	end
+	if Character.inCombat(player) then
+		toast(player, "Catch your breath first. Points can't be reset during a fight.")
+		return false
+	end
+	clearPoints(player, data)
+	toast(player, "Your points are yours to spend again.")
+	Sync.push(player)
+	return true
+end
+
+function Progression.rebirth(player: Player): boolean
+	local data = PlayerData.get(player)
+	if not data or data.player.level < rebirthLevel(data.player) then
+		return false
+	end
+	if Character.inCombat(player) then
+		toast(player, "Catch your breath first. A rebirth needs a quiet moment.")
+		return false
+	end
+	rememberSlots(data)
+	local p = data.player
+	p.rebirths = (p.rebirths or 0) + 1
+	p.level = 1
+	p.xp = 0
+	clearPoints(player, data)
+	local percent = math.floor((Progression.incomeMultiplier(player) - 1) * 100 + 0.5)
+	Net.fireClient("GameEvent", player, {
+		t = "announce",
+		title = "Reborn",
+		text = `The Mother Tree remembers you. Your gold income is now {percent}% higher, for ever.`,
+		kind = "mythic",
+		seconds = 7,
+	})
+	Sync.push(player)
+	return true
+end
+
 function Progression.addXp(player: Player, amount: number)
 	local data = PlayerData.get(player)
-	if not data or amount <= 0 then
+	if not data or not (amount > 0) or amount == math.huge then
 		return
 	end
 	local p = data.player
@@ -102,14 +192,18 @@ function Progression.addXp(player: Player, amount: number)
 		return
 	end
 	p.xp += math.floor(amount + 0.5)
-	local leveled = false
+	local from = p.level
+	local gold = 0
 	while p.level < PlayerConfig.MaxLevel and p.xp >= Curves.xpToNext(PlayerConfig.XpCurve, p.level) do
 		p.xp -= Curves.xpToNext(PlayerConfig.XpCurve, p.level)
 		p.level += 1
-		leveled = true
+		gold += PlayerConfig.LevelGold.Base + PlayerConfig.LevelGold.PerLevel * p.level
 	end
-	if leveled then
-		Bus.fire("levelUp", player, p.level)
+	if p.level > from then
+		rememberSlots(data)
+		Wallet.add(player, "gold", gold)
+		Net.fireClient("GameEvent", player, { t = "reward", reward = { gold = gold }, reason = "level" })
+		Bus.fire("levelUp", player, p.level, from)
 		local char = player.Character
 		if char then
 			Net.fireAll("CombatEvent", { t = "levelup", target = char, level = p.level })
@@ -127,13 +221,19 @@ local function devCommand(player: Player, cmd: string, arg: any)
 		return
 	end
 	if cmd == "level" and type(arg) == "number" then
+		local from = data.player.level
 		data.player.level = math.clamp(math.floor(arg), 1, PlayerConfig.MaxLevel)
 		data.player.xp = 0
-	elseif cmd == "resetStats" then
-		for _, n in Stats.Names do
-			data.player.stats[n] = 0
+		rememberSlots(data)
+		if data.player.level > from then
+			Bus.fire("levelUp", player, data.player.level, from)
 		end
-		Character.applyStats(player)
+	elseif cmd == "gold" then
+		Wallet.add(player, "gold", math.clamp(tonumber(arg) or 500, 1, 1e7))
+	elseif cmd == "resetStats" then
+		clearPoints(player, data)
+	elseif devCommands[cmd] then
+		devCommands[cmd](player, data, arg)
 	elseif cmd == "phase" then -- 0 = the clock runs, 1 = always day, 2 = always night
 		workspace:SetAttribute("ForcePhase", if arg == 1 then "Day" elseif arg == 2 then "Night" else nil)
 	elseif cmd == "finishHatch" then
@@ -178,16 +278,26 @@ function Progression.init()
 		return type(w) == "string" and #w < 64
 	end, equip)
 	Net.on("DevCommand", function(c, a)
-		return type(c) == "string" and #c < 20 and (a == nil or type(a) == "number")
+		return type(c) == "string" and #c < 20 and (a == nil or (type(a) == "number" and a == a))
 	end, devCommand)
-	-- volume sliders (Settings panel): only these keys, 0..1
+	-- settings window: only known keys, numbers inside their range (Config/Player)
 	Net.on("SaveSettings", function(key, value)
-		return (key == "music" or key == "sfx") and type(value) == "number" and value == value
-	end, function(player, key: string, value: number)
-		local data = PlayerData.get(player)
-		if data then
-			data.settings[key] = math.clamp(math.floor(value * 100 + 0.5) / 100, 0, 1)
+		if type(key) ~= "string" then
+			return false
 		end
+		if PlayerConfig.SettingRanges[key] then
+			return type(value) == "number" and value == value
+		end
+		return table.find(PlayerConfig.SettingToggles, key) ~= nil and type(value) == "boolean"
+	end, function(player, key: string, value: any)
+		local data = PlayerData.get(player)
+		if not data then
+			return
+		end
+		local range = PlayerConfig.SettingRanges[key]
+		data.settings[key] = if range
+			then math.clamp(math.floor(value * 100 + 0.5) / 100, range[1], range[2])
+			else value
 	end)
 	Sync.register("player", function(player)
 		local data = PlayerData.get(player)
@@ -210,34 +320,56 @@ function Progression.init()
 			weapons = owned,
 			equipped = data.equippedWeaponId,
 			dev = isDev(),
-			settings = { music = data.settings.music, sfx = data.settings.sfx },
+			settings = table.clone(data.settings),
+			canRespec = p.level >= PlayerConfig.RespecAndClassChangeLevel,
+			rebirths = p.rebirths or 0,
+			rebirthLevel = rebirthLevel(p),
+			incomeMultiplier = Progression.incomeMultiplier(player),
 		}
 	end)
 end
 
 function Progression.start()
 	PlayerData.Loaded:Connect(function(player, data)
+		rememberSlots(data)
 		if data.player.class then
 			local def = Classes[data.player.class]
 			if def then
-				Weapons.grant(player, def.starterWeapon)
+				if not data.weapons[def.starterWeapon] then
+					Weapons.grant(player, def.starterWeapon)
+				end
 				data.equippedWeaponId = data.equippedWeaponId or def.starterWeapon
 			end
 		end
 		Sync.push(player)
 	end)
-	Creatures.Defeated:Connect(function(a, killer)
-		if killer then
-			Bus.fire("kill", killer, a.species.id, true)
-			local xp = a.species.hp * XP_PER_HP
-			Progression.addXp(killer, xp)
-			Net.fireClient("CombatEvent", killer, {
+	Creatures.Defeated:Connect(function(a: any, killer: Player?)
+		local cfg = PlayerConfig.KillXp
+		local full = a.species.hp * cfg.PerHp * (a.rewardScale or 1) -- the scale goes with the creature's level
+		full = if a.species.id:sub(1, 5) == "boss_" then 0 else math.min(full, cfg.Max)
+		local maxHp = tonumber(a.model:GetAttribute("MaxHP")) or a.species.hp
+		local function pay(player: Player, xp: number, final: boolean)
+			Progression.addXp(player, xp)
+			Bus.fire("kill", player, a.species.id, final)
+			if xp <= 0 then
+				return
+			end
+			Net.fireClient("CombatEvent", player, {
 				t = "reward",
 				target = a.model,
 				pos = a.root.Position,
 				xp = math.floor(xp + 0.5),
 				name = a.species.displayName,
+				assist = not final,
 			})
+		end
+		if killer and killer.Parent then
+			pay(killer, full, true)
+		end
+		for player, dealt in a.contributors or {} do
+			if player ~= killer and player.Parent and dealt >= maxHp * cfg.HelperMinDamage then
+				pay(player, full * cfg.HelperShare, false)
+			end
 		end
 	end)
 end

@@ -1,6 +1,6 @@
 --!strict
--- Test tool (dan 2026-12-22): a button beside the settings gear, or the N key, that swaps day and night.
--- "Auto" lets the normal clock run. Shown only where the server allows dev commands (Studio and the DEV place).
+-- Test tools: a small folded tag at the lower right, only where the server allows dev commands (Studio and the
+-- DEV place). Level, class, gifts, finishing hatches and day/night (also on the N key).
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -9,6 +9,7 @@ local UserInputService = game:GetService("UserInputService")
 local Net = require(ReplicatedStorage.Shared.Net.Net)
 local DayCycle = require(ReplicatedStorage.Shared.Logic.DayCycle)
 local State = require(script.Parent.State)
+local UiKit = require(script.Parent.UiKit)
 
 local KEY = Enum.KeyCode.N
 local AUTO, DAY, NIGHT = 0, 1, 2 -- DevCommand "phase"
@@ -24,20 +25,90 @@ local function swap()
 	Net.fire("DevCommand", "phase", if isDark() then DAY else NIGHT)
 end
 
-local function button(parent: Instance, width: number, onClick: () -> ()): TextButton
-	local b = Instance.new("TextButton")
-	b.Size = UDim2.fromOffset(width, 44)
-	b.BackgroundColor3 = Color3.fromRGB(22, 18, 40)
-	b.BackgroundTransparency = 0.2
-	b.Font = Enum.Font.GothamBold
-	b.TextSize = 14
-	b.TextColor3 = Color3.fromRGB(235, 228, 255)
-	local c = Instance.new("UICorner")
-	c.CornerRadius = UDim.new(0, 10)
-	c.Parent = b
-	b.Activated:Connect(onClick)
-	b.Parent = parent
-	return b
+local function command(name: string, n: number?): () -> ()
+	return function()
+		Net.fire("DevCommand", name, n)
+	end
+end
+
+local function build(gui: ScreenGui): TextButton
+	local tag = UiKit.button(gui, "Test tools", function() end, "quiet")
+	tag.AnchorPoint = Vector2.new(1, 1)
+	tag.Size = UDim2.fromOffset(104, 32)
+	tag.TextSize = 15
+	local box = UiKit.panel(gui, UDim2.fromOffset(330, 0))
+	box.AnchorPoint = Vector2.new(1, 1)
+	box.AutomaticSize = Enum.AutomaticSize.Y
+	box.Visible = false
+	UiKit.pad(box, 12)
+	UiKit.list(box, 8)
+	tag.Activated:Connect(function()
+		box.Visible = not box.Visible
+	end)
+	local function place()
+		-- touch: the lower right belongs to the thumb buttons
+		local y = if UserInputService.PreferredInput == Enum.PreferredInput.Touch then 0.5 else 1
+		tag.Position = UDim2.new(1, -12, y, -12)
+		box.Position = UDim2.new(1, -12, y, -50)
+	end
+	UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(place)
+	place()
+
+	local order = 0
+	local function group(title: string, entries: { { label: string, run: () -> () } })
+		order += 1
+		UiKit.text(box, title, { size = 14, bold = true, color = UiKit.Color.dim, order = order })
+		order += 1
+		local rows = math.ceil(#entries / 3)
+		local holder = Instance.new("Frame")
+		holder.BackgroundTransparency = 1
+		holder.LayoutOrder = order
+		holder.Size = UDim2.new(1, 0, 0, rows * 38 - 6)
+		UiKit.grid(holder, Vector2.new(98, 32), 6)
+		for i, e in entries do
+			local b = UiKit.button(holder, e.label, e.run, "quiet")
+			b.TextSize = 15
+			b.LayoutOrder = i
+		end
+		holder.Parent = box
+	end
+	local function level(by: number): () -> ()
+		return function()
+			local p = State.current.player
+			if p then
+				Net.fire("DevCommand", "level", p.level + by)
+			end
+		end
+	end
+	local function class(id: string): () -> ()
+		return function()
+			Net.fire("ChooseClass", id)
+		end
+	end
+	group("Character", {
+		{ label = "Level +1", run = level(1) },
+		{ label = "Level +10", run = level(10) },
+		{ label = "Reset points", run = command("resetStats") },
+		{ label = "Warrior", run = class("Warrior") },
+		{ label = "Mage", run = class("Mage") },
+		{ label = "Ranger", run = class("Ranger") },
+		{ label = "Summoner", run = class("Summoner") },
+	})
+	group("Gifts", {
+		{ label = "1,000 gold", run = command("gold", 1000) },
+		{ label = "20 apples", run = command("food", 20) },
+		{ label = "Chest", run = command("chest") },
+		{ label = "Soul Seed", run = command("seed") },
+		{ label = "Finish hatch", run = command("finishHatch") },
+		{ label = "Finish quest", run = command("quest") },
+	})
+	group("World", {
+		{ label = "Day / night [N]", run = swap },
+		{ label = "Clock runs", run = command("phase", AUTO) },
+		{ label = "Know it all", run = command("discoverAll") },
+		{ label = "To creature", run = command("tpCreature") },
+	})
+	return tag
 end
 
 function DevTime.start()
@@ -47,35 +118,15 @@ function DevTime.start()
 	local gui = Instance.new("ScreenGui")
 	gui.Name = "DevTime"
 	gui.ResetOnSpawn = false
-	local bar = Instance.new("Frame")
-	bar.AnchorPoint = Vector2.new(1, 0)
-	bar.Position = UDim2.new(1, -70, 0, 16)
-	bar.Size = UDim2.fromOffset(0, 44)
-	bar.AutomaticSize = Enum.AutomaticSize.X
-	bar.BackgroundTransparency = 1
-	local list = Instance.new("UIListLayout")
-	list.FillDirection = Enum.FillDirection.Horizontal
-	list.Padding = UDim.new(0, 6)
-	list.Parent = bar
-	bar.Parent = gui
-	local auto = button(bar, 60, function()
-		Net.fire("DevCommand", "phase", AUTO)
-	end)
-	auto.Text = "Auto"
-	local toggle = button(bar, 150, swap)
+	gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+	gui.DisplayOrder = 30
+	build(gui)
 	gui.Parent = (Players.LocalPlayer :: Player):WaitForChild("PlayerGui")
-
 	UserInputService.InputBegan:Connect(function(input, handled)
 		if input.KeyCode == KEY and not handled then
 			swap()
 		end
 	end)
-	while true do
-		local dark = isDark()
-		toggle.Text = if dark then "☀ Switch to day [N]" else "🌙 Switch to night [N]"
-		auto.TextTransparency = if workspace:GetAttribute("ForcePhase") then 0 else 0.5
-		task.wait(0.2)
-	end
 end
 
 return DevTime

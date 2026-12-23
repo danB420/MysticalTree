@@ -29,13 +29,14 @@ Rarity.MutationElementOdds = table.freeze({
 }) :: { [string]: number }
 
 -- How common a species is in the wild (dan 2026-12-20: some creatures are naturally rarer). Separate from the
--- hatch tier above. chance = odds a spawn spot fills when its timer comes up (else it waits another round);
+-- hatch tier above. chance = how much its weight counts when a spawn spot rolls a new group (Content/SpawnPools);
 -- respawnMult scales the species' respawnSeconds (each wait also jitters +-30%); hatchSeconds = how long its
 -- seed takes on a Soul Strand, so the timer says how rare the species is, never the hatch tier.
 Rarity.SpawnRarity = table.freeze({
 	Common = table.freeze({ chance = 1, respawnMult = 1, hatchSeconds = 60 }),
-	Uncommon = table.freeze({ chance = 0.6, respawnMult = 1.8, hatchSeconds = 180 }),
+	Uncommon = table.freeze({ chance = 0.6, respawnMult = 1.4, hatchSeconds = 180 }),
 	Rare = table.freeze({ chance = 0.35, respawnMult = 2, hatchSeconds = 480 }),
+	Elite = table.freeze({ chance = 1, respawnMult = 1, hatchSeconds = 900 }),
 }) :: { [string]: { chance: number, respawnMult: number, hatchSeconds: number } }
 
 -- Tiers announced to the whole server on hatch.

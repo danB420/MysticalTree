@@ -1,7 +1,8 @@
 --!strict
 -- Crowd control and damage over time on players: Stun, Slow, Knockback, Poison (GDD §9).
 -- Rules: reapplying refreshes the duration instead of stacking; the strongest slow wins; after a stun
--- ends the player is immune to stuns for a short window so CC can never chain permanently.
+-- ends the player is immune to stuns for a short window, and pushes can't follow each other instantly, so CC
+-- can never chain permanently. (Effects on creatures: Creatures.applyStatus.)
 -- Server-only. Clients learn about effects through CombatEvent { t = "status" } and character attributes.
 
 local Players = game:GetService("Players")
@@ -17,6 +18,7 @@ local STUN_IMMUNITY_SECONDS = 2.5
 local MAX_STUN_SECONDS = 2
 local MAX_SLOW = 0.6
 local POISON_TICK = 0.5
+local KNOCKBACK_GAP = 0.6 -- one push at a time: a group can't juggle a player
 
 export type Kind = "Stun" | "Slow" | "Knockback" | "Poison"
 
@@ -27,6 +29,7 @@ type State = {
 	poison: Effect?,
 	stunImmuneUntil: number,
 	nextPoisonTick: number,
+	pushedUntil: number,
 }
 
 local StatusEffects = {}
@@ -36,7 +39,7 @@ local states: { [Player]: State } = {}
 local function stateOf(player: Player): State
 	local s = states[player]
 	if not s then
-		s = { stun = nil, slow = nil, poison = nil, stunImmuneUntil = 0, nextPoisonTick = 0 }
+		s = { stun = nil, slow = nil, poison = nil, stunImmuneUntil = 0, nextPoisonTick = 0, pushedUntil = 0 }
 		states[player] = s
 	end
 	return s
@@ -121,9 +124,10 @@ function StatusEffects.apply(
 		announce(player, kind, duration)
 	elseif kind == "Knockback" then
 		local flat = if dir then Vector3.new(dir.X, 0, dir.Z) else Vector3.zero
-		if flat.Magnitude < 1e-3 then
+		if flat.Magnitude < 1e-3 or now < s.pushedUntil then
 			return false
 		end
+		s.pushedUntil = now + KNOCKBACK_GAP
 		-- a small hop keeps the humanoid airborne so ground friction does not eat the push. The client owns
 		-- its character (AuthorityMode Automatic), so the owning client applies it (CombatClient "push").
 		local vel = flat.Unit * magnitude + Vector3.new(0, math.max(18, magnitude * 0.45), 0)

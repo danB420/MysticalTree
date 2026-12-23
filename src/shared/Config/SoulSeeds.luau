@@ -13,6 +13,8 @@ SoulSeeds.HatcherySlots = 5 -- APPROVED
 -- Hatch duration comes from the species' wild rarity (Config/Rarity SpawnRarity.hatchSeconds), not the
 -- hatch tier, which is rolled only when the seed is opened (dan 2026-12-20).
 
+SoulSeeds.FirstHatchSeconds = 15 -- a player's very first seed, so the first companion joins within minutes
+
 SoulSeeds.X5Event = table.freeze({
 	SpeedMultiplier = 5, -- APPROVED
 	DurationSeconds = 360,
@@ -31,6 +33,7 @@ SoulSeeds.CrackPresses = table.freeze({
 	Secret = 8,
 }) :: { [string]: number }
 SoulSeeds.StrandReachStuds = 12
+SoulSeeds.StrandTipHeight = 5.5 -- a strand's tip above the ground, where the seed hangs
 SoulSeeds.CrackMinIntervalSeconds = 0.12 -- fastest accepted press rate
 
 return table.freeze(SoulSeeds)

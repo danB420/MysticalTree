@@ -47,12 +47,12 @@ end
 function Character.getAlive(player: Player): (Model?, Humanoid?, BasePart?)
 	local char = player.Character
 	if not char then
-		return nil
+		return nil, nil, nil
 	end
 	local hum = char:FindFirstChildOfClass("Humanoid")
 	local root = char:FindFirstChild("HumanoidRootPart") :: BasePart?
 	if not hum or not root or hum.Health <= 0 then
-		return nil
+		return nil, nil, nil
 	end
 	return char, hum, root
 end
@@ -81,6 +81,21 @@ function Character.damage(player: Player, raw: number, source: Instance?)
 	hum.Health = math.max(0, hum.Health - amount)
 	Character.markCombat(player)
 	Net.fireAll("CombatEvent", { t = "hit", target = char, amount = amount, source = source })
+end
+
+-- Restores a share of max HP (weapon abilities, healing ground). Returns the health really restored.
+function Character.heal(player: Player, fraction: number): number
+	local char, hum = Character.getAlive(player)
+	if not char or not hum or fraction <= 0 then
+		return 0
+	end
+	local add = math.min(hum.MaxHealth - hum.Health, hum.MaxHealth * fraction)
+	if add <= 0.5 then
+		return 0
+	end
+	hum.Health += add
+	Net.fireAll("CombatEvent", { t = "heal", target = char, amount = math.floor(add + 0.5) })
+	return add
 end
 
 -- Max HP and base move speed from the player's allocated stats.

@@ -8,25 +8,25 @@ local Classes: { [string]: ClassDef } = {
 		id = "Warrior",
 		displayName = "Warrior",
 		starterWeapon = "w_sword_starter",
-		blurb = "Melee combos and charged heavy hits.",
+		blurb = "Fights up close. Quick combos, and heavy hits when you hold the swing.",
 	},
 	Mage = {
 		id = "Mage",
 		displayName = "Mage",
 		starterWeapon = "w_wand_starter",
-		blurb = "Spells on cooldowns. No mana, ever.",
+		blurb = "Throws spells from a distance and shapes the ground creatures stand on.",
 	},
 	Ranger = {
 		id = "Ranger",
 		displayName = "Ranger",
 		starterWeapon = "w_bow_starter",
-		blurb = "Draw and loose. Unlimited arrows.",
+		blurb = "Draws and looses from far away. The quiver never runs dry.",
 	},
 	Summoner = {
 		id = "Summoner",
 		displayName = "Summoner",
 		starterWeapon = "w_skull_starter",
-		blurb = "Mark targets; your companions fight.",
+		blurb = "Never strikes. Marks a creature, and the whole team hunts it.",
 	},
 }
 

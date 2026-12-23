@@ -114,7 +114,7 @@ local function look(t: number, dip: number): CFrame
 	g = g * g * (3 - 2 * g)
 	return CFrame.Angles(rad(-dip * g + 2 * sin(t * 1.3)), rad(26 * sin(t * 0.47) * (1 - g)), 0)
 end
-local DEER_WALK_PHASE = { LegHL = 0, LegFL = 0.25, LegHR = 0.5, LegFR = 0.75 } -- lateral-sequence walk
+local DEER_WALK_PHASE = { LegHL = 0, LegFL = 0.25, LegHR = 0.5, LegFR = 0.75 } :: { [string]: number } -- lateral-sequence walk
 -- `size` scales the vertical motion for smaller four-legged creatures that share this gait.
 function CreatureMotion.deer(state: string, t: number, speed: number, size: number?): Pose
 	local k0 = size or 1
@@ -293,6 +293,282 @@ function CreatureMotion.stagling(state: string, t: number, speed: number): Pose
 	end
 	j.Ears = CFrame.Angles(rad(4 * sin(t * 1.9) + 14 * run), 0, rad(3 * sin(t * 1.4)))
 	chain(j, "Tail", 4, t, 2.2 + 2 * run, 13 * gust, 22 * run)
+	return p
+end
+
+-- Rune Bear: heavy four-legged walk that rolls from side to side, a lumbering gallop, a low swinging head.
+-- Joints: Root, Head, Jaw (optional), LegFL/LegFR/LegHL/LegHR. A body without some of them just skips those.
+CreatureMotion.BEAR_RUN_SPEED = 11
+function CreatureMotion.bear(state: string, t: number, speed: number): Pose
+	local j: { [string]: CFrame } = {}
+	if state == "Dead" then
+		j.Root = CFrame.new(0, -2.6, 0) * CFrame.Angles(0, 0, rad(78))
+		j.Head = CFrame.Angles(rad(-20), 0, 0)
+		j.LegFL, j.LegFR = CFrame.Angles(rad(25), 0, 0), CFrame.Angles(rad(12), 0, 0)
+		j.LegHL, j.LegHR = CFrame.Angles(rad(-25), 0, 0), CFrame.Angles(rad(-10), 0, 0)
+		return { joints = j, body = CFrame.identity, travel = 0 }
+	end
+	if state == "Windup" then
+		-- paws the ground, head low, weight on the hind legs: about to charge
+		local k = sin(t * TAU * 7) * 1.2
+		local paw = math.max(0, sin(t * TAU * 1.6))
+		j.Root = CFrame.new(0, -0.3, 0.5) * CFrame.Angles(rad(-9 + k), 0, 0)
+		j.Head = CFrame.Angles(rad(-24 + k), 0, 0)
+		j.Jaw = CFrame.Angles(rad(-14), 0, 0)
+		j.LegFL, j.LegFR = CFrame.Angles(rad(14), 0, 0), CFrame.Angles(rad(38 * paw), 0, 0)
+		j.LegHL, j.LegHR = CFrame.Angles(rad(-14), 0, 0), CFrame.Angles(rad(-14), 0, 0)
+		return { joints = j, body = CFrame.identity, travel = 0 }
+	end
+	if speed < 0.6 then -- idle: slow deep breaths, sniffs the ground now and then
+		local b = sin(t * 1.1)
+		j.Root = CFrame.new(0, 0.07 * b, 0) * CFrame.Angles(rad(0.8 * b), 0, rad(1.2 * sin(t * 0.4)))
+		j.Head = look(t, 34)
+		j.Jaw = CFrame.Angles(rad(-3 - 2 * b), 0, 0)
+		for name in DEER_WALK_PHASE do
+			j[name] = CFrame.identity
+		end
+		return { joints = j, body = CFrame.identity, travel = 0 }
+	end
+	if speed < CreatureMotion.BEAR_RUN_SPEED then
+		local f = speed / 8.5 -- long, slow strides
+		for name, ph in DEER_WALK_PHASE do
+			local a = (t * f + ph) % 1
+			j[name] = CFrame.Angles(rad(25 * sin(a * TAU)), 0, 0)
+		end
+		local roll = sin(t * f * TAU)
+		local bob = sin(t * f * TAU * 2)
+		j.Root = CFrame.new(0.1 * roll, 0.12 * bob, 0) * CFrame.Angles(rad(1.2 * bob), 0, rad(3.5 * roll))
+		j.Head = CFrame.Angles(rad(-10 - 4 * bob), rad(-7 * roll), 0)
+	else
+		local f = speed / 15
+		local a = (t * f) % 1
+		local rock = cos(a * TAU)
+		j.LegFL = CFrame.Angles(rad(42 * sin(a * TAU)), 0, 0)
+		j.LegFR = CFrame.Angles(rad(42 * sin((a + 0.1) * TAU)), 0, 0)
+		j.LegHL = CFrame.Angles(rad(38 * sin((a + 0.48) * TAU)), 0, 0)
+		j.LegHR = CFrame.Angles(rad(38 * sin((a + 0.58) * TAU)), 0, 0)
+		j.Root = CFrame.new(0, 0.7 * math.max(0, sin(a * TAU + 0.6)), 0) * CFrame.Angles(rad(8 * rock), 0, 0)
+		j.Head = CFrame.Angles(rad(-12 - 9 * rock), 0, 0)
+		j.Jaw = CFrame.Angles(rad(-8), 0, 0)
+	end
+	return { joints = j, body = CFrame.identity, travel = 1 }
+end
+
+-- Ancient Guardian: walks upright like a tree that learned to; every step is slow and lands hard.
+-- Joints: Root, Head, Jaw (optional), ArmL, ArmR, LegL, LegR. +angle about X swings an arm or a foot forward.
+function CreatureMotion.guardian(state: string, t: number, speed: number): Pose
+	local j: { [string]: CFrame } = {}
+	if state == "Dead" then -- sinks to its knees and bows its head
+		j.Root = CFrame.new(0, -3.5, 0) * CFrame.Angles(rad(-24), 0, 0)
+		j.Head = CFrame.Angles(rad(-35), 0, 0)
+		j.ArmL, j.ArmR = CFrame.Angles(rad(24), 0, rad(-6)), CFrame.Angles(rad(24), 0, rad(6))
+		j.LegL, j.LegR = CFrame.Angles(rad(55), 0, 0), CFrame.Angles(rad(48), 0, 0)
+		return { joints = j, body = CFrame.identity, travel = 0 }
+	end
+	if state == "Windup" then -- both arms go up; bark creaks and trembles
+		local k = sin(t * TAU * 6)
+		j.Root = CFrame.new(0, 0.2, 0.4) * CFrame.Angles(rad(9 + 0.6 * k), 0, 0)
+		j.Head = CFrame.Angles(rad(12), 0, 0)
+		j.Jaw = CFrame.Angles(rad(-16), 0, 0)
+		j.ArmL, j.ArmR = CFrame.Angles(rad(150 + k), 0, rad(-10)), CFrame.Angles(rad(150 - k), 0, rad(10))
+		j.LegL, j.LegR = CFrame.Angles(rad(8), 0, 0), CFrame.Angles(rad(-8), 0, 0)
+		return { joints = j, body = CFrame.identity, travel = 0 }
+	end
+	if state == "Strike" then -- leans into the blow, arms down in front
+		j.Root = CFrame.Angles(rad(-16), 0, 0)
+		j.Head = CFrame.Angles(rad(8), 0, 0)
+		j.Jaw = CFrame.Angles(rad(-20), 0, 0)
+		j.ArmL, j.ArmR = CFrame.Angles(rad(62), 0, rad(-4)), CFrame.Angles(rad(62), 0, rad(4))
+		local f = math.max(0.6, speed / 14)
+		j.LegL = CFrame.Angles(rad(30 * sin(t * f * TAU)), 0, 0)
+		j.LegR = CFrame.Angles(rad(-30 * sin(t * f * TAU)), 0, 0)
+		return { joints = j, body = CFrame.identity, travel = 1 }
+	end
+	if state == "Recover" then -- spent: hunched over, arms hanging. The moment to hit it
+		local b = sin(t * 2.4)
+		j.Root = CFrame.new(0, -0.7 + 0.08 * b, 0) * CFrame.Angles(rad(-15 + 1.5 * b), 0, 0)
+		j.Head = CFrame.Angles(rad(-14 + 2 * b), 0, 0)
+		j.ArmL, j.ArmR = CFrame.Angles(rad(20 + 2 * b), 0, 0), CFrame.Angles(rad(20 - 2 * b), 0, 0)
+		j.LegL, j.LegR = CFrame.Angles(rad(12), 0, 0), CFrame.Angles(rad(12), 0, 0)
+		return { joints = j, body = CFrame.identity, travel = 0 }
+	end
+	if speed < 0.6 then
+		local b = sin(t * 0.9)
+		j.Root = CFrame.new(0, 0.1 * b, 0) * CFrame.Angles(rad(0.7 * b), 0, rad(0.8 * sin(t * 0.37)))
+		j.Head = CFrame.Angles(rad(-4 + 2 * b), rad(18 * sin(t * 0.33)), 0)
+		j.ArmL = CFrame.Angles(rad(3 * b), 0, rad(-2 - b))
+		j.ArmR = CFrame.Angles(rad(-3 * b), 0, rad(2 + b))
+		j.LegL, j.LegR = CFrame.identity, CFrame.identity
+		return { joints = j, body = CFrame.identity, travel = 0 }
+	end
+	local f = speed / 18
+	local s = sin(t * f * TAU)
+	local fall = math.abs(cos(t * f * TAU)) -- highest while the legs pass, drops onto each step
+	j.LegL, j.LegR = CFrame.Angles(rad(26 * s), 0, 0), CFrame.Angles(rad(-26 * s), 0, 0)
+	j.ArmL, j.ArmR = CFrame.Angles(rad(-20 * s), 0, rad(-3)), CFrame.Angles(rad(20 * s), 0, rad(3))
+	j.Root = CFrame.new(0, 0.5 * fall - 0.4, 0) * CFrame.Angles(rad(-4), rad(3 * s), rad(2.5 * s))
+	j.Head = CFrame.Angles(rad(2), rad(-3 * s), 0)
+	return { joints = j, body = CFrame.identity, travel = 1 }
+end
+
+-- Special moves (Content/Species AttackDef.move, sent as attribute "Move") on top of a style's pose. `since` is the
+-- time in this state, so a move can build up and follow through. Joints a creature doesn't have are ignored.
+local QUAD_FRONT, QUAD_HIND = { "LegFL", "LegFR" }, { "LegHL", "LegHR" }
+local function legs(j: { [string]: CFrame }, front: number, hind: number)
+	for _, n in QUAD_FRONT do
+		j[n] = CFrame.Angles(rad(front), 0, 0)
+	end
+	for _, n in QUAD_HIND do
+		j[n] = CFrame.Angles(rad(hind), 0, 0)
+	end
+	j.LegsF = CFrame.Angles(rad(front), 0, 0)
+	j.LegsH = CFrame.Angles(rad(hind), 0, 0)
+end
+local function rise(since: number, seconds: number): number -- 0 -> 1, eased
+	local a = math.clamp(since / seconds, 0, 1)
+	return a * a * (3 - 2 * a)
+end
+
+function CreatureMotion.special(move: string, state: string, t: number, since: number, p: Pose): Pose
+	local j = p.joints
+	if state ~= "Windup" and state ~= "Strike" and state ~= "Recover" then
+		return p
+	end
+	local shiver = sin(t * TAU * 9)
+	if move == "starcall" then -- deer: rears up and lifts its antlers to the sky
+		if state == "Windup" then
+			local k = rise(since, 0.45)
+			j.Root = CFrame.new(0, 1.1 * k, 0.8 * k) * CFrame.Angles(rad(30 * k + shiver), 0, 0)
+			legs(j, 45 * k, -26 * k)
+			j.Head = CFrame.Angles(rad(14 * k), 0, 0)
+		elseif since < 1 then -- comes down and watches the stars fall
+			local k = 1 - rise(since, 0.25)
+			j.Root = CFrame.new(0, 1.1 * k, 0.8 * k) * CFrame.Angles(rad(30 * k), 0, 0)
+			legs(j, 45 * k, -26 * k)
+			j.Head = CFrame.Angles(rad(22 + 2 * sin(t * 3)), 0, 0)
+		end
+	elseif move == "burrow" then -- rabbit: digs, disappears, bursts out
+		if state == "Windup" then
+			local dig = sin(t * TAU * 6)
+			local k = rise(since - 0.35, 0.3)
+			j.Root = CFrame.new(0, -7.5 * k, -0.6 * k) * CFrame.Angles(rad(-26), 0, rad(3 * dig))
+			j.LegsF = CFrame.Angles(rad(20 + 40 * dig), 0, 0)
+			j.LegsH = CFrame.Angles(rad(-12), 0, 0)
+			j.Ears = CFrame.Angles(rad(40), 0, 0)
+		elseif state == "Strike" then
+			j.Root = CFrame.new(0, -10.5, 0)
+		elseif since < 0.6 then -- up in one jump, then lands
+			local a = since / 0.6
+			j.Root = CFrame.new(0, 5.5 * 4 * a * (1 - a) * (1 - 0.3 * a), 0)
+				* CFrame.Angles(rad(34 * (1 - a)), 0, 0)
+			j.LegsF = CFrame.Angles(rad(55 * (1 - a)), 0, 0)
+			j.LegsH = CFrame.Angles(rad(-55 * (1 - a)), 0, 0)
+			j.Ears = CFrame.Angles(rad(34 * (1 - a)), 0, 0)
+		end
+	elseif move == "hexhop" then -- frog: squashes flat, then a high belly flop
+		if state == "Windup" then
+			local k = rise(since, 0.4)
+			j.Root = CFrame.new(0, -0.55 * k, 0) * CFrame.Angles(rad(10 * k + shiver * k), 0, 0)
+			j.backlegs = CFrame.Angles(rad(18 * k), 0, 0)
+			j.frontlegs = CFrame.Angles(rad(-10 * k), 0, 0)
+			j.hat = CFrame.Angles(rad(-6 * k), 0, 0)
+		elseif state == "Strike" then
+			local k = rise(since, 0.6)
+			j.Root = CFrame.Angles(rad(26 - 44 * k), 0, 0)
+			j.backlegs = CFrame.Angles(rad(-70), 0, 0)
+			j.frontlegs = CFrame.Angles(rad(48), 0, 0)
+			j.hat = CFrame.new(0, 0.5 * k, 0) * CFrame.Angles(rad(-16), 0, 0)
+		elseif since < 0.35 then
+			local k = 1 - rise(since, 0.35)
+			j.Root = CFrame.new(0, -0.6 * k, 0)
+			j.hat = CFrame.new(0, 0.4 * k, 0) * CFrame.Angles(rad(12 * k), 0, 0)
+		end
+	elseif move == "flash" then -- owl: opens its wings wide and holds them, then claps them shut
+		if state == "Windup" then
+			local k = rise(since, 0.5)
+			local w = wings(rad(60 + 55 * k + 2 * shiver))
+			j.leftwing, j.rightwing = w.leftwing, w.rightwing
+			j.Root = CFrame.new(0, 0.7 * k, 0) * CFrame.Angles(rad(14 * k), 0, 0)
+			j.head = CFrame.Angles(rad(-16 * k), 0, 0)
+			j.tail = CFrame.Angles(rad(-20 * k), 0, 0)
+		elseif since < 0.3 then
+			local w = wings(rad(115 - 95 * rise(since, 0.18)))
+			j.leftwing, j.rightwing = w.leftwing, w.rightwing
+		end
+	elseif move == "flurry" then -- foxcat: coiled low, then a stretched dash that rolls to alternate sides
+		if state == "Windup" then
+			local k = rise(since, 0.2)
+			j.Root = CFrame.new(0, -0.75 * k, 0.3 * k) * CFrame.Angles(rad(-8 * k), rad(3 * shiver), 0)
+			legs(j, 28 * k, -28 * k)
+			j.Head = CFrame.Angles(rad(8 * k), 0, 0)
+			chain(j, "Tail", 3, t, 14, 9, 30)
+		elseif state == "Strike" then
+			local side = if math.floor(t * 1.4) % 2 == 0 then 1 else -1
+			j.Root = CFrame.new(0, 0.5, 0) * CFrame.Angles(rad(4), 0, rad(24 * side))
+			legs(j, 62, -58)
+			chain(j, "Tail", 3, t, 9, 5, -40)
+		else -- out of breath
+			local b = sin(t * TAU * 1.5)
+			j.Root = CFrame.new(0, -0.25 + 0.07 * b, 0) * CFrame.Angles(rad(2 * b), 0, 0)
+			j.Head = CFrame.Angles(rad(-22 + 5 * b), 0, 0)
+		end
+	elseif move == "cyclone" then -- squirrel: spins with the tail straight out, then sways, dizzy
+		if state == "Windup" then
+			local k = rise(since, 0.6)
+			j.Root = CFrame.new(0, -0.25 * k, 0) * CFrame.Angles(0, rad(-75 * k + 2 * shiver), 0)
+		elseif state == "Strike" then
+			j.Root = CFrame.new(0, 0.25, 0) * CFrame.Angles(0, since * TAU * 2, rad(8))
+			for i = 1, 4 do
+				j["Tail" .. i] = CFrame.Angles(rad(if i == 1 then -42 else -14), rad(-12), 0)
+			end
+		else
+			local k = math.clamp(1 - since / 2.2, 0, 1)
+			j.Root =
+				CFrame.Angles(rad(5 * k * sin(t * 5)), rad(10 * k * sin(t * 2.6)), rad(13 * k * sin(t * 4.1)))
+			j.Head = CFrame.Angles(rad(12 * k * sin(t * 5.3)), 0, rad(18 * k * cos(t * 4.4)))
+		end
+	elseif move == "gust" then -- prancy: gathers the wind in its mane and throws it forward
+		if state == "Windup" then
+			local k = rise(since, 0.7)
+			j.Root = CFrame.new(0, 0, 0.5 * k) * CFrame.Angles(rad(9 * k), 0, 0)
+			j.Head = CFrame.Angles(rad(24 * k), rad(16 * k), 0)
+			for i = 1, 3 do
+				j["Mane" .. i] = CFrame.Angles(rad(36 * k + 7 * sin(t * 13 - i)), rad(16 * k), 0)
+			end
+		elseif since < 0.8 then
+			local k = 1 - rise(since - 0.2, 0.6)
+			j.Root = CFrame.new(0, 0, -0.4 * k) * CFrame.Angles(rad(-9 * k), 0, 0)
+			j.Head = CFrame.Angles(rad(-34 * k), rad(-12 * k), 0)
+			for i = 1, 3 do
+				j["Mane" .. i] = CFrame.Angles(rad(-48 * k + 9 * sin(t * 16 - i)), 0, 0)
+			end
+		end
+	elseif move == "rear" then -- bear: up on the hind legs, then the whole weight comes down
+		if state == "Windup" then
+			local k = rise(since, 0.6)
+			j.Root = CFrame.new(0, 2.2 * k, 1.6 * k) * CFrame.Angles(rad(46 * k + 0.8 * shiver), 0, 0)
+			legs(j, 34 * k, -44 * k)
+			j.Head = CFrame.Angles(rad(-22 * k), 0, 0)
+			j.Jaw = CFrame.Angles(rad(-18 * k), 0, 0)
+		elseif since < 0.9 then
+			local down = 1 - rise(since, 0.14)
+			local squash = math.max(0, 1 - since / 0.9)
+			j.Root = CFrame.new(0, 2.2 * down - 0.7 * squash, 1.6 * down)
+				* CFrame.Angles(rad(46 * down - 7 * squash), 0, 0)
+			legs(j, 34 * down + 10 * squash, -44 * down - 8 * squash)
+			j.Head = CFrame.Angles(rad(-20 * squash), 0, 0)
+		end
+	elseif move == "swipe" then -- bear: one paw back, then across
+		if state == "Windup" then
+			local k = rise(since, 0.4)
+			j.Root = CFrame.new(0, 0.35 * k, 0.3 * k) * CFrame.Angles(rad(12 * k), rad(-14 * k), rad(-5 * k))
+			j.LegFR = CFrame.Angles(rad(64 * k), 0, rad(32 * k))
+		elseif since < 0.45 then
+			local k = 1 - rise(since, 0.45)
+			j.Root = CFrame.Angles(rad(-6 * k), rad(18 * k), rad(5 * k))
+			j.LegFR = CFrame.Angles(rad(48 * k), 0, rad(-34 * k))
+		end
+	end
 	return p
 end
 

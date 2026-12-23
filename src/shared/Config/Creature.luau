@@ -6,8 +6,9 @@ local Creature = {}
 Creature.MaxLevel = 50 -- APPROVED
 Creature.MaxActiveTeam = 5 -- APPROVED
 
--- XP to go from level L to L+1 = Base * L ^ Exponent
-Creature.XpCurve = table.freeze({ Base = 20, Exponent = 1.5 })
+-- XP to go from level L to L+1 = Base * L ^ Exponent. Food is the only source: level 10 takes about 60 apples,
+-- level 50 about 2,400.
+Creature.XpCurve = table.freeze({ Base = 20, Exponent = 1.25 })
 
 -- XP given by one unit of each biome food.
 Creature.FoodXp = table.freeze({
@@ -34,5 +35,9 @@ Creature.RarityStatMultiplier = table.freeze({
 	Mythic = table.freeze({ 3.6, 4.5 }),
 	Secret = table.freeze({ 4.4, 5.5 }),
 }) :: { [string]: { number } }
+
+-- Renaming: free, filtered, and not more often than this.
+Creature.NameMaxLength = 20
+Creature.RenameCooldownSeconds = 60
 
 return table.freeze(Creature)

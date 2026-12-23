@@ -2,6 +2,7 @@
 -- Player stat math (GDD §10). Pure: shared so the UI can preview; the server result is authoritative.
 -- One point per level after 1 (99 at level 100); any one stat may hold at most 65% of available points.
 
+local Combat = require(script.Parent.Parent.Config.Combat)
 local Player = require(script.Parent.Parent.Config.Player)
 
 export type StatName = "HP" | "Agility" | "Focus" | "Defense" | "Power"
@@ -42,6 +43,7 @@ export type Derived = {
 	cdrMult: number,
 	defense: number,
 	powerMult: number,
+	critChance: number, -- 0..1
 }
 
 function Stats.derive(p: Points, baseHp: number): Derived
@@ -51,7 +53,16 @@ function Stats.derive(p: Points, baseHp: number): Derived
 		cdrMult = 1 - math.min(Stats.MaxCdr, p.Focus * Stats.FocusCdrPerPoint),
 		defense = p.Defense * Stats.DefensePerPoint,
 		powerMult = 1 + p.Power * Stats.PowerPerPoint,
+		critChance = math.min(
+			Combat.CritChanceCap,
+			Combat.CritChance + p.Power * Combat.CritPerPower + p.Agility * Combat.CritPerAgility
+		),
 	}
+end
+
+-- Seconds between two basic attacks. Client and server both use this, so queued clicks never get lost.
+function Stats.basicInterval(cooldown: number, speedMult: number): number
+	return math.max(Combat.MinBasicInterval, cooldown / math.max(speedMult, 0.1))
 end
 
 return table.freeze(Stats)
