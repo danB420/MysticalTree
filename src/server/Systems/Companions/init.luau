@@ -1354,6 +1354,7 @@ end
 
 function Companions.start()
 	Players.PlayerRemoving:Connect(clearTeam)
+	PlayerData.Reset:Connect(clearTeam)
 	Body.start()
 	local last = os.clock()
 	local nextIgnore = 0

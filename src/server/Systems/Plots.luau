@@ -1065,6 +1065,7 @@ function Plots.init()
 	end)
 	PlayerData.Loaded:Connect(onLoaded)
 	Players.PlayerRemoving:Connect(release)
+	PlayerData.Reset:Connect(release)
 	Bus.on("teamChanged", function(player)
 		local data = PlayerData.get(player)
 		if data and reconcile(player, data) then

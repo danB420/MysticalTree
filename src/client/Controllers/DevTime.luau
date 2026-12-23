@@ -1,6 +1,7 @@
 --!strict
 -- Test tools: a small folded tag at the lower right, only where the server allows dev commands (Studio and the
--- DEV place). Level, class, gifts, finishing hatches and day/night (also on the N key).
+-- DEV place). Level, class, gifts, finishing hatches, day/night (also on the N key), and starting over as a new
+-- player.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -8,6 +9,7 @@ local UserInputService = game:GetService("UserInputService")
 
 local Net = require(ReplicatedStorage.Shared.Net.Net)
 local DayCycle = require(ReplicatedStorage.Shared.Logic.DayCycle)
+local DeathScreen = require(script.Parent.DeathScreen)
 local State = require(script.Parent.State)
 local UiKit = require(script.Parent.UiKit)
 
@@ -31,6 +33,57 @@ local function command(name: string, n: number?): () -> ()
 	end
 end
 
+-- The whole save goes, so it takes a second, clearly worded press.
+local function addStartOver(box: GuiObject, order: number): () -> ()
+	local open = UiKit.button(box, "Start over", function() end, "danger")
+	open.Name = "StartOver"
+	open.LayoutOrder = order
+	open.Size = UDim2.new(1, 0, 0, 32)
+	open.TextSize = 15
+	local ask = Instance.new("Frame")
+	ask.Name = "ConfirmStartOver"
+	ask.BackgroundTransparency = 1
+	ask.LayoutOrder = order
+	ask.Size = UDim2.new(1, 0, 0, 0)
+	ask.AutomaticSize = Enum.AutomaticSize.Y
+	ask.Visible = false
+	UiKit.list(ask, 8)
+	UiKit.text(
+		ask,
+		"Delete all your progress and begin as a new player? Level, creatures, seeds, weapons, gold and quests are"
+			.. " gone for good. Your settings stay.",
+		{ size = 14, order = 1 }
+	)
+	local row = Instance.new("Frame")
+	row.BackgroundTransparency = 1
+	row.LayoutOrder = 2
+	row.Size = UDim2.new(1, 0, 0, 34)
+	UiKit.list(row, 8, true)
+	row.Parent = ask
+	local function fold()
+		open.Visible, ask.Visible = true, false
+	end
+	local yes = UiKit.button(row, "Delete and start over", function()
+		fold()
+		box.Visible = false
+		UiKit.closeAll()
+		DeathScreen.pass("A new story takes root", command("startOver"))
+	end, "danger")
+	yes.Name = "Yes"
+	yes.LayoutOrder = 1
+	yes.Size = UDim2.new(0.6, -4, 1, 0)
+	yes.TextSize = 15
+	local no = UiKit.button(row, "Keep it", fold, "quiet")
+	no.LayoutOrder = 2
+	no.Size = UDim2.new(0.4, -4, 1, 0)
+	no.TextSize = 15
+	open.Activated:Connect(function()
+		open.Visible, ask.Visible = false, true
+	end)
+	ask.Parent = box
+	return fold
+end
+
 local function build(gui: ScreenGui): TextButton
 	local tag = UiKit.button(gui, "Test tools", function() end, "quiet")
 	tag.AnchorPoint = Vector2.new(1, 1)
@@ -42,9 +95,6 @@ local function build(gui: ScreenGui): TextButton
 	box.Visible = false
 	UiKit.pad(box, 12)
 	UiKit.list(box, 8)
-	tag.Activated:Connect(function()
-		box.Visible = not box.Visible
-	end)
 	local function place()
 		-- touch: the lower right belongs to the thumb buttons
 		local y = if UserInputService.PreferredInput == Enum.PreferredInput.Touch then 0.5 else 1
@@ -112,6 +162,13 @@ local function build(gui: ScreenGui): TextButton
 		{ label = "Know it all", run = command("discoverAll") },
 		{ label = "To creature", run = command("tpCreature") },
 	})
+	order += 1
+	UiKit.text(box, "New player", { size = 14, bold = true, color = UiKit.Color.dim, order = order })
+	local fold = addStartOver(box, order + 1)
+	tag.Activated:Connect(function()
+		box.Visible = not box.Visible
+		fold()
+	end)
 	return tag
 end
 

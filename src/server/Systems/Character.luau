@@ -239,18 +239,27 @@ function Character.init()
 end
 
 function Character.start()
+	local hooked: { [Player]: boolean } = {}
 	PlayerData.Loaded:Connect(function(player)
-		player.CharacterAdded:Connect(function(char)
-			onCharacterAdded(player, char)
-		end)
+		if not hooked[player] then
+			hooked[player] = true
+			player.CharacterAdded:Connect(function(char)
+				onCharacterAdded(player, char)
+			end)
+		end
 		whenConnected(player, function()
 			spawnCharacter(player)
 		end)
 	end)
-	Players.PlayerRemoving:Connect(function(player)
+	local function forget(player: Player)
 		lastCombatAt[player] = nil
 		lastDash[player] = nil
 		dodgeUntil[player] = nil
+	end
+	PlayerData.Reset:Connect(forget)
+	Players.PlayerRemoving:Connect(function(player)
+		forget(player)
+		hooked[player] = nil
 	end)
 	-- Out-of-combat regen.
 	while true do

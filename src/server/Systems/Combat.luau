@@ -1298,9 +1298,11 @@ function Combat.init()
 		table.clear(stateOf(player).ready)
 		Net.fireClient("CombatEvent", player, { t = "cooldown", slot = "signature", duration = 0 })
 	end)
-	Players.PlayerRemoving:Connect(function(player)
+	local function forget(player: Player)
 		states[player] = nil
-	end)
+	end
+	Players.PlayerRemoving:Connect(forget)
+	PlayerData.Reset:Connect(forget)
 end
 
 return Combat

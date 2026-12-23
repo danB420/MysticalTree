@@ -262,6 +262,8 @@ local function devCommand(player: Player, cmd: string, arg: any)
 		lendWeapon(player, data, tonumber(arg) or 1)
 	elseif cmd == "weaponStep" then -- 1 = the next one, -1 = the one before
 		lendWeapon(player, data, (table.find(roster, data.equippedWeaponId) or 0) + (tonumber(arg) or 1))
+	elseif cmd == "startOver" then
+		PlayerData.startOver(player)
 	elseif cmd == "resetStats" then
 		clearPoints(player, data)
 	elseif devCommands[cmd] then

@@ -101,6 +101,43 @@ return function(Harness)
 			rt:advance(6)
 			noWarnings(expect, rt)
 		end,
+		["starting over asks first, then goes through the dark to the class choice"] = function(expect)
+			local rt, p = connected({ studio = true })
+			p:act("ChooseClass", "Ranger")
+			rt:advance(4)
+			local gui = p.player.PlayerGui
+			local function button(name)
+				for _, b in buttons(p) do
+					if b.Name == name or b.Text == name then
+						return b
+					end
+				end
+				return nil
+			end
+			expect.truthy(not button("Warrior"), "test tools stand open")
+			rt:click(button("Test tools"))
+			rt:click(button("StartOver"))
+			rt:advance(2)
+			expect.equal(p:data().player.class, "Ranger", "wiped without asking")
+			rt:click(button("Keep it"))
+			rt:advance(2)
+			expect.equal(p:data().player.class, "Ranger", "wiped after a no")
+			rt:click(button("StartOver"))
+			local body = p.player.Character
+			rt:click(button("Yes"))
+			rt:advance(1)
+			local screen = gui:FindFirstChild("DeathScreen")
+			expect.truthy(screen.Night.BackgroundTransparency < 0.05, "not black")
+			expect.equal(p.player.Character, body, "wiped before the screen was black")
+			rt:advance(3)
+			expect.equal(p:data().player.class, nil, "not wiped")
+			expect.equal(screen.Enabled, false, "the screen stays dark")
+			expect.truthy(gui:FindFirstChild("ClassPicker"), "no class choice")
+			for _, x in gui.TutorialHud:GetDescendants() do
+				expect.truthy(not (x:IsA("TextLabel") and visible(x)), "guidance before the class choice")
+			end
+			noWarnings(expect, rt)
+		end,
 		["a hatch from strand to reveal"] = function(expect)
 			local rt, p = connected()
 			p:act("ChooseClass", "Mage")

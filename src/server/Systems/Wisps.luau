@@ -166,6 +166,7 @@ end
 
 function Wisps.start()
 	Players.PlayerRemoving:Connect(clear)
+	PlayerData.Reset:Connect(clear)
 	RunService.Heartbeat:Connect(step)
 end
 
