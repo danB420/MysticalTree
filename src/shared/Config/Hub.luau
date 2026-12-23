@@ -5,6 +5,7 @@
 
 local Hub = {}
 
+Hub.GroundY = 2 -- the tree stands this high; everything measured on it counts from here
 Hub.SafeRadius = 262 -- the ring river (248-278) is the border of the safe zone
 Hub.StationReach = 14
 Hub.PlotCount = 6 -- APPROVED: one protected plot per player, six players
@@ -35,14 +36,14 @@ Hub.Stations = table.freeze({
 
 export type PlotDef = { deg: number, r: number, y: number }
 
--- Six places grown by the tree itself, joined by one winding root path (1 to 5 upwards, 5 to 6 and back down).
+-- Six places grown by the tree itself (y in the world, GroundY included), joined by one winding root path (1 to 5 upwards, 5 to 6 and back down).
 Hub.Plots = table.freeze({
-	table.freeze({ deg = 42, r = 122, y = 9 }), -- broad root terrace
-	table.freeze({ deg = 97, r = 118, y = 21 }), -- platform of intertwined roots
-	table.freeze({ deg = 152, r = 96, y = 34 }), -- hollow in the trunk
-	table.freeze({ deg = 207, r = 106, y = 47 }), -- ledge in the bark
-	table.freeze({ deg = 262, r = 104, y = 60 }), -- saddle between two limbs
-	table.freeze({ deg = 318, r = 122, y = 13 }), -- opening in curved growth
+	table.freeze({ deg = 42, r = 122, y = 11 }), -- broad root terrace
+	table.freeze({ deg = 97, r = 118, y = 23 }), -- platform of intertwined roots
+	table.freeze({ deg = 152, r = 96, y = 36 }), -- hollow in the trunk
+	table.freeze({ deg = 207, r = 106, y = 49 }), -- ledge in the bark
+	table.freeze({ deg = 262, r = 104, y = 62 }), -- saddle between two limbs
+	table.freeze({ deg = 318, r = 122, y = 15 }), -- opening in curved growth
 }) :: { PlotDef }
 
 -- Plot i (1..6): the middle of its floor, and the angle it faces (away from the tree).

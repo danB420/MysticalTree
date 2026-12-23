@@ -60,7 +60,7 @@ local function entry(value: number, d: Instance): Entry
 		base = base :: number,
 		group = math.floor((pos.X * 0.013 + pos.Z * 0.017) / (2 * math.pi) * GROUPS) % GROUPS + 1,
 		pos = pos,
-		still = d:FindFirstAncestor("EnchantedForest") ~= nil,
+		still = d:FindFirstAncestor("EnchantedForest") ~= nil or d:FindFirstAncestor("HomeTreeHub") ~= nil,
 		near = true,
 		lake = (Vector3.new(pos.X, 0, pos.Z) - Lake).Magnitude < LAKE_RADIUS,
 		last = -1,

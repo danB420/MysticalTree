@@ -203,9 +203,16 @@ function ForestDetail.start()
 			add(d, share)
 		end
 	end
-	forest.ChildAdded:Connect(watch)
-	for _, f in forest:GetChildren() do
-		watch(f)
+	local function tend(area: Instance)
+		area.ChildAdded:Connect(watch)
+		for _, f in area:GetChildren() do
+			watch(f)
+		end
+	end
+	tend(forest)
+	local hub = (world :: Instance):FindFirstChild("HomeTreeHub")
+	if hub then
+		tend(hub)
 	end
 end
 

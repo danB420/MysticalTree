@@ -1,0 +1,36 @@
+{
+	"name": "MysticalTreeInstall",
+	"tree": {
+		"$className": "Folder",
+		"Shared": {
+			"$path": "../../src/shared"
+		},
+		"Server": {
+			"$path": "../../src/server"
+		},
+		"Client": {
+			"$path": "../../src/client"
+		},
+		"Tests": {
+			"$path": "../../tests"
+		},
+		"DevTools": {
+			"$className": "Folder",
+			"Hub": {
+				"$path": "../worldgen/Hub.luau"
+			},
+			"HomeTreeData": {
+				"$path": "../worldgen/HomeTreeData.luau"
+			},
+			"HubPropsData": {
+				"$path": "../worldgen/HubPropsData.luau"
+			},
+			"PropKit": {
+				"$path": "../worldgen/PropKit.luau"
+			},
+			"BeastCreatures": {
+				"$path": "../worldgen/BeastCreatures.luau"
+			}
+		}
+	}
+}

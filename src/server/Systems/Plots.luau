@@ -181,9 +181,57 @@ local function onGround(plot: Plot, at: Vector3): Vector3
 	return Vector3.new(at.X, plot.centre.Y, at.Z)
 end
 
+local function kitModel(name: string): Model?
+	local kit = ServerStorage:FindFirstChild("HubKit")
+	local m = kit and kit:FindFirstChild(name)
+	return if m and m:IsA("Model") then m:Clone() else nil
+end
+
+local function signLabel(board: BasePart, face: Enum.NormalId): TextLabel
+	local gui = Instance.new("SurfaceGui")
+	gui.Face = face
+	gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+	gui.PixelsPerStud = 50
+	gui.LightInfluence = 0.6
+	gui.MaxDistance = 90
+	gui.Parent = board
+	local label = Instance.new("TextLabel")
+	label.BackgroundTransparency = 1
+	label.Position = UDim2.fromScale(0.04, 0.12)
+	label.Size = UDim2.fromScale(0.92, 0.76)
+	label.Font = Enum.Font.Fondamento
+	label.TextScaled = true
+	label.TextColor3 = Color3.fromRGB(246, 226, 178)
+	label.TextStrokeColor3 = Color3.fromRGB(44, 30, 22)
+	label.TextStrokeTransparency = 0.3
+	label.Parent = gui
+	return label
+end
+
 local function buildSign(plot: Plot)
 	local ground = onGround(plot, flatSpot(plot, SIGN_R, SIGN_DEG))
 	local cf = CFrame.lookAt(ground, Vector3.new(plot.centre.X, ground.Y, plot.centre.Z))
+	local art = kitModel("ClaimPost")
+	if art then -- a leaf on a sprouting root carries the name
+		art.Name = "NameSign"
+		art:PivotTo(cf)
+		local spot = art:FindFirstChild("Sign", true)
+		local size = art:GetAttribute("SignSize")
+		if spot and spot:IsA("Attachment") and typeof(size) == "Vector2" then
+			local face = part(
+				art,
+				"Board",
+				Vector3.new(size.X, size.Y, 0.05),
+				CFrame.new(spot.WorldPosition) * cf.Rotation,
+				Color3.new(1, 1, 1)
+			)
+			face.Transparency = 1
+			table.insert(plot.signs, signLabel(face, Enum.NormalId.Front))
+			art.Parent = plot.folder
+			return
+		end
+		art:Destroy()
+	end
 	local model = Instance.new("Model")
 	model.Name = "NameSign"
 	local wood, dark = Color3.fromRGB(122, 90, 62), Color3.fromRGB(84, 60, 44)
@@ -213,24 +261,7 @@ local function buildSign(plot: Plot)
 	)
 	part(model, "Rail", Vector3.new(6.8, 0.3, 0.5), cf * CFrame.new(0, 4.85, -0.1), dark, Enum.Material.Wood)
 	for _, face in { Enum.NormalId.Front, Enum.NormalId.Back } do
-		local gui = Instance.new("SurfaceGui")
-		gui.Face = face
-		gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
-		gui.PixelsPerStud = 50
-		gui.LightInfluence = 0.6
-		gui.MaxDistance = 90
-		gui.Parent = board
-		local label = Instance.new("TextLabel")
-		label.BackgroundTransparency = 1
-		label.Position = UDim2.fromScale(0.04, 0.12)
-		label.Size = UDim2.fromScale(0.92, 0.76)
-		label.Font = Enum.Font.Fondamento
-		label.TextScaled = true
-		label.TextColor3 = Color3.fromRGB(246, 226, 178)
-		label.TextStrokeColor3 = Color3.fromRGB(44, 30, 22)
-		label.TextStrokeTransparency = 0.3
-		label.Parent = gui
-		table.insert(plot.signs, label)
+		table.insert(plot.signs, signLabel(board, face))
 	end
 	model.Parent = plot.folder
 end
@@ -242,7 +273,15 @@ local function buildBowl(plot: Plot)
 	model.Name = "GoldBowl"
 	local bark, inner = Color3.fromRGB(100, 74, 54), Color3.fromRGB(166, 128, 86)
 	local flip = CFrame.Angles(0, 0, math.pi / 2)
-	local base = CFrame.new(ground)
+	local art = kitModel("IncomeBowl") -- a flower grown on roots; the stump below then only carries light and gold
+	local brim = 0
+	if art then
+		art:PivotTo(CFrame.new(ground))
+		art.Parent = model
+		local spot = art:FindFirstChild("Gold", true)
+		brim = if spot and spot:IsA("Attachment") then spot.WorldPosition.Y - ground.Y - 1.75 else 0
+	end
+	local base = CFrame.new(ground + Vector3.new(0, brim, 0))
 	local stump = part(
 		model,
 		"Stump",
@@ -261,7 +300,9 @@ local function buildBowl(plot: Plot)
 		Enum.Material.Wood
 	)
 	heart.Shape = Enum.PartType.Cylinder
-	for i = 1, 6 do -- bark rim and little roots
+	stump.Transparency = if art then 1 else 0
+	heart.Transparency = stump.Transparency
+	for i = 1, if art then 0 else 6 do -- bark rim and little roots
 		local a = CFrame.Angles(0, i / 6 * math.pi * 2, 0)
 		part(
 			model,
@@ -306,7 +347,7 @@ local function buildBowl(plot: Plot)
 	light.Parent = stump
 	model.PrimaryPart = stump
 	model.Parent = plot.folder
-	plot.folder:SetAttribute("BowlAt", ground + Vector3.new(0, 1.8, 0))
+	plot.folder:SetAttribute("BowlAt", ground + Vector3.new(0, 1.8 + brim, 0))
 end
 
 -- How full the bowl looks: the first coins show early, the brim means the cap is near.
