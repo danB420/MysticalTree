@@ -4,7 +4,7 @@
 
 local Features = {
 	Boss = true, -- Systems/Bosses, BossHud, BossFx, quest ms_guardian, the gate in the old grove
-	Cave = false, -- Systems/Cave, CaveFx, quest bq_hollow, place ef_hidden_cave, the Sunken Chest
+	Cave = true, -- Systems/Cave, CaveFx, quest bq_hollow, place ef_hidden_cave, the Sunken Chest
 }
 
 -- Modules (server systems and client controllers) that only run while their feature is on.

@@ -31,6 +31,12 @@
 			"BeastCreatures": {
 				"$path": "../worldgen/BeastCreatures.luau"
 			},
+			"CaveData": {
+				"$path": "../worldgen/CaveData.luau"
+			},
+			"CaveKit": {
+				"$path": "../worldgen/CaveKit.luau"
+			},
 			"Critters": {
 				"$path": "../worldgen/Critters.luau"
 			}

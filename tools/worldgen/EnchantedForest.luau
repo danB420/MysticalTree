@@ -1696,7 +1696,7 @@ function EF.lake()
 				local p = Instance.new("Part")
 				p.Name = "BedGlow"
 				p.Size = Vector3.new(20, 0.4, 20)
-				p.Position = Vector3.new(x, -6.4, z)
+				p.Position = Vector3.new(x, -8.55, z) -- on the bed: a diver would see a sheet that floats above it
 				p.Color = Color3.fromRGB(20, 66, 170)
 				p.Material = Enum.Material.Neon
 				p.Transparency = 0.45

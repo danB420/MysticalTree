@@ -24,6 +24,8 @@ ForestSky.Dark = 0 -- 0 day .. 1 night, as shown on this screen
 
 local D, N, O, CAVE = Moods.Day, Moods.Night, Moods.Opening, Moods.Cave
 
+local OUTSIDE: { [string]: number } = { EnvironmentDiffuseScale = 0, EnvironmentSpecularScale = 0 }
+
 local function num(a: number, b: number, t: number): number
 	return a + (b - a) * t
 end
@@ -113,7 +115,19 @@ function ForestSky.start()
 		if cave ~= inCave then
 			inCave = cave
 			shown = -1 -- coming back writes the whole outside mood again
+			for prop in OUTSIDE do -- what the mood below does not write
+				if cave then
+					OUTSIDE[prop] = (Lighting :: any)[prop]
+				else
+					(Lighting :: any)[prop] = OUTSIDE[prop]
+				end
+			end
 			if cave then
+				for prop, id in N.Sky do -- the lake mirrors a dark sky
+					(sky :: any)[prop] = id
+				end
+				sky.CelestialBodiesShown = false
+				nightSky = nil
 				for prop, value in CAVE.Lighting do
 					(Lighting :: any)[prop] = value
 				end
@@ -123,7 +137,13 @@ function ForestSky.start()
 				for prop, value in CAVE.Grade do
 					(grade :: any)[prop] = value
 				end
+				for prop, value in CAVE.Bloom do
+					(bloom :: any)[prop] = value
+				end
 				ForestSky.Glow = CAVE.Glow
+				ForestSky.Dark = 1 -- veins glow as at night
+				workspace.Terrain.WaterColor = CAVE.Water
+				workspace.Terrain.WaterReflectance = CAVE.WaterShine
 				if rays then
 					rays.Intensity = 0
 				end
