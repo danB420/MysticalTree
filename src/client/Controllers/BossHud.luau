@@ -273,6 +273,33 @@ local function look(ev: any)
 	player.CameraMinZoomDistance = least
 end
 
+-- The stones and leaves round the court don't stop the camera, so it is kept inside: pulled in towards the player.
+local COURT_VIEW = 63
+local CLOSEST = 8 -- studs from the player, even with their back to the stones
+local court: Vector3? = nil
+local function keepInside()
+	local cam = Workspace.CurrentCamera
+	local mid = court
+	local char = player.Character
+	if not cam or not mid or not char or cam.CameraType ~= Enum.CameraType.Custom then
+		return
+	end
+	local eye = cam.CFrame.Position
+	local from = cam.Focus.Position
+	local flat = Vector3.new(1, 0, 1)
+	local a, b = (from - mid) * flat, (eye - mid) * flat
+	local limit = COURT_VIEW
+	if b.Magnitude <= limit or a.Magnitude > 120 then
+		return
+	end
+	local far = math.max((eye - from).Magnitude, 0.1)
+	-- where the line from the player to the camera leaves the circle
+	local d = b - a
+	local dd, ad = d:Dot(d), a:Dot(d)
+	local t = (-ad + math.sqrt(math.max(0, ad * ad - dd * (a:Dot(a) - limit * limit)))) / math.max(dd, 1e-4)
+	cam.CFrame = cam.CFrame.Rotation + from:Lerp(eye, math.clamp(math.max(t, CLOSEST / far), 0, 1))
+end
+
 -- Events ---------------------------------------------------------------------------------------------------------------
 
 local function clock(seconds: number): string
@@ -330,6 +357,7 @@ local function onEvent(ev: any)
 	elseif phase == "start" then
 		current = tonumber(ev.fight) or 0
 		show(ev)
+		court = if typeof(ev.centre) == "Vector3" then ev.centre else nil
 		Announcer.show({
 			eyebrow = tostring(ev.title or ""),
 			title = tostring(ev.name or ""),
@@ -345,6 +373,7 @@ local function onEvent(ev: any)
 		say(tostring(ev.text or ""), Color3.fromRGB(236, 128, 104), 5)
 	elseif phase == "out" then
 		looking = false
+		court = nil
 		hide()
 		if ev.fallen and ev.alone ~= true then
 			Menus.toast(
@@ -360,6 +389,7 @@ local function onEvent(ev: any)
 		if ev.won then
 			won(ev)
 		else
+			court = nil
 			Menus.toast(
 				`The Guardian sinks back to rest. The gate opens again in {Config.RetrySeconds} seconds.`,
 				C.parchment,
@@ -409,6 +439,8 @@ function BossHud.start()
 	gui.Parent = player:WaitForChild("PlayerGui")
 	Menus.addInteractSource(interact)
 	Net.listen("GameEvent", onEvent)
+	-- after the camera and the aim, before the shake
+	RunService:BindToRenderStep("MysticalCourt", Enum.RenderPriority.Camera.Value + 1, keepInside)
 end
 
 return BossHud

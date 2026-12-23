@@ -310,6 +310,14 @@ function Arena.get(site: number): Arena
 	if not walled then
 		invisibleWall(model, c)
 	end
+	for _, d in model:GetChildren() do
+		if d.Name == "RingWall" and d:IsA("BasePart") then
+			local out = (d.Position - c) * Vector3.new(1, 0, 1)
+			if out.Magnitude > 1 then
+				d.Position += out.Unit * (Config.CourtRadius + d.Size.Z / 2 - out.Magnitude)
+			end
+		end
+	end
 	for _, d in model:GetDescendants() do
 		-- world tags that only make sense on the map (discoveries, gates) must not repeat in every copy
 		for _, tag in CollectionService:GetTags(d) do

@@ -13,9 +13,9 @@ Boss.GatherRadius = 50 -- party members this close to the gate go in together
 Boss.Sites = 6
 Boss.SiteOrigin = Vector3.new(4000, 0, -4000)
 Boss.SiteStep = Vector3.new(600, 0, 0)
-Boss.CourtRadius = 73 -- the invisible wall players stay inside
+Boss.CourtRadius = 60 -- the invisible wall players stay inside: in front of the standing stones
 Boss.BossLimit = 50 -- how far from the middle the boss may stand
-Boss.EntryDistance = 54 -- where fighters appear
+Boss.EntryDistance = 48 -- where fighters appear
 Boss.LeftDistance = 240 -- further from the arena than this = no longer part of the attempt
 
 -- Health with 1..6 fighters (multiplier). Grows slower than the party, so helping each other always pays.
