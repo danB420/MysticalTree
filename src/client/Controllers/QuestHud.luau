@@ -209,7 +209,7 @@ function QuestHud.start()
 	edge = card:FindFirstChildOfClass("UIStroke")
 	content = Instance.new("Frame")
 	content.BackgroundTransparency = 1
-	content.Size = UDim2.new(1, 0, 0, 0)
+	content.Size = UDim2.fromScale(1, 0)
 	content.AutomaticSize = Enum.AutomaticSize.Y
 	UiKit.pad(content, 12)
 	UiKit.list(content, 4)

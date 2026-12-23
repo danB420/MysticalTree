@@ -122,7 +122,7 @@ local function compareRow(parent: Instance, name: string, now: string, after: st
 	row.LayoutOrder = order
 	local l = UiKit.text(row, name, { size = 15, color = C.dim, wrap = false })
 	l.Position = UDim2.fromOffset(12, 0)
-	l.Size = UDim2.new(0.5, 0, 1, 0)
+	l.Size = UDim2.fromScale(0.5, 1)
 	local v = UiKit.text(row, if after then `{now}   →   {after}` else now, {
 		size = 16,
 		bold = true,
@@ -131,7 +131,7 @@ local function compareRow(parent: Instance, name: string, now: string, after: st
 		wrap = false,
 	})
 	v.Position = UDim2.new(0.4, -12, 0, 0)
-	v.Size = UDim2.new(0.6, 0, 1, 0)
+	v.Size = UDim2.fromScale(0.6, 1)
 end
 
 local function renderDetail(entry: { id: string, stars: number, dupes: number }?)

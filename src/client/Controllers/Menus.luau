@@ -1110,9 +1110,9 @@ local function nearestInteract(): (string?, (() -> ())?, string)
 				bestText, bestD = tostring(st:GetAttribute("Prompt") or `Open {st.Name}`), d.Magnitude
 				local part = st
 				bestFn = function()
-					local custom = panelHandlers[panelName]
-					if custom then
-						custom(part)
+					local openPanel = panelHandlers[panelName]
+					if openPanel then
+						openPanel(part)
 						local w = UiKit.openWindow()
 						if w then
 							anchorTo(w, part.Position, reach + 5)

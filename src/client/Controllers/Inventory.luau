@@ -123,7 +123,7 @@ end
 
 -- A box in the detail pane that grows with its content.
 local function box(edge: Color3?): Frame
-	local f = UiKit.panel(detail, UDim2.new(1, 0, 0, 0), edge)
+	local f = UiKit.panel(detail, UDim2.fromScale(1, 0), edge)
 	f.BackgroundColor3 = Color.card
 	f.AutomaticSize = Enum.AutomaticSize.Y
 	f.LayoutOrder = nextOrder()

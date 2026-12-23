@@ -370,7 +370,7 @@ end
 
 -- Dressings --------------------------------------------------------------------------------------------------
 
-local function kitModel(names: { string }): Model?
+local function dressingModel(names: { string }): Model?
 	for _, name in names do
 		for _, kitName in { "HubKit", "ForestKit" } do
 			local kit = ServerStorage:FindFirstChild(kitName)
@@ -538,7 +538,7 @@ local function dress(plot: Plot, themeId: string)
 	for _, prop in theme.props do
 		local ground = onGround(plot, flatSpot(plot, prop.r, prop.deg))
 		local cf = CFrame.lookAt(ground, Vector3.new(plot.centre.X, ground.Y, plot.centre.Z))
-		local art = kitModel(prop.models)
+		local art = dressingModel(prop.models)
 		local m: Model
 		if art then
 			m = art:Clone()
