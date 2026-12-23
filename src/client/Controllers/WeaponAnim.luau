@@ -281,7 +281,7 @@ local function animate(rig: Rig, now: number, dt: number)
 		end
 	end
 	local grip = transforms.Grip
-	rig.grip = if own < 1 then CFrame.identity:Lerp(grip, own) else grip
+	rig.grip = if own < 1 then CFrame.new():Lerp(grip, own) else grip
 end
 
 -- The game's side ----------------------------------------------------------------------------------------
