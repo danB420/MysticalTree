@@ -16,7 +16,7 @@ export type Set = {
 	rest: string?, -- a longer rest, when nothing happens for a while
 	gaits: { { clip: string, speed: number } }, -- speed (studs/s) at which each is at its best
 	hop: string?, -- hops on the server's clock instead of walking
-	fly: string?, -- never walks: `idle` is sitting on a perch
+	fly: { hover: string, fast: string, glide: string }?, -- never walks: `idle` is sitting on a perch
 	hurt: string,
 	tired: string,
 	death: string,
@@ -27,6 +27,41 @@ export type Set = {
 local STEER = { "Chest", "Neck", "Head" }
 
 local sets: { [string]: Set } = {
+	StarDeer = {
+		idle = "idle",
+		rest = "graze",
+		gaits = { { clip = "walk", speed = 6 }, { clip = "trot", speed = 10 }, { clip = "run", speed = 16 } },
+		hurt = "hurt",
+		tired = "winded",
+		death = "death",
+		steer = { "Chest", "Neck", "Neck2", "Head" },
+		moves = {
+			starcall = { windup = { { "star_wind" } }, recover = { { "star_fall" } } },
+			Charge = {
+				windup = { { "charge_wind" } },
+				strike = { { "charge" } },
+				recover = { { "charge_stop" } },
+			},
+			Melee = { windup = { { "jab", 0, 0.55 } }, recover = { { "jab", 0.55 } } },
+		},
+	},
+	GoldenBarnOwl = {
+		idle = "idle",
+		gaits = {},
+		fly = { hover = "hover", fast = "fly", glide = "glide" },
+		hurt = "hurt",
+		tired = "winded",
+		death = "death",
+		steer = { "Head" },
+		moves = {
+			flash = { windup = { { "flash_wind" } }, recover = { { "flash_hit" } } },
+			Swoop = {
+				windup = { { "dive_wind" } },
+				strike = { { "dive" } },
+				recover = { { "dive_end" } },
+			},
+		},
+	},
 	Foxcat = {
 		idle = "idle",
 		rest = "sit",

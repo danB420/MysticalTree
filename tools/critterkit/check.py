@@ -6,7 +6,7 @@ n = sys.argv[1]
 M, C = importlib.import_module(n), importlib.import_module(n + '_clips')
 sk = M.skeleton()
 r = C.rig(sk)
-for g in C.STRIDE:
+for g in getattr(C, "STRIDE", {}):
     miss = []
     for t in np.linspace(0, 1, 40, False):
         p = C.CLIPS[g][0](t)

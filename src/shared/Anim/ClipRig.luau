@@ -22,6 +22,7 @@ type Playing = { part: Part, clip: Clip, from: number, to: number, seconds: numb
 export type Input = {
 	forward: number, -- studs/s, as the creature sees it
 	right: number,
+	up: number,
 	yawRate: number, -- radians/s, + = left
 	state: string,
 	attack: string?,
@@ -49,6 +50,8 @@ export type Rig = {
 	speed: number,
 	ahead: number, -- 1 forwards, -1 backwards
 	phase: number,
+	air: number, -- 0 on its perch, 1 on its wings
+	glide: number,
 	moving: number,
 	turn: number,
 	hurtAt: number,
@@ -210,6 +213,8 @@ function ClipRig.measure(model: Model, root: BasePart, body: BasePart): Rig?
 		speed = 0,
 		ahead = 1,
 		phase = math.random(),
+		air = 0,
+		glide = 0,
 		moving = 0,
 		turn = 0,
 		hurtAt = 1e6,
@@ -260,7 +265,7 @@ local function begin(rig: Rig, input: Input)
 	local state = input.state
 	rig.queue = {}
 	if state == "Dead" then
-		queueParts(rig, { { set.death } })
+		queueParts(rig, { { set.death } }, 1.05) -- the server takes it away after 1.2 s
 		return
 	end
 	if state ~= "Windup" and state ~= "Strike" and state ~= "Recover" then
@@ -297,12 +302,41 @@ end
 local function locomotion(rig: Rig, input: Input, dt: number, out: Pose)
 	local set = rig.set
 	if set.fly then
-		-- wings: gliding when it is fast and level, beating when it is slow
-		if input.state == "Idle" and rig.speed < 1.5 then
-			sample(clipOf(rig, set.idle), rig.clock / clipOf(rig, set.idle).seconds, out)
+		local fly = set.fly
+		local perched = input.state == "Idle" and rig.speed < 2 and abs(input.up) < 2
+		rig.air += ((if perched then 0 else 1) - rig.air) * follow(7, dt)
+		if rig.air < 0.99 then
+			local idle = clipOf(rig, set.idle)
+			sample(idle, rig.clock / idle.seconds, out)
+			if rig.air < 0.01 then
+				return
+			end
+		end
+		-- upright while it is slow, stretched out when it is fast, and now and then it just hangs on its wings
+		local fast = smooth((rig.speed - 4) / 12)
+		local calm = smooth(math.sin(rig.clock * 1.1) * 2 + 0.2) * fast * (1 - smooth((input.up - 1) / 4))
+		rig.glide += (calm - rig.glide) * follow(5, dt)
+		rig.phase = (rig.phase + dt / clipOf(rig, fly.hover).seconds * (1 - 0.15 * fast)) % 1
+		sample(clipOf(rig, fly.hover), rig.phase, rig.a)
+		if fast > 0.01 then
+			sample(clipOf(rig, fly.fast), rig.phase, rig.b)
+			mix(rig.a, rig.b, fast, rig.a)
+		end
+		if rig.glide > 0.01 then
+			local clip = clipOf(rig, fly.glide)
+			sample(clip, rig.clock / clip.seconds, rig.b)
+			mix(rig.a, rig.b, rig.glide, rig.a)
+		end
+		local body = rig.index.Root
+		rig.a[body] *= CFrame.Angles(
+			clamp(input.up * 0.03, -0.45, 0.3) * fast,
+			-clamp(rig.turn * 0.28, -0.6, 0.6) * fast,
+			0
+		)
+		if rig.air < 0.99 then
+			mix(out, rig.a, rig.air, out)
 		else
-			local clip = clipOf(rig, set.fly)
-			sample(clip, rig.clock / clip.seconds, out)
+			table.move(rig.a, 1, #rig.a, 1, out)
 		end
 		return
 	end

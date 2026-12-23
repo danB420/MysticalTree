@@ -48,7 +48,8 @@ export function makeCritter(d, tex) {
     const last = c.n - 1;
     x = c.loop ? ((x % last) + last) % last : Math.min(Math.max(x, 0), last);
     const i = Math.min(Math.floor(x), last - 1), u = x - i;
-    for (const b in c.q) {
+    for (const b in by) {
+      if (!c.q[b]) { by[b].o.quaternion.slerp(q1.identity(), k); continue; }
       const a = c.q[b], s = i * 4;
       q1.set(a[s], a[s + 2], -a[s + 1], a[s + 3]);
       q2.set(a[s + 4], a[s + 6], -a[s + 5], a[s + 7]);
