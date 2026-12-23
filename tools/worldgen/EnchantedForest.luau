@@ -2369,6 +2369,106 @@ function EF.ambience()
 	end
 end
 
+-- Willows round the lake (dan 2026-12-23: "willow trees like water right?"): a few big ones and some small, now two
+-- together, now a long gap, leaning over the water. Runs last, also on a finished forest: it takes out the trees and
+-- plants that stand in the way, keeps clear of paths, spawn points and the fairies' circles, and has its own random row.
+function EF.shoreWillows(): string
+	local world = workspace:FindFirstChild("World") :: Folder
+	root = world:FindFirstChild("EnchantedForest") :: Folder
+	for _, f in root:GetChildren() do
+		folders[f.Name] = f :: Folder
+	end
+	kit = ServerStorage:FindFirstChild("ForestKit") :: Folder
+	prepareKit()
+	local keep: { Vector3 } = {}
+	for _, s in require(game:GetService("ReplicatedStorage").Shared.Content.SpawnPools) :: any do
+		table.insert(keep, Vector3.new(s.x, 12, s.z))
+	end
+	for _, p in into("RitualSpots"):GetChildren() do
+		local at = (p :: BasePart).Position
+		table.insert(keep, Vector3.new(at.X, 12, at.Z))
+	end
+	local old: { Vector3 } = {}
+	for _, m in into("Trees"):GetChildren() do
+		if string.sub(m.Name, 1, 6) == "Willow" then
+			local at = (m :: Model):GetPivot().Position
+			table.insert(old, Vector3.new(at.X, 0, at.Z))
+		end
+	end
+	local rng = Random.new(77)
+	local out, cut, a, i = {}, 0, 0.3, 0
+	while a < 6.4 do
+		i += 1
+		local kind = if i % 4 == 1
+			then "WillowGrand"
+			elseif rng:NextNumber() < 0.55 then "WillowA"
+			else "WillowB"
+		local size = if kind == "WillowGrand" then rng:NextNumber(0.85, 1.1) else rng:NextNumber(0.9, 1.65)
+		local done = false
+		for try = 1, 40 do
+			local s = size * (1 - try * 0.008)
+			local foot = KINDS[kind].foot * s
+			local b = a + rng:NextNumber(-0.14, 0.14)
+			local want = foot * 0.42 + rng:NextNumber(0, 5)
+			local r = 40
+			while r < 220 and bigLake(LAKE.X + math.cos(b) * r, LAKE.Z + math.sin(b) * r) < want do
+				r += 1
+			end
+			local x, z = LAKE.X + math.cos(b) * r, LAKE.Z + math.sin(b) * r
+			local fits = pathDist(x, z) > foot * 0.8 + 5 and streamDist(x, z) > foot * 0.5 + 9
+			for _, q in keep do
+				fits = fits and flatDist(x, z, q) > q.Y + foot * 0.5
+			end
+			for _, q in old do
+				fits = fits and flatDist(x, z, q) > foot * 0.5 + 12
+			end
+			local g = ground(x, z)
+			local low = g.Y
+			for k = 0, 5 do
+				local q = ground(x + math.cos(k * 1.05) * foot * 0.6, z + math.sin(k * 1.05) * foot * 0.6)
+				low = math.min(low, q.Y)
+			end
+			if fits and g.Y - low < foot * 0.45 + 1 then
+				for _, f in { "Trees", "Greens", "Flowers", "Mushrooms", "Rocks", "Wood", "Lights" } do
+					for _, m in into(f):GetChildren() do
+						local at = if m:IsA("Model")
+							then m:GetPivot().Position
+							elseif m:IsA("BasePart") then m.Position
+							else nil
+						local big = KINDS[m.Name]
+						local gap = foot * 0.5
+							+ (if big and f == "Trees" then big.foot * (m :: Model):GetScale() * 0.5 else 0)
+						if at and flatDist(x, z, at) < gap then
+							m:Destroy()
+							cut += if f == "Trees" then 1 else 0
+						end
+					end
+				end
+				local toward = math.atan2(z - LAKE.Z, LAKE.X - x) -- its +X, the way it leans, to the water
+				local m = place(
+					kind,
+					CFrame.new(x, math.max(low, g.Y - 3.2 * s), z)
+						* CFrame.Angles(0, toward + rng:NextNumber(-0.5, 0.5), 0),
+					s,
+					"Trees"
+				)
+				m:SetAttribute("PerchHeight", KINDS[kind].perch * s)
+				m:SetAttribute(
+					"Veins",
+					(if kind == "WillowGrand" then 0.95 else 0.65) * rng:NextNumber(0.75, 1.1)
+				)
+				table.insert(old, Vector3.new(x, 0, z))
+				table.insert(out, `{kind} {math.round(math.deg(b))} x{math.round(s * 100) / 100}`)
+				done = true
+				break
+			end
+		end
+		-- two or three close together, then a stretch without
+		a += if done and rng:NextNumber() < 0.4 then rng:NextNumber(0.24, 0.34) else rng:NextNumber(0.5, 0.95)
+	end
+	return `willows {#out} (took out {cut} trees): {table.concat(out, ", ")}`
+end
+
 function EF.build(progress: ((string) -> ())?)
 	local say = progress or function() end
 	local world = workspace:FindFirstChild("World") :: Folder
@@ -2401,6 +2501,7 @@ function EF.build(progress: ((string) -> ())?)
 	say("floor")
 	local c = EF.floor()
 	EF.ambience()
+	say(EF.shoreWillows())
 	local s = ""
 	for k, v in c do
 		s ..= ` {k}={v}`

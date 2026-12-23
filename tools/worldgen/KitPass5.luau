@@ -7,7 +7,7 @@ local AssetService = game:GetService("AssetService")
 local ServerStorage = game:GetService("ServerStorage")
 
 local UNDER = 132044754244047
-local LEAVES = "rbxassetid://101356920561726" -- KitAtlas2 with the leaf tint baked in
+local LEAVES = "rbxassetid://111032253011996" -- KitAtlas2 with the leaf tint, finer veins and rims (forestkit/leafdetail.py)
 local CEDAR = 61.298 -- height in studs of Cedar_U: gives the scale of the file
 
 return function(): string

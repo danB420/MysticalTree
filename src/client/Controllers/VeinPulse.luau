@@ -24,10 +24,10 @@ local FAR_FORCE = 4 -- strengths per 1 that those are rounded to
 local RESCAN = 1 -- seconds between distance checks
 local STEPS = 24 -- brightness levels
 -- emissive strength of the core: at rest and lit
-local DAY_REST, DAY_LIT = 0.15, 0.9
-local NIGHT_REST, NIGHT_LIT = 1, 4.5
-local BARK_NIGHT = 1.6 -- strength of the light in the bark
-local LIGHTS, LIGHT_RANGE, LIGHT_BRIGHT = 6, 22, 0.4
+local DAY_REST, DAY_LIT = 0.6, 3
+local NIGHT_REST, NIGHT_LIT = 4, 14
+local BARK_NIGHT = 5 -- strength of the light in the bark
+local LIGHTS, LIGHT_RANGE, LIGHT_BRIGHT = 6, 24, 0.9
 local LIGHT_COLOUR = Color3.fromRGB(96, 226, 172)
 
 local VeinPulse = {}
