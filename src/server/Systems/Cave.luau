@@ -1,7 +1,7 @@
 --!strict
 -- The hidden cave under Lotus Lake (GDD §13): in through the hollow on the lake bed (tag "CaveEntrance"), one chest that
 -- opens once per player ever (tag "WorldChest", attribute ChestId), out through the pool at the back ("CaveExit").
--- Uses ServerStorage.HubKit.HiddenCave and its markers (Arrival, ChestSpot, CaveExit; tools/worldgen/PropKit); without it
+-- Uses ServerStorage.HubKit.HiddenCave and its markers (Arrival, ChestSpot, CaveExit; tools/worldgen/CaveKit); without it
 -- a plain cavern is made here, so the way in always leads somewhere.
 
 local CollectionService = game:GetService("CollectionService")
@@ -371,6 +371,9 @@ function Cave.init()
 	Sync.register("cave", function(player)
 		local data = PlayerData.get(player)
 		return { opened = data ~= nil and data.progress.claimedOnce[Config.OnceKey] == true }
+	end)
+	PlayerData.Reset:Connect(function(player)
+		busy[player] = nil
 	end)
 	Players.PlayerRemoving:Connect(function(player)
 		busy[player] = nil

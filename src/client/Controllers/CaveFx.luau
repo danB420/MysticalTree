@@ -182,6 +182,22 @@ local function drip(cave: Instance)
 	end)
 end
 
+-- Glowworms --------------------------------------------------------------------------------------------------------------
+
+local WORM_DIM, WORM_LIT = Color3.fromRGB(58, 128, 122), Color3.fromRGB(140, 244, 228)
+
+-- The two halves of the threads breathe against each other, so the roof seems to twinkle.
+local function twinkle(cave: Instance)
+	local t = os.clock()
+	for i = 1, 2 do
+		local worms = cave:FindFirstChild(`Worms{i}`)
+		if worms and worms:IsA("BasePart") then
+			local k = 0.5 + 0.5 * math.sin(t * 0.9 + i * math.pi) * math.cos(t * 0.37 + i)
+			worms.Color = WORM_DIM:Lerp(WORM_LIT, math.floor(k * 16 + 0.5) / 16)
+		end
+	end
+end
+
 function CaveFx.start()
 	Menus.addInteractSource(interact)
 	Net.listen("GameEvent", function(ev: any)
@@ -216,10 +232,13 @@ function CaveFx.start()
 			if opened() then
 				openLids()
 			end
+			local world = Workspace:FindFirstChild("World")
+			local cave = world and world:FindFirstChild("HiddenCave")
+			if cave then
+				twinkle(cave)
+			end
 			if os.clock() >= nextDrip then
 				nextDrip = os.clock() + rng:NextNumber(0.7, 2.4)
-				local world = Workspace:FindFirstChild("World")
-				local cave = world and world:FindFirstChild("HiddenCave")
 				if cave then
 					drip(cave)
 				end

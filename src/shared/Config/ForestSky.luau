@@ -126,24 +126,30 @@ ForestSky.Opening = {
 	FogStart = 40,
 }
 
--- The Drowned Hollow under the lake (Config/Cave): no sky, dark blue rock, the light comes from roots and mushrooms.
+-- The Drowned Hollow under the lake (Config/Cave): no sky, grey rock in the dark, light comes
+-- from the well in the roof, the roots and the mushrooms.
 ForestSky.Cave = {
 	Lighting = {
 		Brightness = 0,
-		ExposureCompensation = 0.25,
-		Ambient = rgb(96, 98, 128),
-		OutdoorAmbient = rgb(70, 74, 104),
+		ExposureCompensation = 0.55,
+		EnvironmentDiffuseScale = 0, -- the pink daylight of the sky stays outside
+		EnvironmentSpecularScale = 0.3,
+		ColorShift_Top = rgb(0, 0, 0),
+		Ambient = rgb(150, 162, 164),
+		OutdoorAmbient = rgb(120, 136, 140),
 	} :: { [string]: any },
 	Air = {
-		Density = 0.42,
+		Density = 0.4,
 		Offset = 0,
 		Haze = 0.6,
 		Glare = 0,
-		Color = rgb(58, 66, 100),
-		Decay = rgb(30, 34, 60),
+		Color = rgb(44, 68, 74),
+		Decay = rgb(20, 34, 40),
 	} :: { [string]: any },
-	Grade = { Saturation = 0.02, Contrast = 0.06, TintColor = rgb(238, 242, 255) } :: { [string]: any },
+	Grade = { Saturation = 0.02, Contrast = 0.06, TintColor = rgb(246, 252, 252) } :: { [string]: any },
 	Glow = 1.1,
+	Water = rgb(22, 96, 98),
+	WaterShine = 0.18,
 }
 
 -- Soft light falling through the gaps of the leaf roof (Controllers/LeafLight).

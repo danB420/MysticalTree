@@ -3,9 +3,8 @@
 -- place, menu or text leads there.
 
 local Features = {
-	-- dan 2026-12-23: "ditch the boss and hidden cave for now"
 	Boss = false, -- Systems/Bosses, BossHud, BossFx, quest ms_guardian, the gate in the old grove
-	Cave = false, -- Systems/Cave, CaveFx, quest bq_hollow, place ef_hidden_cave, the Sunken Chest
+	Cave = true, -- Systems/Cave, CaveFx, quest bq_hollow, place ef_hidden_cave, the Sunken Chest
 }
 
 -- Modules (server systems and client controllers) that only run while their feature is on.
