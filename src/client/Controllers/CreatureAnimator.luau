@@ -163,7 +163,7 @@ local function slope(e: Entry, near: boolean, now: number, dt: number): CFrame
 	if angle < 0.01 then
 		return CFrame.identity
 	end
-	local axis = Vector3.yAxis:Cross(up)
+	local axis = Vector3.new(0, 1, 0):Cross(up)
 	local h = e.rig.height
 	return CFrame.new(0, -h, 0) * CFrame.fromAxisAngle(axis.Unit, angle) * CFrame.new(0, h, 0)
 end
