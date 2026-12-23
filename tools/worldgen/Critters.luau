@@ -59,6 +59,39 @@ local SPECS: { [string]: Spec } = {
 		root = Vector3.new(2.2, 2, 2.4),
 		y = 1.5,
 	},
+	FimbleFeet = {
+		mesh = 121932331956363,
+		texture = 96623882745079,
+		motion = "stagling",
+		root = Vector3.new(1.6, 2, 3.4),
+		y = 3.4,
+	},
+	RuneBear = {
+		mesh = 120623051135994,
+		texture = 98273787721374,
+		glow = 118106502772836,
+		shine = Color3.fromRGB(176, 104, 255),
+		motion = "bear",
+		root = Vector3.new(4, 4, 6),
+		y = 4.6,
+	},
+	AncientGuardian = { -- the boss: moved by Systems/Bosses, without a Humanoid
+		mesh = 138592697251647,
+		texture = 129177329712322,
+		glow = 132069979198925,
+		shine = Color3.fromRGB(176, 104, 255),
+		motion = "guardian",
+		root = Vector3.new(10, 12, 8),
+		y = 14,
+		fly = true,
+		light = {
+			bone = "Chest",
+			at = Vector3.new(0, 18.5, -5.5),
+			color = Color3.fromRGB(176, 104, 255),
+			range = 34,
+			brightness = 1.2,
+		},
+	},
 	GoldenBarnOwl = {
 		mesh = 86229065247509,
 		texture = 71287705247072,
@@ -179,6 +212,7 @@ local function make(name: string, spec: Spec): string
 	m:SetAttribute("Clips", name)
 	m:SetAttribute("Bones", bones)
 	m:SetAttribute("StandHeight", spec.y)
+	m:SetAttribute("RootHeight", spec.y) -- Systems/Bosses
 
 	local attic = ServerStorage:FindFirstChild("_OldCreatures")
 	if not attic then

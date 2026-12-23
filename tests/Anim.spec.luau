@@ -79,6 +79,45 @@ return {
 			end
 		end
 	end,
+	["every clip a creature is told to play exists, and the boss has one for every attack"] = function(
+		expect
+	)
+		local sets: any = require(Anim.ClipSets).sets
+		for name, set in sets do
+			local all = table.clone((require :: any)(Anim.Clips:FindFirstChild(name)))
+			local more = Anim.Clips:FindFirstChild(name .. "_2")
+			if more then
+				for clip, v in (require :: any)(more) do
+					all[clip] = v
+				end
+			end
+			for id, act in set.moves do
+				for _, stage in { "windup", "again", "strike", "other", "recover" } do
+					for _, part in act[stage] or {} do
+						local clip = all[part[1]]
+						expect.truthy(clip, `{name}.{id}.{stage}: {part[1]}`)
+						expect.truthy(
+							(part[2] or 0) < clip.seconds,
+							`{name}.{id}.{stage}: starts after its end`
+						)
+					end
+				end
+				if act.gait then
+					expect.truthy(all[act.gait] and all[act.gait].stride, `{name}.{id}: gait`)
+				end
+			end
+			for _, key in { "idle", "hurt", "tired", "death", "rest" } do
+				if set[key] then
+					expect.truthy(all[set[key]], `{name}: {key}`)
+				end
+			end
+		end
+		for _, boss in require(ReplicatedStorage.Shared.Content.Bosses) :: any do
+			for id in boss.attacks do
+				expect.truthy(sets[boss.modelName].moves[id], `{boss.id}: {id}`)
+			end
+		end
+	end,
 	["a bow is drawn beside the body, never through it"] = function(expect)
 		local sets: any = WeaponSets
 		local d = PlayerRig.Standard
