@@ -1,0 +1,77 @@
+--!strict
+-- Which baked clip (Anim/Clips/<model>, made by tools/critterkit) a skinned creature plays for what the server says it does.
+-- The keys of `moves` are the `move` of an attack in Content/Species, or its kind.
+
+export type Part = { any } -- clip name, from (s), to (s)
+export type Act = {
+	windup: { Part }, -- fitted to the windup: its last frame is the moment of the blow
+	again: { Part }?, -- windup of a second dash
+	strike: { Part }?,
+	other: { Part }?, -- every other strike
+	loose: boolean?, -- the strike keeps its own pace
+	recover: { Part }?,
+}
+export type Set = {
+	idle: string,
+	rest: string?, -- a longer rest, when nothing happens for a while
+	gaits: { { clip: string, speed: number } }, -- speed (studs/s) at which each is at its best
+	hop: string?, -- hops on the server's clock instead of walking
+	fly: string?, -- never walks: `idle` is sitting on a perch
+	hurt: string,
+	tired: string,
+	death: string,
+	steer: { string }, -- bones that bend into a turn
+	moves: { [string]: Act },
+}
+
+local STEER = { "Chest", "Neck", "Head" }
+
+local sets: { [string]: Set } = {
+	Foxcat = {
+		idle = "idle",
+		rest = "sit",
+		gaits = { { clip = "walk", speed = 5 }, { clip = "trot", speed = 9.5 }, { clip = "run", speed = 18 } },
+		hurt = "hurt",
+		tired = "winded",
+		death = "death",
+		steer = STEER,
+		moves = {
+			Melee = { windup = { { "swipe", 0, 0.45 } }, recover = { { "swipe", 0.45 } } },
+			Leap = {
+				windup = { { "jump_wind" } },
+				strike = { { "jump_air" } },
+				recover = { { "jump_land" } },
+			},
+			flurry = {
+				windup = { { "flurry_wind" } },
+				again = { { "flurry_rewind" } },
+				strike = { { "dash_r" } },
+				other = { { "dash_l" } },
+			},
+		},
+	},
+	GiganticRabbit = {
+		idle = "idle",
+		gaits = { { clip = "walk", speed = 10 }, { clip = "run", speed = 18 } },
+		hurt = "hurt",
+		tired = "winded",
+		death = "death",
+		steer = STEER,
+		moves = {
+			burrow = {
+				windup = { { "stomp_wind", 0, 0.38 }, { "burrow" } },
+				strike = { { "burrow", 0.349, 0.35 } },
+				recover = { { "erupt" } },
+			},
+			Slam = { windup = { { "rear_wind" } }, recover = { { "rear_hit" } } },
+			Leap = {
+				windup = { { "jump_wind" } },
+				strike = { { "jump_air" } },
+				recover = { { "jump_land" } },
+			},
+			Melee = { windup = { { "kick", 0, 0.6 } }, recover = { { "kick", 0.6 } } },
+		},
+	},
+}
+
+return { sets = sets }

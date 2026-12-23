@@ -278,6 +278,10 @@ local ELEMENT_TINT: { [string]: Color3 } = {
 	Electric = Color3.fromRGB(255, 240, 120),
 }
 local function tint(model: Model, color: Color3)
+	local skin = model:FindFirstChild("TintSkin") -- skinned creatures carry their tintable surface apart
+	if skin and model:FindFirstChild("Body") then
+		skin.Parent = model:FindFirstChild("Body")
+	end
 	for _, d in model:GetDescendants() do
 		if d:IsA("SurfaceAppearance") then
 			pcall(function()
