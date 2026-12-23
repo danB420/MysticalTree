@@ -16,6 +16,7 @@ local PropKit = {}
 
 export type Ids = {
 	weapons: number, -- Weapons.fbx
+	bows: number?, -- Bows.fbx: the five bows without a string (NAME=Bows weapons.py build bow_... greatbow_...)
 	props: number, -- Props2.fbx
 	arena: number, -- Arena.fbx
 	cave: number, -- Cave.fbx
@@ -431,10 +432,46 @@ end
 
 -- Models --------------------------------------------------------------------------------------------------------------
 
+-- The string of a bow is not in its mesh, because it bends: this thin straight part shows it at rest, and
+-- Controllers/BowString hides it and draws the bent one between the two attachments. { top, bottom, behind the grip }
+local BOWSTRING: { [string]: { any } } = {
+	w_bow_starter = { 2.3, -2.3, 0.6, Color3.fromRGB(190, 166, 130) },
+	w_bow_willowsong = { 2.6, -2.05, 0.68, Color3.fromRGB(205, 215, 235) },
+	w_greatbow_oakheart = { 2.92, -2.92, 0.8, Color3.fromRGB(190, 166, 130) },
+	w_bow_moonthread = { 2.52, -2.52, 0.86, Color3.fromRGB(207, 234, 255) },
+	w_greatbow_skyroot = { 2.98, -2.98, 0.9, Color3.fromRGB(166, 220, 246) },
+}
+local function bowstring(m: Model, body: BasePart)
+	local at = BOWSTRING[m.Name]
+	if not at then
+		return
+	end
+	for name, y in { StringTop = at[1], StringBottom = at[2] } do
+		local a = Instance.new("Attachment")
+		a.Name = name
+		a.CFrame = body.CFrame:ToObjectSpace(CFrame.new(0, y, at[3]))
+		a.Parent = body
+	end
+	local p = Instance.new("Part")
+	p.Name = "String"
+	p.Size = Vector3.new(0.05, at[1] - at[2], 0.05)
+	p.CFrame = CFrame.new(0, (at[1] + at[2]) / 2, at[3])
+	p.Color = at[4]
+	p.Material = Enum.Material.SmoothPlastic
+	p.CanCollide, p.CanQuery, p.CanTouch, p.CastShadow = false, false, false, false
+	p.Parent = m
+	local w = Instance.new("WeldConstraint")
+	w.Part0, w.Part1 = body, p
+	w.Parent = body
+end
+
 -- Weapons: Body (primary, pivot in the grip) and, for the luminous ones, Glow. +Y along blade or shaft, edge and aim -Z.
-local function weapons(pack: Pack, texture: string): number
+local function weapons(pack: Pack, texture: string, onlyBows: boolean?): number
 	local lib = folder(folder(ReplicatedStorage, "Assets"), "Weapons")
 	for _, id in WEAPONS do
+		if onlyBows and not BOWSTRING[id] then
+			continue
+		end
 		local m = newModel(id)
 		local body = piece(pack, id, "Body", texture)
 		body.Parent = m
@@ -465,6 +502,7 @@ local function weapons(pack: Pack, texture: string): number
 			l.Shadows = false
 			l.Parent = glow
 		end
+		bowstring(m, body)
 		for _, d in m:GetDescendants() do
 			if d:IsA("BasePart") then
 				d.Massless = true
@@ -639,6 +677,14 @@ local function smallProps(pack: Pack, texture: string, hub: Folder)
 	store(hollow, hub)
 end
 
+-- Only the bows: PropKit.bows() replaces them in Assets.Weapons.
+function PropKit.bows(id: number?): number
+	local pack = load(assert(id or IDS.bows, "no Bows.fbx uploaded"))
+	local n = weapons(pack, `rbxassetid://{IDS.weaponAtlas}`, true)
+	pack.root:Destroy()
+	return n
+end
+
 function PropKit.kit(given: Ids?): string
 	local ids = given or IDS
 	local weaponAtlas = if ids.weaponAtlas then `rbxassetid://{ids.weaponAtlas}` else ""
@@ -667,6 +713,11 @@ function PropKit.kit(given: Ids?): string
 	local pack = load(ids.weapons)
 	local n = weapons(pack, weaponAtlas)
 	pack.root:Destroy()
+	if ids.bows then
+		pack = load(ids.bows)
+		weapons(pack, weaponAtlas, true)
+		pack.root:Destroy()
+	end
 
 	pack = load(ids.props)
 	bossGate(pack, propAtlas, hub)

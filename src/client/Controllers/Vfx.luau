@@ -8,6 +8,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage.Shared
 local VfxArt = require(Shared.Config.VfxArt)
 local Fx = require(script.Parent.Fx)
+local WeaponAnim = require(script.Parent.WeaponAnim)
 
 local Tex = VfxArt.Tex
 local WHITE = Color3.new(1, 1, 1)
@@ -229,6 +230,10 @@ end
 
 -- Where the weapon's business end is right now (nil while it isn't there).
 function Vfx.tipOf(char: Instance?): Vector3?
+	local arrow = WeaponAnim.arrowTip(char)
+	if arrow then
+		return arrow
+	end
 	local weapon = char and char:FindFirstChild("Weapon")
 	local tip = weapon and weapon:FindFirstChild("Tip", true)
 	return if tip and tip:IsA("Attachment") then tip.WorldPosition else nil

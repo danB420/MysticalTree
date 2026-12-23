@@ -224,14 +224,14 @@ def staff_firstlight(b):
     for i in range(12): a=i*math.pi/6; o=A(0,math.cos(a),math.sin(a)); L=.17 if i%2 else .10; b.plate([((o*r+A(0,-o[2],o[1])*w)[1],2.78+(o*r+A(0,-o[2],o[1])*w)[2]) for r,w in ((.49,-.035),(.49+L,0),(.49,.035))],.05,'palegold','palegold',.012,.05)
     with glow(b): b.gem((0,0,2.78),Z,.20,.24,.24,'sun',8,.05,band=.45); [b.gem((0,y,z),Z,.045,.09,.09,'sun',4) for y,z in ((0,3.86),(.30,3.98),(-.30,3.98))]
     b.lathe([(0,-3.0),(.08,-2.84),(.10,-2.7),(.06,-2.6)],6,'gold',.1)
-# ================================================================== ranger: forward is +Y, the string is on the -Y side
+# ================================================================== ranger: forward is +Y, the string is on the -Y side. It is not part of the mesh: PropKit adds it (BOWSTRING), the game bends it
 def bow_limb(b,P,mat,sides=6,sq=.62,tone=0.,jag=.04,n=4): b.tube(spline(P,n),sides,mat,tone,sq=sq,jag=jag,up=Y)
 @weapon
 def bow_starter(b):
     for s in (1,-1):
         bow_limb(b,[(0,.02,s*.0,.11),(0,.03,s*.42,.11),(0,-.02,s*1.0,.10),(0,-.26,s*1.65,.078),(0,-.56,s*2.12,.058),(0,-.62,s*2.38,.045),(0,-.50,s*2.52,.018)],'yew',tone=lambda i:-.05+.012*i); 
         b.tube([(0,-.575,s*2.18,.075),(0,-.60,s*2.28,.072)],6,'cord',.05); b.tube([(0,.03,s*.44,.13),(0,.03,s*.52,.13)],6,'cord',.05)
-    wrap(b,-.36,.36,.115,6,'leather',yc=lambda z:.02); string(b,(0,-.60,-2.30),(0,-.60,2.30))
+    wrap(b,-.36,.36,.115,6,'leather',yc=lambda z:.02)
     b.tube([(.03,-.02,.62,.03),(.10,.10,.60,.02),(.10,.20,.56,.006)],4,'featherwhite',0); b.leaf((.09,.10,.52),(.3,.2,-1),(1,0,0),.44,'featherwhite',.18); b.leaf((.09,.04,.5),(.3,-.15,-1),(1,0,0),.36,'feather',.18)
 @weapon
 def bow_willowsong(b):
@@ -242,7 +242,7 @@ def bow_willowsong(b):
     for i,(z,y) in enumerate(((2.70,-.50),(2.30,-.70),(1.95,-.40),(1.55,-.10),(-1.7,-.52))):   # hanging strands
         for j in range([7,8,6,4,3][i]):
             for x in ((.05,-.05) if j%2 else (0,)): b.leaf((x,y+.02*math.sin(j+i),z-.05-j*.155),(x*4,.12*math.sin(j*1.7+i),-1),(1 if j%2 else -1,.4,.2),.27,'willowleaf',.26,.10-.015*j)
-    wrap(b,-.36,.36,.10,6,'moss',-.08,yc=lambda z:.03); string(b,(0,-.68,-2.05),(0,-.68,2.60),'silver',.017)
+    wrap(b,-.36,.36,.10,6,'moss',-.08,yc=lambda z:.03)
     for y,z in ((-.44,1.62),): b.lathe([(.075,0),(.065,.06),(.045,.13),(.01,.18)],6,'silver',.12,c=(0,y,z-.75))
 @weapon
 def greatbow_oakheart(b):
@@ -255,7 +255,7 @@ def greatbow_oakheart(b):
     b.hull([A(.21*math.cos(a),.12+.23*math.sin(a),z) for a in np.arange(8)*.785 for z in (.40,.86)],'wood',.03,grain=Z)
     b.gem((0,.30,.63),Y,.15,.10,.16,'gold',7,band=.6); [b.leaf((x,.12,z),(x*3,.5,s*.9),(x*5,-.3,.2),.40,'oakleaf',.36) for x,z,s in ((.16,.95,1),(-.16,.95,1),(.16,.30,-1),(-.16,.30,-1))]
     with glow(b): b.gem((0,.32,.63),Y,.12,.10,.22,'amber',6,band=.6)
-    wrap(b,-.40,.36,.165,6,'leather',yc=lambda z:.04); string(b,(0,-.80,-2.92),(0,-.80,2.92),r=.024)
+    wrap(b,-.40,.36,.165,6,'leather',yc=lambda z:.04)
     b.lathe([(0,-.20),(.08,-.12),(.09,.0)],6,'oakleaf',.05,c=(0,.22,-.72)); b.lathe([(.11,-.0),(.12,.05),(.04,.12)],6,'wooddark',.05,c=(0,.22,-.72))
 @weapon
 def bow_moonthread(b):
@@ -267,7 +267,7 @@ def bow_moonthread(b):
         b.gem((0,-.78,s*2.24),Z,.05,.16,.12,'blue',5); string(b,(0,-.80,s*2.50),(0,-.78,s*2.34),'silver',.012)
         vine(b,[(.06,.02,s*.36,.03),(.10,.05,s*.62,.03),(.09,-.02,s*.95,.02),(.08,.10,s*1.2,.006)],0,'gold',4,3,.1); vine(b,[(-.06,.02,s*.36,.03),(-.10,.05,s*.62,.03),(-.09,-.02,s*.95,.02),(-.08,.10,s*1.2,.006)],0,'gold',4,3,.1)
     b.tube([(0,.02,-.42,.11),(0,.03,0,.10),(0,.02,.42,.11)],7,'wooddark'); wrap(b,-.30,.30,.10,5,'violet'); ring(b,.40,.15,.10,'gold'); ring(b,-.40,.15,.10,'gold')
-    with glow(b): b.tube([(0,-.86,-2.52,.012),(0,-.86,0,.018),(0,-.86,2.52,.012)],3,'ice',.2); b.gem((0,.22,.0+.52),Z,.07,.12,.14,'ice',6)
+    with glow(b): b.gem((0,.22,.0+.52),Z,.07,.12,.14,'ice',6)
 @weapon
 def greatbow_skyroot(b):
     # roots that never touched earth: they carry scraps of sky island and long feather leaves
@@ -283,7 +283,7 @@ def greatbow_skyroot(b):
         for a in (.5,2.5,4.4): b.leaf(c+A(.10*math.cos(a),.10*math.sin(a),.08),A(math.cos(a),math.sin(a),1.4),A(-math.cos(a),-math.sin(a),1),.20,'leaf',.3,.08)
         b.tube([(0,.10,s*.44,.19),(0,.11,s*.56,.19)],7,'palegold',.02)
     b.crystal((0,.18,.60),(0,.5,1),.52,.11,'sky'); b.crystal((.09,.16,.62),(.5,.5,.9),.34,.07,'sky'); b.crystal((-.09,.16,.62),(-.5,.5,.8),.30,.07,'sky')
-    with glow(b): b.tube([(0,-.90,-2.98,.014),(0,-.90,0,.020),(0,-.90,2.98,.014)],3,'sky',.2); b.gem((0,.32,.0+.62),Y,.09,.08,.13,'sky',6)
+    with glow(b): b.gem((0,.32,.0+.62),Y,.09,.08,.13,'sky',6)
     wrap(b,-.36,.36,.135,6,'cloud',-.15,yc=lambda z:.05); vine(b,[(.1,.1,-.5,.06),(.0,.24,-.8,.05),(-.12,.16,-1.1,.03),(-.05,.28,-1.35,.008)],0,'birch',5,3)
 def stock(b,mat,L0=-.95,L1=1.75,tone=0.):
     """crossbow tiller along +Y, a pistol grip at the origin"""
@@ -442,7 +442,7 @@ if __name__=='__main__':
         objs=[]
         for n in ids:
             ob,g=make(n); info[n]=dict(tris=sum(map(tris,ob)),glow=GLOWCOL.get(g),size=[round(float(v),2) for v in np.ptp(np.array([c for o in ob for c in o.bound_box]),axis=0)]); print(n,info[n],flush=True); objs+=ob
-        objs+=ref_marks(); export(W+'/Weapons.fbx',objs); bpy.ops.wm.save_as_mainfile(filepath=W+'/weapons.blend'); json.dump(info,open(W+'/weapons.json','w'),indent=1)
+        objs+=ref_marks(); name=os.environ.get('NAME','Weapons'); export(f'{W}/{name}.fbx',objs); bpy.ops.wm.save_as_mainfile(filepath=f'{W}/{name.lower()}.blend'); json.dump(info,open(f'{W}/{name.lower()}.json','w'),indent=1)
     if what=='sheet':
         import colorsys; out=os.environ.get('SHEET',W+'/weapons_sheet.png'); cols=int(os.environ.get('COLS','7')); skl=all('skull' in i for i in ids); cw,ch=(3.4,3.4) if skl else (4.4,8.4); R=float(os.environ.get('TURN','-62'))
         for k,n in enumerate(ids):

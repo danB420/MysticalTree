@@ -1,0 +1,264 @@
+--!strict
+-- Turns a player pose into joint rotations for any R15 body. Hands and feet are given as places to reach, not as
+-- joint angles: the arms and legs are solved to get there. So both hands really meet on a two-handed grip, the
+-- drawing hand really holds the string, and feet stay where they were put while the body moves over them.
+--
+-- Pose keys (studs for a standard body, scaled to the real one; degrees). Axes of the character: x right, y up,
+-- z FORWARD. Yaw + turns left, pitch + leans back / tilts up, roll + tips over to the left.
+--   hipX hipY hipZ hipP hipYaw hipR   hips, offset from standing
+--   cP cYaw cR                        chest, relative to where the character faces (not to the hips)
+--   nP nYaw nR                        head, likewise
+--   Lf / Rf + X Y Z P Yaw             feet: offset from standing, toe pitch, turn
+--   R / L + x y z                     grip point of a hand, relative to where the arm hangs from
+--   R / L + W P R                     hand: yaw and pitch of what it holds (blade, shaft), roll + turns the edge left
+--   Rk Lk                             elbow lift: 0 hangs down, 1 points out to the side, > 1 up
+--   Lg Lgd Lge                        weight of the left hand holding the right hand's weapon, how far along the
+--                                     shaft (Lgd) and towards the edge (Lge, along a crossbow's barrel)
+--   Sg Sd                             weight of the right hand on the bow's string, studs from the bow's grip to it
+--   aim                               tilts both arms and what they hold up or down
+--   face                              turns chest, head and arms (the hips half as far) out of the way the legs go
+--   turn                              the whole body, round its own axis
+
+local Pose = require(script.Parent.Pose)
+
+type Pose = Pose.Pose
+
+export type Dims = {
+	rootJoint: Vector3, -- in the HumanoidRootPart
+	ltRoot: Vector3, -- lower torso: root, waist and hip attachments
+	ltWaist: Vector3,
+	hip: { Vector3 }, -- left, right
+	utWaist: Vector3,
+	neck: Vector3,
+	shoulder: { Vector3 },
+	upperArm: { Vector3 }, -- shoulder -> elbow
+	foreArm: { Vector3 }, -- elbow -> wrist
+	handGrip: { Vector3 }, -- wrist -> grip point
+	upperLeg: { Vector3 },
+	lowerLeg: { Vector3 },
+	ankle: number, -- height of the ankle over the sole
+	footLength: number,
+	sole: number, -- height of the sole in the HumanoidRootPart (negative)
+	armScale: number,
+	legScale: number,
+}
+
+export type Transforms = { [string]: CFrame }
+
+local rad = math.rad
+local v3 = Vector3.new
+
+local PlayerRig = {}
+
+PlayerRig.Standard = {
+	rootJoint = v3(0, -1, 0),
+	ltRoot = v3(0, -0.2, 0),
+	ltWaist = v3(0, 0.2, 0),
+	hip = { v3(-0.5, -0.2, 0), v3(0.5, -0.2, 0) },
+	utWaist = v3(0, -0.8, 0),
+	neck = v3(0, 0.8, 0),
+	shoulder = { v3(-1, 0.563, 0), v3(1, 0.563, 0) },
+	upperArm = { v3(-0.5, -0.728, 0), v3(0.5, -0.728, 0) },
+	foreArm = { v3(0, -0.76, 0), v3(0, -0.76, 0) },
+	handGrip = { v3(0, -0.325, 0), v3(0, -0.325, 0) },
+	upperLeg = { v3(0, -0.822, 0), v3(0, -0.822, 0) },
+	lowerLeg = { v3(0, -0.926, 0), v3(0, -0.926, 0) },
+	ankle = 0.252,
+	footLength = 1,
+	sole = -3,
+	armScale = 1,
+	legScale = 1,
+} :: Dims
+
+local REACH = v3(0.5, -0.728, 0).Magnitude + 0.76
+local LEG = 0.822 + 0.926
+
+-- Reads the proportions of a real character from its rig attachments. nil while parts are still missing.
+function PlayerRig.measure(char: Instance): Dims?
+	local function at(part: string, name: string): Vector3?
+		local p = char:FindFirstChild(part)
+		local a = p and p:FindFirstChild(name)
+		return if a and a:IsA("Attachment") then a.Position else nil
+	end
+	local rootJoint, ltRoot =
+		at("HumanoidRootPart", "RootRigAttachment"), at("LowerTorso", "RootRigAttachment")
+	local ltWaist, utWaist = at("LowerTorso", "WaistRigAttachment"), at("UpperTorso", "WaistRigAttachment")
+	local neck = at("UpperTorso", "NeckRigAttachment")
+	if not (rootJoint and ltRoot and ltWaist and utWaist and neck) then
+		return nil
+	end
+	local hip, shoulder, upperArm, foreArm, handGrip, upperLeg, lowerLeg = {}, {}, {}, {}, {}, {}, {}
+	local ankle, footLength = 0.25, 1
+	for i, side in { "Left", "Right" } do
+		local h, uh =
+			at("LowerTorso", `{side}HipRigAttachment`), at(`{side}UpperLeg`, `{side}HipRigAttachment`)
+		local uk, lk =
+			at(`{side}UpperLeg`, `{side}KneeRigAttachment`), at(`{side}LowerLeg`, `{side}KneeRigAttachment`)
+		local la, fa =
+			at(`{side}LowerLeg`, `{side}AnkleRigAttachment`), at(`{side}Foot`, `{side}AnkleRigAttachment`)
+		local s, us =
+			at("UpperTorso", `{side}ShoulderRigAttachment`),
+			at(`{side}UpperArm`, `{side}ShoulderRigAttachment`)
+		local ue, le =
+			at(`{side}UpperArm`, `{side}ElbowRigAttachment`), at(`{side}LowerArm`, `{side}ElbowRigAttachment`)
+		local lw, hw =
+			at(`{side}LowerArm`, `{side}WristRigAttachment`), at(`{side}Hand`, `{side}WristRigAttachment`)
+		local foot = char:FindFirstChild(`{side}Foot`)
+		if not (h and uh and uk and lk and la and fa and s and us and ue and le and lw and hw and foot) then
+			return nil
+		end
+		hip[i], shoulder[i] = h, s
+		upperArm[i], foreArm[i] = ue - us, lw - le
+		handGrip[i] = v3(0, -0.2, 0) - hw -- where Systems/Weapons welds the grip
+		upperLeg[i], lowerLeg[i] = uk - uh, la - lk
+		local size = (foot :: BasePart).Size
+		ankle, footLength = fa.Y + size.Y / 2, size.Z
+	end
+	local hipHeight = rootJoint - ltRoot + hip[2]
+	return {
+		rootJoint = rootJoint,
+		ltRoot = ltRoot,
+		ltWaist = ltWaist,
+		hip = hip,
+		utWaist = utWaist,
+		neck = neck,
+		shoulder = shoulder,
+		upperArm = upperArm,
+		foreArm = foreArm,
+		handGrip = handGrip,
+		upperLeg = upperLeg,
+		lowerLeg = lowerLeg,
+		ankle = ankle,
+		footLength = footLength,
+		sole = hipHeight.Y + upperLeg[2].Y + lowerLeg[2].Y - ankle,
+		armScale = (upperArm[2].Magnitude + foreArm[2].Magnitude) / REACH,
+		legScale = (upperLeg[2].Magnitude + lowerLeg[2].Magnitude) / LEG,
+	}
+end
+
+-- Rotation whose Y axis is `along` and whose X axis is `side` (made square to it).
+local function basis(along: Vector3, side: Vector3): CFrame
+	local y = along.Unit
+	local x = (side - y * side:Dot(y)).Unit
+	return CFrame.fromMatrix(Vector3.zero, x, y, x:Cross(y))
+end
+
+local function rotation(yaw: number, pitch: number, roll: number): CFrame
+	return CFrame.Angles(0, rad(yaw), 0) * CFrame.Angles(rad(pitch), 0, 0) * CFrame.Angles(0, 0, rad(roll))
+end
+PlayerRig.rotation = rotation
+
+-- Two bones from `from` towards `goal`: bone vectors a and b at rest, `pole` = the way the middle joint sticks out,
+-- hinge = 1 for elbows (bend forward), -1 for knees. Returns the rotation of both bones.
+local function reach(
+	from: Vector3,
+	goal: Vector3,
+	a: Vector3,
+	b: Vector3,
+	pole: Vector3,
+	hinge: number
+): (CFrame, CFrame)
+	local la, lb = a.Magnitude, b.Magnitude
+	local to = goal - from
+	local d = to.Magnitude
+	local dir = if d > 1e-4 then to / d else -Vector3.yAxis
+	d = math.clamp(d, math.abs(la - lb) + 0.05, (la + lb) * 0.995)
+	local out = pole - dir * pole:Dot(dir)
+	out = if out.Magnitude > 1e-3 then out.Unit else Vector3.zAxis
+	local cos = math.clamp((la * la + d * d - lb * lb) / (2 * la * d), -1, 1)
+	local mid = dir * (la * cos) + out * (la * math.sqrt(1 - cos * cos))
+	local tip = dir * d
+	local axis = out:Cross(dir) * hinge
+	local upper = basis(mid, axis) * basis(a, Vector3.xAxis):Inverse()
+	local lower = basis(tip - mid, axis) * basis(b, Vector3.xAxis):Inverse()
+	return upper, lower
+end
+PlayerRig.reach = reach
+
+-- The hand frame of a pose: -Z runs along the blade or shaft, -Y is the edge (and the way the fingers point).
+local function handFrame(p: Pose, side: string): CFrame
+	return rotation(p[side .. "W"] or 0, p[side .. "P"] or 0, -(p[side .. "R"] or 0))
+end
+
+local ARM = { "L", "R" }
+local FOOT = { "Lf", "Rf" }
+local LONG = { "Left", "Right" }
+
+-- Solves the pose. The result is written to `out`, by joint name (Root, Waist, Neck, LeftShoulder ...).
+function PlayerRig.solve(d: Dims, p: Pose, out: Transforms): Transforms
+	local legK, armK = d.legScale, d.armScale
+	local face = p.face or 0
+	local hips = rotation((p.hipYaw or 0) + face * 0.5, p.hipP or 0, p.hipR or 0)
+	local offset = v3(p.hipX or 0, p.hipY or 0, -(p.hipZ or 0)) * legK
+	out.Root = CFrame.new(offset) * hips
+	local pelvis = CFrame.new(d.rootJoint + offset) * hips * CFrame.new(-d.ltRoot)
+
+	local chest = rotation((p.cYaw or 0) + face, p.cP or 0, p.cR or 0)
+	out.Waist = hips:Inverse() * chest
+	local torso = CFrame.new(pelvis * d.ltWaist) * chest * CFrame.new(-d.utWaist)
+	out.Neck = chest:Inverse() * rotation((p.nYaw or 0) + face, p.nP or 0, p.nR or 0)
+
+	-- Arms. The leading hand holds the weapon, the other one may hold on to it (or to the bow's string).
+	local pull = p.Sg or 0
+	local facing = CFrame.Angles(0, rad(face), 0)
+	local aim = facing * CFrame.Angles(rad(p.aim or 0), 0, 0)
+	local centre = torso * ((d.shoulder[1] + d.shoulder[2]) / 2)
+	local leadGrip, leadHand = Vector3.zero, CFrame.identity
+	for n = 1, 2 do
+		local i = if pull > 0 then n else 3 - n
+		local side = ARM[i]
+		local shoulder = torso * d.shoulder[i]
+		local hand = aim * handFrame(p, side)
+		-- measured from the middle of the arm, which hangs beside the shoulder joint
+		local from = shoulder + chest * v3(d.upperArm[i].X, 0, 0)
+		local grip = from
+			+ facing * v3(p[side .. "x"] or 0, p[side .. "y"] or 0, -(p[side .. "z"] or 0)) * armK
+		grip = centre + aim * facing:VectorToObjectSpace(grip - centre)
+		if n == 2 then
+			if pull > 0 then
+				grip = grip:Lerp(leadGrip + leadHand.UpVector * (p.Sd or 0), pull)
+			elseif (p.Lg or 0) > 0 then
+				local spot = leadGrip + leadHand.LookVector * (p.Lgd or 0) - leadHand.UpVector * (p.Lge or 0)
+				grip = grip:Lerp(spot, p.Lg)
+				hand = hand:Lerp(leadHand, p.Lg)
+			end
+		end
+		local wrist = grip - hand * d.handGrip[i]
+		local lift = p[side .. "k"] or 0
+		local pole = chest * v3((if i == 1 then -1 else 1) * (0.35 + lift), -1 + lift, 0.7)
+		local upper, lower = reach(shoulder, wrist, d.upperArm[i], d.foreArm[i], pole, 1)
+		out[LONG[i] .. "Shoulder"] = chest:Inverse() * upper
+		out[LONG[i] .. "Elbow"] = upper:Inverse() * lower
+		out[LONG[i] .. "Wrist"] = lower:Inverse() * hand
+		if n == 1 then -- where it really got to, in case the arm was too short
+			leadGrip = shoulder + upper * d.upperArm[i] + lower * d.foreArm[i] + hand * d.handGrip[i]
+			leadHand = hand
+		end
+	end
+
+	for i = 1, 2 do
+		local side = FOOT[i]
+		local hip = pelvis * d.hip[i]
+		local yaw, pitch = p[side .. "Yaw"] or 0, p[side .. "P"] or 0
+		local foot = rotation(yaw, pitch, 0)
+		local rest = d.rootJoint - d.ltRoot + d.hip[i]
+		local sole = v3(rest.X, d.sole, rest.Z)
+			+ v3(p[side .. "X"] or 0, p[side .. "Y"] or 0, -(p[side .. "Z"] or 0)) * legK
+		-- a tilted foot stands on its toes (heel up) or its heel (toes up), not on its middle
+		local pivot = v3(0, 0, if pitch < 0 then -d.footLength * 0.32 else d.footLength * 0.35)
+		local flat = CFrame.Angles(0, rad(yaw), 0)
+		local ankle = sole + flat * pivot + foot * (v3(0, d.ankle, 0) - pivot)
+		local pole = rotation(yaw * 0.7 + (p.hipYaw or 0) * 0.3, 0, 0)
+			* v3(if i == 1 then -0.12 else 0.12, 0.1, -1)
+		local upper, lower = reach(hip, ankle, d.upperLeg[i], d.lowerLeg[i], pole, -1)
+		out[LONG[i] .. "Hip"] = hips:Inverse() * upper
+		out[LONG[i] .. "Knee"] = upper:Inverse() * lower
+		out[LONG[i] .. "Ankle"] = lower:Inverse() * foot
+	end
+	if p.turn then -- the whole body round its own axis
+		out.Root = CFrame.Angles(0, rad(p.turn), 0) * out.Root
+	end
+	return out
+end
+
+return PlayerRig
