@@ -62,6 +62,41 @@ local sets: { [string]: Set } = {
 			},
 		},
 	},
+	WitchFrog = {
+		idle = "idle",
+		gaits = {},
+		hop = "hop",
+		hurt = "hurt",
+		tired = "winded",
+		death = "death",
+		steer = { "Head" },
+		moves = {
+			hexhop = {
+				windup = { { "hex_wind" } },
+				strike = { { "hex_air" } },
+				recover = { { "hex_land" } },
+			},
+			Projectile = { windup = { { "spit", 0, 0.7 } }, recover = { { "spit", 0.7 } } },
+			Beam = { windup = { { "lash", 0, 0.6 } }, recover = { { "lash", 0.6 } } },
+		},
+	},
+	LongTailSquirrel = {
+		idle = "idle",
+		gaits = { { clip = "walk", speed = 9 }, { clip = "run", speed = 16 } },
+		hurt = "hurt",
+		tired = "winded",
+		death = "death",
+		steer = { "Chest", "Head" },
+		moves = {
+			cyclone = {
+				windup = { { "spin_wind" } },
+				strike = { { "spin" } },
+				recover = { { "dizzy" } },
+			},
+			Slam = { windup = { { "slam_wind" } }, recover = { { "slam_hit" } } },
+			Melee = { windup = { { "nip", 0, 0.45 } }, recover = { { "nip", 0.45 } } },
+		},
+	},
 	Foxcat = {
 		idle = "idle",
 		rest = "sit",

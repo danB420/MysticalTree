@@ -50,7 +50,9 @@ export type Rig = {
 	speed: number,
 	ahead: number, -- 1 forwards, -1 backwards
 	phase: number,
-	air: number, -- 0 on its perch, 1 on its wings
+	air: number, -- 0 on its perch, 1 on its wings; or how much it hops
+	hopLag: number, -- how far what we see is behind the server's hop
+	wasFast: boolean,
 	glide: number,
 	moving: number,
 	turn: number,
@@ -69,6 +71,8 @@ export type Rig = {
 local ClipRig = {}
 
 local rad, clamp, min, max, abs, sqrt = math.rad, math.clamp, math.min, math.max, math.abs, math.sqrt
+
+local HOP_START = 0.22 -- share of the hop at which the server lets it go (Creatures/Mover)
 
 local function follow(rate: number, dt: number): number
 	return 1 - math.exp(-rate * dt)
@@ -214,6 +218,8 @@ function ClipRig.measure(model: Model, root: BasePart, body: BasePart): Rig?
 		ahead = 1,
 		phase = math.random(),
 		air = 0,
+		hopLag = 0.12,
+		wasFast = false,
 		glide = 0,
 		moving = 0,
 		turn = 0,
@@ -355,10 +361,24 @@ local function locomotion(rig: Rig, input: Input, dt: number, out: Pose)
 		end
 	end
 	if set.hop then
+		-- by the clock the server moves it with, put back by as much as its picture lags behind
+		local clip = clipOf(rig, set.hop)
 		if input.hopping then
-			local clip = clipOf(rig, set.hop)
-			sample(clip, input.serverTime / clip.seconds, rig.a)
-			mix(out, rig.a, rig.moving, out)
+			local server = (input.serverTime / clip.seconds) % 1
+			local fast = rig.speed > 3
+			if fast and not rig.wasFast then
+				local late = (server - HOP_START + 0.5) % 1 - 0.5
+				rig.hopLag += (clamp(late, 0, 0.45) - rig.hopLag) * 0.5
+			end
+			rig.wasFast = fast
+			rig.phase = (server - rig.hopLag) % 1
+		else
+			rig.phase = (rig.phase + dt / clip.seconds) % 1
+		end
+		rig.air += ((if input.hopping then 1 else 0) - rig.air) * follow(14, dt)
+		if rig.air > 0.01 then
+			sample(clip, rig.phase, rig.a)
+			mix(out, rig.a, rig.air, out)
 		end
 		return
 	end

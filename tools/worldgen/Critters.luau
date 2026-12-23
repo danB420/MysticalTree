@@ -29,6 +29,49 @@ local SPECS: { [string]: Spec } = {
 		root = Vector3.new(3, 3, 4),
 		y = 3.4,
 	},
+	StarDeer = {
+		mesh = 114440700548714,
+		texture = 104511169544836,
+		motion = "deer",
+		root = Vector3.new(2, 2, 4),
+		y = 4.4,
+		light = {
+			bone = "Star",
+			at = Vector3.new(0, 8.3, -1.95),
+			color = Color3.fromRGB(255, 222, 150),
+			range = 16,
+			brightness = 1.1,
+		},
+	},
+	LongTailSquirrel = {
+		mesh = 72220229704958,
+		texture = 100141753539793,
+		motion = "squirrel",
+		root = Vector3.new(1.6, 1.6, 2.2),
+		y = 1.6,
+	},
+	WitchFrog = {
+		mesh = 0,
+		texture = 0,
+		motion = "frog",
+		root = Vector3.new(2.2, 2, 2.4),
+		y = 1.5,
+	},
+	GoldenBarnOwl = {
+		mesh = 86229065247509,
+		texture = 71287705247072,
+		motion = "owl",
+		root = Vector3.new(2, 2, 2),
+		y = 2.6,
+		fly = true,
+		light = {
+			bone = "Chest",
+			at = Vector3.new(0, 2.6, -1.6),
+			color = Color3.fromRGB(255, 206, 96),
+			range = 18,
+			brightness = 0.9,
+		},
+	},
 }
 
 local M = {}
