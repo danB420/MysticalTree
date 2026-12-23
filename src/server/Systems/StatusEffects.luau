@@ -10,6 +10,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage.Shared
 local Net = require(Shared.Net.Net)
+local PlayerData = require(script.Parent.PlayerData)
 local Character = require(script.Parent.Character)
 
 local BASE_WALK = 16
@@ -150,6 +151,7 @@ function StatusEffects.clear(player: Player)
 end
 
 function StatusEffects.start()
+	PlayerData.Reset:Connect(StatusEffects.clear)
 	Players.PlayerRemoving:Connect(function(player)
 		states[player] = nil
 	end)

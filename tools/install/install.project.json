@@ -30,6 +30,9 @@
 			},
 			"BeastCreatures": {
 				"$path": "../worldgen/BeastCreatures.luau"
+			},
+			"Critters": {
+				"$path": "../worldgen/Critters.luau"
 			}
 		}
 	}

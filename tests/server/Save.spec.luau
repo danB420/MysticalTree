@@ -104,5 +104,76 @@ return function(Harness)
 			rt:advance(3)
 			expect.truthy(p:snapshot(), "no snapshot")
 		end,
+		["starting over wipes everything but the settings, for that player only"] = function(expect)
+			local rt = Harness.server(nil, { studio = true })
+			local fresh = rt:join("newcomer")
+			local p, other = rt:join("dan"), rt:join("friend")
+			rt:advance(2)
+			local start = Harness.count(fresh:data().progress.quests)
+			for _, x in { p, other } do
+				x:act("ChooseClass", "Warrior")
+				fill(x)
+				x:act("SaveSettings", "music", 0.2)
+			end
+			Harness.dropSeed(p)
+			rt:advance(3)
+			local body, plot = p.player.Character, p:snapshot().plot.index
+			p:act("DevCommand", "startOver")
+			rt:advance(3)
+			local d = p:data()
+			expect.equal(d.player.class, nil)
+			expect.equal(d.equippedWeaponId, nil)
+			expect.equal(d.player.level, 1)
+			expect.equal(d.currency.gold, 0)
+			for name, list in
+				{
+					creatures = d.creatures,
+					weapons = d.weapons,
+					seeds = d.seeds.banked,
+					strands = d.hatchery.slots,
+					team = d.team.activeIds,
+					food = d.inventory.food,
+					chests = d.inventory.chests,
+					stats = d.progress.stats,
+				}
+			do
+				expect.equal(next(list), nil, `{name} are left`)
+			end
+			expect.equal(Harness.count(d.progress.quests), start, "not a newcomer's quests")
+			expect.equal(d.settings.music, 0.2, "settings are gone")
+			expect.truthy(p.player.Character ~= body and p:humanoid().Health > 0, "no new body")
+			local snap = p:snapshot()
+			expect.equal(snap.player.class, nil)
+			expect.equal(#snap.companions.list, 0, "companions are left")
+			expect.truthy(snap.plot.index > 0, `no grove (had {plot})`)
+			expect.equal(other:data().player.level, 12, "somebody else's save changed")
+			expect.equal(other:data().currency.gold >= 321, true)
+			-- and the new life works: class, starter weapon, guidance, one set of character hooks
+			p:act("ChooseClass", "Mage")
+			rt:advance(1)
+			expect.truthy(d.weapons.w_wand_starter, "no starter weapon")
+			expect.truthy(p:snapshot().quests.tutorial, "no guidance")
+			-- saved at once, and still so after a rejoin
+			p:leave()
+			p = rt:join("dan", p.userId)
+			rt:advance(2)
+			expect.equal(p:data().player.class, "Mage")
+			expect.equal(next(p:data().creatures), nil)
+			local warnings = rt:logged("warn")
+			expect.equal(#warnings, 0, table.concat(warnings, " | "))
+		end,
+		["starting over can be repeated, and does nothing in a live game"] = function(expect)
+			local rt, p = Harness.solo(nil, { studio = true })
+			for _ = 1, 3 do
+				p:act("ChooseClass", "Ranger")
+				p:act("DevCommand", "startOver")
+				rt:advance(2)
+				expect.equal(p:data().player.class, nil)
+			end
+			local _, q = Harness.solo()
+			q:data().currency.gold = 77
+			q:act("DevCommand", "startOver")
+			expect.equal(q:data().currency.gold, 77, "a live save was wiped")
+		end,
 	}
 end

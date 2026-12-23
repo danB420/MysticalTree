@@ -426,10 +426,12 @@ function Quests.start()
 			onLoaded(player, data)
 		end
 	end
-	Players.PlayerRemoving:Connect(function(player)
+	local function forget(player: Player)
 		told[player] = nil
 		Tutorial.forget(player)
-	end)
+	end
+	Players.PlayerRemoving:Connect(forget)
+	PlayerData.Reset:Connect(forget)
 	local function hookDeath(player: Player)
 		local function hook(char: Model)
 			local hum = char:WaitForChild("Humanoid", 20)

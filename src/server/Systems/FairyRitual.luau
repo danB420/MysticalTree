@@ -11,6 +11,7 @@ local Shared = ReplicatedStorage.Shared
 local Config = require(Shared.Config.FairyRitual)
 local DayCycle = require(Shared.Logic.DayCycle)
 local Net = require(Shared.Net.Net)
+local PlayerData = require(script.Parent.PlayerData)
 local Bus = require(script.Parent.Bus)
 local Character = require(script.Parent.Character)
 local Seeds = require(script.Parent.Seeds)
@@ -124,9 +125,11 @@ end
 
 function FairyRitual.init()
 	workspace:SetAttribute("RitualStart", 0)
-	Players.PlayerRemoving:Connect(function(player)
+	local function forget(player: Player)
 		trust[player] = nil
-	end)
+	end
+	Players.PlayerRemoving:Connect(forget)
+	PlayerData.Reset:Connect(forget)
 end
 
 function FairyRitual.start()

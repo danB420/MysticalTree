@@ -167,7 +167,7 @@ local SIGNATURE_MOVE: { [string]: string } = {
 	Charge = "Charge",
 	Dive = "Swoop",
 	Slam = "Slam",
-	Flurry = "Melee",
+	Flurry = "Flurry",
 	Heal = "Nova",
 	Shield = "Nova",
 	Bolt = "Projectile",
@@ -278,6 +278,10 @@ local ELEMENT_TINT: { [string]: Color3 } = {
 	Electric = Color3.fromRGB(255, 240, 120),
 }
 local function tint(model: Model, color: Color3)
+	local skin = model:FindFirstChild("TintSkin") -- skinned creatures carry their tintable surface apart
+	if skin and model:FindFirstChild("Body") then
+		skin.Parent = model:FindFirstChild("Body")
+	end
 	for _, d in model:GetDescendants() do
 		if d:IsA("SurfaceAppearance") then
 			pcall(function()
@@ -836,7 +840,7 @@ local function resolveSignature(c: Companion, now: number)
 		c.phase = "flurry"
 		c.hitsLeft = sig.hits or 4
 		c.nextHit = now
-		setState(c, "Strike")
+		setState(c, "Strike", nil, c.hitsLeft * Config.FlurryGap)
 	else -- Bolt, Poison: something flies to the target
 		local lob = sig.kind == "Poison"
 		local land = if lob then Body.ground(to, 4) or to else to
@@ -1350,6 +1354,7 @@ end
 
 function Companions.start()
 	Players.PlayerRemoving:Connect(clearTeam)
+	PlayerData.Reset:Connect(clearTeam)
 	Body.start()
 	local last = os.clock()
 	local nextIgnore = 0

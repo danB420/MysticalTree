@@ -796,12 +796,15 @@ function Seeds.start()
 	buildStrands()
 	publishDisplays()
 	Creatures.Defeated:Connect(onDefeated)
-	Players.PlayerRemoving:Connect(function(player)
-		destroyUnbanked(player, "left")
+	local function forget(player: Player)
 		cracking[player] = nil
 		carried[player] = nil
 		reserved[player] = nil
-	end)
+		destroyUnbanked(player, "left") -- the drops on the ground; nothing is carried any more, so no loss is told
+		carried[player] = nil
+	end
+	Players.PlayerRemoving:Connect(forget)
+	PlayerData.Reset:Connect(forget)
 	local function hookDeath(player: Player)
 		player.CharacterAdded:Connect(function(char)
 			local hum = char:WaitForChild("Humanoid") :: Humanoid

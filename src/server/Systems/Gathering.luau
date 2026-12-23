@@ -322,6 +322,9 @@ function Gathering.start()
 			nodes[id] = nil
 		end
 	end)
+	PlayerData.Reset:Connect(function(player)
+		readyAt[player.UserId] = nil
+	end)
 	-- forget players who have been gone long enough for every tree to have grown back
 	Players.PlayerRemoving:Connect(function(player)
 		local id = player.UserId

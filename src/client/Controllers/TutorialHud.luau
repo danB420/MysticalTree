@@ -127,13 +127,13 @@ local function pop()
 	TweenService:Create(scale, TweenInfo.new(0.25, Enum.EasingStyle.Back), { Scale = 1 }):Play()
 end
 
-local function show(view: any)
+local function show(view: any, newcomer: boolean)
 	local id = if type(view) == "table" then tostring(view.id) else ""
 	if id == current then
 		return
 	end
 	local step = STEP[id] or Dialogue.Hints[id]
-	local finished = wasGuiding and id == ""
+	local finished = wasGuiding and id == "" and not newcomer
 	current = id
 	wasGuiding = step ~= nil and view.hint ~= true
 	if step then
@@ -168,7 +168,8 @@ function TutorialHud.start()
 	local function fromState(snap: any)
 		local quests = snap and snap.quests
 		if quests then
-			show(quests.tutorial)
+			-- no class yet: the guidance waits for that choice (also after starting over halfway through it)
+			show(quests.tutorial, not (snap.player and snap.player.class))
 		end
 	end
 	fromState(State.current)

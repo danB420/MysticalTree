@@ -53,6 +53,25 @@ local function input(forward: number, state: string): any
 end
 
 return {
+	["every attack of a companion has a clip"] = function(expect)
+		local Content = ReplicatedStorage.Shared.Content
+		local Companions: any, Species: any = require(Content.Companions), require(Content.Species)
+		local sets: any = require(Anim.ClipSets).sets
+		local signature = { Dive = "Swoop", Poison = "Projectile", Bolt = "Projectile" }
+		for id, species in Species do
+			local set = if type(species) == "table" then sets[species.modelName] else nil
+			if set then
+				local def = Companions.get(id)
+				local kind = def.signature.kind
+				local basic = if def.ranged then "Projectile" else "Melee"
+				expect.truthy(set.moves[basic], `{id}: {basic}`)
+				expect.truthy(set.moves[signature[kind] or kind], `{id}: {kind}`)
+				if kind == "Slam" or kind == "Dive" or kind == "Charge" then
+					expect.truthy(set.moves.Charge and set.moves.Charge.strike, `{id}: dash`)
+				end
+			end
+		end
+	end,
 	["a bow is drawn beside the body, never through it"] = function(expect)
 		local sets: any = WeaponSets
 		local d = PlayerRig.Standard

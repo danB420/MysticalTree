@@ -2,7 +2,8 @@
 -- Animates every creature on this client: wild ones, companions and those in the groves (Motor6D.Transform is local,
 -- never replicated). What it does comes from attributes the server sets (Motion = body plan, State, Attack, Move,
 -- PhaseSeconds, Hopping, HopOffset); how fast it goes comes from how far the model is really seen to move, so steps
--- always match the ground. The poses are made in shared/Anim (CreatureMotion, CreatureAttacks, CreatureRig).
+-- always match the ground. The poses are made in shared/Anim: baked clips for skinned models, which carry the attribute
+-- Clips (ClipRig, ClipSets), or computed ones for models of stiff parts (CreatureMotion, CreatureAttacks, CreatureRig).
 
 local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
@@ -11,10 +12,11 @@ local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage.Shared
+local ClipRig = require(Shared.Anim.ClipRig)
 local CreatureMotion = require(Shared.Anim.CreatureMotion)
 local CreatureRig = require(Shared.Anim.CreatureRig)
 
-local TAG = "Creature"
+local TAGS = { "Creature", "Companion", "PlotCreature" } -- wild, following a player, living in a grove
 local MAX_DIST = 220
 local HALF_RATE_DIST = 110 -- further away every other frame is enough
 local SLOPE_DIST = 90
@@ -29,6 +31,7 @@ type Entry = {
 	root: BasePart,
 	style: string,
 	rig: CreatureRig.Rig,
+	clip: ClipRig.Rig?, -- a skinned model; `rig` is the same table then
 	mind: CreatureMotion.Mind,
 	out: { [string]: CFrame },
 	pos: Vector3,
@@ -66,7 +69,8 @@ local function attach(inst: Instance)
 	local body = inst:FindFirstChild("Body")
 	local root = inst:FindFirstChild("HumanoidRootPart")
 	if type(style) == "string" and body and body:IsA("BasePart") and root and root:IsA("BasePart") then
-		local rig = CreatureRig.measure(root, body)
+		local clip = if inst:GetAttribute("Clips") then ClipRig.measure(inst, root, body) else nil
+		local rig = if inst:GetAttribute("Clips") then clip :: any else CreatureRig.measure(root, body)
 		if not rig then
 			return -- still streaming in: the next sweep tries again
 		end
@@ -76,6 +80,7 @@ local function attach(inst: Instance)
 			root = root,
 			style = style,
 			rig = rig,
+			clip = clip,
 			mind = CreatureMotion.new(math.random(1, 1e6)),
 			out = {},
 			pos = root.Position,
@@ -104,17 +109,28 @@ local function complete(e: Entry): boolean
 	return true
 end
 
+local function everyone(): { Instance }
+	local out: { Instance } = {}
+	for _, tag in TAGS do
+		for _, inst in CollectionService:GetTagged(tag) do
+			table.insert(out, inst)
+		end
+	end
+	return out
+end
+
 local function sweep()
 	for model, e in entries do
 		if not complete(e) then
 			entries[model] = nil
 		end
 	end
-	for _, inst in CollectionService:GetTagged(TAG) do
+	local all = everyone()
+	for _, inst in all do
 		attach(inst)
 		local e = if inst:IsA("Model") then entries[inst] else nil
 		-- a part that came late: measure again
-		if e then
+		if e and not e.clip then
 			local joints = 0
 			for _, m in e.body:GetChildren() do
 				if m:IsA("Motor6D") and m.Part0 and m.Part1 then
@@ -129,7 +145,7 @@ local function sweep()
 			end
 		end
 	end
-	local exclude: { Instance } = CollectionService:GetTagged(TAG)
+	local exclude = all
 	for _, p in Players:GetPlayers() do
 		if p.Character then
 			table.insert(exclude, p.Character)
@@ -143,7 +159,12 @@ local function hurt(e: Entry)
 	local flinchAt = tonumber(e.model:GetAttribute("FlinchAt")) or 0
 	if hp < e.hp or flinchAt > e.flinchAt then
 		local most = math.max(1, tonumber(e.model:GetAttribute("MaxHP")) or e.hp)
-		CreatureMotion.hit(e.mind, 0.8 + math.clamp((e.hp - hp) / most * 3, 0, 0.8))
+		local size = 0.8 + math.clamp((e.hp - hp) / most * 3, 0, 0.8)
+		if e.clip then
+			ClipRig.hit(e.clip, size)
+		else
+			CreatureMotion.hit(e.mind, size)
+		end
 	end
 	e.hp, e.flinchAt = hp, flinchAt
 end
@@ -189,7 +210,7 @@ local function animate(e: Entry, near: boolean, now: number, dt: number)
 
 	local v = CFrame.Angles(0, -e.yaw, 0) * e.velocity
 	local hopping = model:GetAttribute("Hopping") == true and not dead
-	local pose = CreatureMotion.update(e.mind, e.style, e.rig :: any, {
+	local input = {
 		right = v.X,
 		forward = -v.Z,
 		up = v.Y,
@@ -202,26 +223,31 @@ local function animate(e: Entry, near: boolean, now: number, dt: number)
 			then Workspace:GetServerTimeNow() + (tonumber(model:GetAttribute("HopOffset")) or 0)
 			else 0,
 		hopping = hopping,
-	}, dt)
+	}
 	local frame = CFrame.Angles(0, -off, 0)
 	if e.style ~= "owl" and not hopping then
 		frame *= slope(e, near and state ~= "Strike", now, dt)
 	end
-	CreatureRig.apply(e.rig, CreatureRig.solve(e.rig, pose, frame, e.out))
+	if e.clip then
+		ClipRig.update(e.clip, input, dt)
+		ClipRig.apply(e.clip, frame)
+	else
+		local pose = CreatureMotion.update(e.mind, e.style, e.rig :: any, input, dt)
+		CreatureRig.apply(e.rig, CreatureRig.solve(e.rig, pose, frame, e.out))
+	end
 end
 
 function CreatureAnimator.start()
-	for _, inst in CollectionService:GetTagged(TAG) do
-		task.defer(attach, inst) -- children may still be streaming in
+	for _, tag in TAGS do
+		CollectionService:GetInstanceAddedSignal(tag):Connect(function(inst)
+			task.defer(attach, inst) -- children may still be streaming in
+		end)
+		CollectionService:GetInstanceRemovedSignal(tag):Connect(function(inst)
+			if inst:IsA("Model") then
+				entries[inst] = nil
+			end
+		end)
 	end
-	CollectionService:GetInstanceAddedSignal(TAG):Connect(function(inst)
-		task.defer(attach, inst)
-	end)
-	CollectionService:GetInstanceRemovedSignal(TAG):Connect(function(inst)
-		if inst:IsA("Model") then
-			entries[inst] = nil
-		end
-	end)
 	task.spawn(function()
 		while true do
 			sweep()

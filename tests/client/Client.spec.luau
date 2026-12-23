@@ -101,6 +101,43 @@ return function(Harness)
 			rt:advance(6)
 			noWarnings(expect, rt)
 		end,
+		["starting over asks first, then goes through the dark to the class choice"] = function(expect)
+			local rt, p = connected({ studio = true })
+			p:act("ChooseClass", "Ranger")
+			rt:advance(4)
+			local gui = p.player.PlayerGui
+			local function button(name)
+				for _, b in buttons(p) do
+					if b.Name == name or b.Text == name then
+						return b
+					end
+				end
+				return nil
+			end
+			expect.truthy(not button("Warrior"), "test tools stand open")
+			rt:click(button("Test tools"))
+			rt:click(button("StartOver"))
+			rt:advance(2)
+			expect.equal(p:data().player.class, "Ranger", "wiped without asking")
+			rt:click(button("Keep it"))
+			rt:advance(2)
+			expect.equal(p:data().player.class, "Ranger", "wiped after a no")
+			rt:click(button("StartOver"))
+			local body = p.player.Character
+			rt:click(button("Yes"))
+			rt:advance(1)
+			local screen = gui:FindFirstChild("DeathScreen")
+			expect.truthy(screen.Night.BackgroundTransparency < 0.05, "not black")
+			expect.equal(p.player.Character, body, "wiped before the screen was black")
+			rt:advance(3)
+			expect.equal(p:data().player.class, nil, "not wiped")
+			expect.equal(screen.Enabled, false, "the screen stays dark")
+			expect.truthy(gui:FindFirstChild("ClassPicker"), "no class choice")
+			for _, x in gui.TutorialHud:GetDescendants() do
+				expect.truthy(not (x:IsA("TextLabel") and visible(x)), "guidance before the class choice")
+			end
+			noWarnings(expect, rt)
+		end,
 		["a hatch from strand to reveal"] = function(expect)
 			local rt, p = connected()
 			p:act("ChooseClass", "Mage")
@@ -437,6 +474,42 @@ return function(Harness)
 			end
 			clickAll(function() end) -- the buttons that are always on screen
 			expect.truthy(clicked > 40, `only {clicked} buttons`)
+			noWarnings(expect, rt)
+		end,
+		["wild, companion and grove creatures are all animated"] = function(expect)
+			local rt, p = connected()
+			p:act("ChooseClass", "Warrior")
+			local at = p.player.Character.HumanoidRootPart.Position
+			local Collection = rt.service("CollectionService")
+			for _, tag in { "Creature", "Companion", "PlotCreature" } do
+				local make, frame, v = rt.I.create, CFrame.new, Vector3.new
+				local m = make("Model")
+				local function part(name, parent, size, offset)
+					local b = make("Part")
+					b.Name, b.Size, b.Anchored = name, size, true
+					b.CFrame = frame(at) * offset
+					b.Parent = m
+					if parent then
+						local j = make("Motor6D")
+						j.Name = if name == "Body" then "Root" else name
+						j.Part0, j.Part1, j.C0 = parent, b, parent.CFrame:ToObjectSpace(b.CFrame)
+						j.Parent = parent
+						return b, j
+					end
+					return b
+				end
+				local root = part("HumanoidRootPart", nil, v(2, 2, 3), frame(6, 2, 0))
+				local body, spine = part("Body", root, v(2, 2, 4), frame(6, 2, 0))
+				local _, neck = part("Head", body, v(1, 1, 1), frame(6, 3, -2.5))
+				m:SetAttribute("Motion", "bear")
+				m.Parent = rt.workspace
+				Collection:AddTag(m, tag)
+				rt:advance(1.5)
+				local a, b = spine.Transform, neck.Transform
+				rt:advance(0.4)
+				expect.truthy(spine.Transform ~= a or neck.Transform ~= b, `{tag} stands stiff`)
+				m:Destroy()
+			end
 			noWarnings(expect, rt)
 		end,
 		["a touch client starts too"] = function(expect)

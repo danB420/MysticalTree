@@ -179,9 +179,11 @@ function Discovery.init()
 			end
 		end
 	end)
-	Players.PlayerRemoving:Connect(function(player)
+	local function forget(player: Player)
 		inside[player] = nil
-	end)
+	end
+	Players.PlayerRemoving:Connect(forget)
+	PlayerData.Reset:Connect(forget)
 end
 
 function Discovery.start()

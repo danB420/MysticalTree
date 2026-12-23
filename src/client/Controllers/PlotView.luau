@@ -12,6 +12,7 @@ local TweenService = game:GetService("TweenService")
 local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage.Shared
+local CreatureMotion = require(Shared.Anim.CreatureMotion)
 local Net = require(Shared.Net.Net)
 local Fx = require(script.Parent.Fx)
 local UiKit = require(script.Parent.UiKit)
@@ -20,6 +21,8 @@ local TAG = "PlotCreature"
 local MAX_DIST = 200
 local TAG_DISTANCE = 45
 local TURN_SPEED = 6
+local HOP_AIR_START, HOP_AIR_END = 0.22, 0.78 -- matches the hop clips and CreatureMotion.frog
+local HOP_LAG = 0.12 -- of a hop: how far the animation runs behind the server's clock (ClipRig.hopLag)
 local FLY_ARC = 4.5 -- studs a flyer rises on its way
 local GOLD = Color3.fromRGB(240, 190, 84)
 
@@ -99,6 +102,14 @@ local function sweep()
 	end
 end
 
+-- Seconds of travel a hopper has behind it at server time t: all of a hop's way is made in the air.
+local function hopped(t: number): number
+	local period = CreatureMotion.FROG_HOP_PERIOD
+	local p = t / period - HOP_LAG
+	local whole = math.floor(p)
+	return (whole + math.clamp((p - whole - HOP_AIR_START) / (HOP_AIR_END - HOP_AIR_START), 0, 1)) * period
+end
+
 local function step(dt: number)
 	local cam = Workspace.CurrentCamera
 	local eye = if cam then cam.CFrame.Position else Vector3.zero
@@ -118,7 +129,8 @@ local function step(dt: number)
 		local speed = math.max(0.5, tonumber(m:GetAttribute("LegSpeed")) or 4)
 		local way = flat(to - from)
 		local length = way.Magnitude
-		local f = if length > 0.1 then math.clamp((now - start) * speed / length, 0, 1) else 1
+		local gone = if m:GetAttribute("Motion") == "frog" then hopped(now) - hopped(start) else now - start
+		local f = if length > 0.1 then math.clamp(gone * speed / length, 0, 1) else 1
 		if f >= 1 and not e.moving then
 			continue -- standing where the last frame put it
 		end

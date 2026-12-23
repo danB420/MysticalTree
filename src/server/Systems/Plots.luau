@@ -606,6 +606,10 @@ local function spawnRoamer(plot: Plot, id: string, rec: any)
 	local stand = (root.Position.Y - (box.Position.Y - size.Y / 2)) * scale
 	model:ScaleTo(model:GetScale() * scale)
 	local tint = MUTATION_TINT[MUTATIONS[rec.m or 0] or ""]
+	local skin, body = model:FindFirstChild("TintSkin"), model:FindFirstChild("Body")
+	if tint and skin and body then
+		skin.Parent = body
+	end
 	for _, d in model:GetDescendants() do
 		if d:IsA("BasePart") then
 			d.CanCollide = false
@@ -1061,6 +1065,7 @@ function Plots.init()
 	end)
 	PlayerData.Loaded:Connect(onLoaded)
 	Players.PlayerRemoving:Connect(release)
+	PlayerData.Reset:Connect(release)
 	Bus.on("teamChanged", function(player)
 		local data = PlayerData.get(player)
 		if data and reconcile(player, data) then

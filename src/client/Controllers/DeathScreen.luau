@@ -15,6 +15,7 @@ local CLOSE_TIME = 0.8
 local CLOSE_AT = PlayerConfig.RespawnDelaySeconds - CLOSE_TIME - 0.2
 local OPEN_AFTER = 0.35 -- with the new body: the world around the tree settles behind the dark
 local OPEN_TIME = 0.6
+local HOLD = 0.6 -- starting over: long enough to read the line
 local LONGEST = 10 -- a respawn that never comes must not leave the screen dark
 
 local ROOTS, LINKS = 26, 12
@@ -34,6 +35,7 @@ local line: TextLabel
 local links: { Link } = {}
 local shut, goal, speed = 0, 0, 1 -- 0 = open, 1 = black
 local deaths = 0
+local HOME = "The roots carry you home"
 
 local function build()
 	gui = Instance.new("ScreenGui")
@@ -55,7 +57,7 @@ local function build()
 	cover.Size = UDim2.fromScale(1, 1)
 	cover.ZIndex = 5
 	cover.Parent = gui
-	line = UiKit.text(gui, "The roots carry you home", {
+	line = UiKit.text(gui, HOME, {
 		size = 30,
 		title = true,
 		color = UiKit.Color.gold,
@@ -140,7 +142,8 @@ local function step(dt: number)
 	gui.Enabled = shut > 0
 end
 
-local function close()
+local function close(text: string)
+	line.Text = text
 	weave()
 	goal, speed = 1, 1 / CLOSE_TIME
 	draw()
@@ -173,7 +176,7 @@ local function onFallen(char: Model)
 	end
 	task.delay(CLOSE_AT, function()
 		if deaths == mine and player.Character == char then
-			close()
+			close(HOME)
 		end
 	end)
 	task.delay(LONGEST, function()
@@ -214,6 +217,23 @@ local function wake(char: Model)
 	if player.Character == char then
 		open()
 	end
+end
+
+-- The same dark roots without a death: closes the screen, runs `whenBlack`, and opens with the player's next
+-- character, which `whenBlack` has to ask the server for.
+function DeathScreen.pass(text: string, whenBlack: () -> ())
+	if goal > 0 then
+		return -- already on the way
+	end
+	deaths += 1
+	local mine = deaths
+	close(text)
+	task.delay(CLOSE_TIME + HOLD, whenBlack)
+	task.delay(LONGEST, function()
+		if deaths == mine then
+			open()
+		end
+	end)
 end
 
 function DeathScreen.start()
