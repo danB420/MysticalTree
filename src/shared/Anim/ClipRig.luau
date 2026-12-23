@@ -5,6 +5,8 @@
 
 local ClipSets = require(script.Parent.ClipSets)
 
+local REST: CFrame = CFrame.identity
+
 type Set = ClipSets.Set
 type Part = ClipSets.Part
 type RawClip = {
@@ -480,7 +482,7 @@ function ClipRig.update(rig: Rig, input: Input, dt: number)
 			local size = rig.hurtSize * (if input.state == "Windup" then 0.4 else 1)
 			sample(hurt, rig.hurtAt / hurt.seconds, rig.b)
 			for i, cf in rig.b do
-				out[i] *= CFrame.identity:Lerp(cf, size)
+				out[i] *= REST:Lerp(cf, size)
 			end
 		end
 	end
