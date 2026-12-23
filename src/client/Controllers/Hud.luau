@@ -830,6 +830,7 @@ local STATUS_INFO: { [string]: { text: string, color: Color3 } } = {
 	Slow = { text = "Slowed", color = Color3.fromRGB(140, 176, 232) },
 	Poison = { text = "Poisoned", color = Color3.fromRGB(150, 206, 100) },
 	Knockback = { text = "Knocked back", color = Color3.fromRGB(236, 160, 110) },
+	Haste = { text = "Tailwind", color = Color3.fromRGB(150, 226, 246) },
 	Rally = { text = "Rally", color = Color3.fromRGB(240, 214, 160) },
 }
 

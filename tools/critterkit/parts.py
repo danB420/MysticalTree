@@ -160,3 +160,123 @@ def paw(B, c, w, l, h, bones, tag=PAW, toes=3, heel=.8, mirror=True):
 
 def leaf(a, b, n, w, th=.05, bow=.08, wide=.42):
     return lock(a, b, n, w, th, bow, wide)
+
+
+GLOW = 29                                        # faces of this tag become a mesh of their own (Neon in the game)
+
+
+def curve(pts, n):
+    """n points (rows of any width) on a smooth line through pts"""
+    from scipy.interpolate import CubicSpline
+    P = np.array(pts, float)
+    d = np.r_[0, np.cumsum(np.linalg.norm(np.diff(P[:, :3], axis=0), axis=1))]
+    return CubicSpline(d / d[-1], P)(np.linspace(0, 1, n))
+
+
+def ribbon(pts, face, n=9, ridge=.35, cup=0.):
+    """flat flowing fin: pts rows (x, y, z, half width, half thickness); face = the way its broad side looks. Closed, with a ridge on both sides"""
+    R = curve(pts, n)
+    C = R[:, :3]
+    T = nz(np.gradient(C, axis=0))
+    V, F = [], []
+    for i in range(n):
+        f = A(*face)
+        f = nz(f - T[i] * f.dot(T[i]))
+        s = np.cross(T[i], f)
+        w, h = max(R[i, 3], .012), max(R[i, 4], .008)
+        V += [C[i] + s * w - f * cup * w, C[i] + s * w * ridge + f * h, C[i] - s * w * ridge * .4 + f * h * .8, C[i] - s * w - f * cup * w, C[i] - s * w * ridge * .2 - f * h]
+    m = 5
+    for i in range(n - 1):
+        for k in range(m):
+            a, b = i * m + k, i * m + (k + 1) % m
+            F += [(a, b, b + m), (a, b + m, a + m)]
+    for k in range(1, m - 1):
+        F += [(0, k, k + 1), ((n - 1) * m, (n - 1) * m + k + 1, (n - 1) * m + k)]
+    V, F = np.array(V), np.array(F)
+    c = V[F].mean(1)
+    X = V[F]
+    i = np.minimum(F.min(1) // m, n - 2)
+    near = (C[i] + C[i + 1]) / 2
+    bad = (np.cross(X[:, 1] - X[:, 0], X[:, 2] - X[:, 0]) * (c - near)).sum(1) < 0
+    if bad.mean() > .5:
+        F = F[:, ::-1]
+    return V, F
+
+
+def decal(under, strokes, at, u, v, w=.08, out=.03, step=.18, closed=False):
+    """glowing lines laid on a surface. under = (V, F) of the part(s) below; strokes = lists of 2D points on the plane at + u * a + v * b,
+    thrown on the surface along -(u x v). Every stroke becomes a thin raised strip that follows the facets."""
+    import bpy  # noqa: F401 (brings mathutils)
+    from mathutils.bvhtree import BVHTree
+    from mathutils import Vector
+    UV, UF = under
+    tree = BVHTree.FromPolygons(UV.tolist(), UF.tolist())
+    at, u, v = A(*at), nz(A(*u)), A(*v)
+    v = nz(v - u * v.dot(u))
+    n = np.cross(u, v)
+    VV, FF = [], []
+
+    def drop(q):
+        p = at + u * q[0] + v * q[1]
+        h = tree.ray_cast(Vector(p + n * 6), Vector(-n), 30)
+        if h[0] is None:
+            h = tree.find_nearest(Vector(p))
+        return np.array(h[0]), nz(np.array(h[1]) * (1 if np.array(h[1]) @ n > 0 else -1))
+    for st in strokes:
+        ww = w
+        if isinstance(st, tuple):
+            st, ww = st
+        S = np.array(st, float)
+        Q = [S[0]]
+        for a, b in zip(S[:-1], S[1:]):
+            k = max(1, int(np.ceil(np.linalg.norm(b - a) / step)))
+            Q += [a + (b - a) * (j + 1) / k for j in range(k)]
+        Q = np.array(Q)
+        loop = np.linalg.norm(S[0] - S[-1]) < 1e-6
+        T = np.gradient(Q, axis=0)
+        # mitred corners
+        N = []
+        for i in range(len(Q)):
+            a = Q[i] - Q[i - 1] if i else (Q[0] - Q[-2] if loop else Q[1] - Q[0])
+            b = Q[i + 1] - Q[i] if i < len(Q) - 1 else (Q[1] - Q[0] if loop else Q[-1] - Q[-2])
+            a, b = a / np.linalg.norm(a), b / np.linalg.norm(b)
+            t = (a + b) / (np.linalg.norm(a + b) + 1e-9)
+            m = A(-t[1], t[0])
+            N.append(m / max(.45, abs(m @ A(-a[1], a[0]))))
+        o = len(VV)
+        for i, q in enumerate(Q):
+            taper = 1 if loop else min(1, .35 + 1.3 * min(i, len(Q) - 1 - i) / max(1, len(Q) - 1) * 2)
+            for s in (-1, 0, 1):
+                p, nn = drop(q + N[i] * ww * s * taper)
+                VV.append(p + nn * (out * (1.5 if s == 0 else .55)))
+        for i in range(len(Q) - 1):
+            for k in (0, 1):
+                a = o + i * 3 + k
+                FF += [(a, a + 1, a + 4), (a, a + 4, a + 3)]
+    VV, FF = np.array(VV), np.array(FF)
+    X = VV[FF]
+    q = np.cross(X[:, 1] - X[:, 0], X[:, 2] - X[:, 0]) @ n
+    FF[q < 0] = FF[q < 0][:, ::-1]
+    return VV, FF
+
+
+def merged(B, *names):
+    """V, F of all parts with these names (for decals)"""
+    V, F, n = [], [], 0
+    for p in B.parts:
+        if p['name'] in names:
+            V.append(p['V'])
+            F.append(p['F'] + n)
+            n += len(p['V'])
+    return np.concatenate(V), np.concatenate(F)
+
+
+def near_line(a, b, pts, w):
+    """which points (a, b) lie within w of a polyline"""
+    P = np.array(pts, float)
+    d = np.full(len(a), 1e9)
+    for p, q in zip(P[:-1], P[1:]):
+        e = q - p
+        t = np.clip(((a - p[0]) * e[0] + (b - p[1]) * e[1]) / (e @ e + 1e-9), 0, 1)
+        d = np.minimum(d, np.hypot(a - p[0] - t * e[0], b - p[1] - t * e[1]))
+    return d < w

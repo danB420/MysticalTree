@@ -19,7 +19,7 @@ Events.WildSurge = table.freeze({
 	-- one entry is picked each time; count = creatures of that species
 	Flights = table.freeze({
 		{ speciesId = "ef_golden_barn_owl", count = 2, text = "Golden Barn Owls circle" },
-		{ speciesId = "ef_prancy", count = 3, text = "A flight of Prancies dances" },
+		{ speciesId = "ef_prancy", count = 3, text = "A swift herd of Fimble Feet races" },
 		{ speciesId = "ef_golden_barn_owl", count = 1, text = "A lone Golden Barn Owl glides" },
 	}) :: { { speciesId: string, count: number, text: string } },
 	Sites = table.freeze({

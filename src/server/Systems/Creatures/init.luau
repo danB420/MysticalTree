@@ -535,6 +535,8 @@ local function near(a: Agent, goal: Vector3, tol: number): boolean
 	return (if a.species.locomotion == "Fly" then delta else flat(delta)).Magnitude <= tol
 end
 
+local FURY = Color3.fromRGB(255, 70, 150)
+
 -- The runes flare up: stronger and faster, opening with its signature move.
 local function enrage(a: Agent)
 	local e = a.species.enrage
@@ -543,6 +545,10 @@ local function enrage(a: Agent)
 	end
 	a.enraged = true
 	a.model:SetAttribute("Enraged", true)
+	local glow = a.model:FindFirstChild("Glow")
+	if glow and glow:IsA("BasePart") then
+		glow.Color = glow.Color:Lerp(FURY, 0.65)
+	end
 	refreshPower(a)
 	for _, atk in a.species.attacks do
 		if atk.id == e.openWith then

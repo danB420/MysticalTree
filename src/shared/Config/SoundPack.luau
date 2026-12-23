@@ -404,7 +404,7 @@ SoundPack.Creatures = table.freeze({
 		attacks = { ["Branch Swipe"] = "rabbit_kick", Nip = "deer_antler_jab" },
 	},
 	ef_prancy = {
-		attacks = { ["Graceful Leap"] = "rabbit_pounce", ["Hoof Kick"] = "rabbit_kick" },
+		attacks = { Slipstream = "rabbit_pounce", ["Hoof Flick"] = "rabbit_kick" },
 	},
 } :: { [string]: Voice })
 

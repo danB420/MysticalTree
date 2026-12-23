@@ -11,6 +11,7 @@ export type SignatureKind =
 	| "Poison" -- lobbed puddle: damage now, poison after
 	| "Heal" -- heals the owner and the team
 	| "Shield" -- a ward on the owner that swallows damage
+	| "Haste" -- wind at your back: the owner runs and the team attacks faster
 	| "Flurry" -- a row of quick hits
 	| "Dive" -- leaps or swoops onto the target
 export type Condition =
@@ -27,10 +28,10 @@ export type Signature = {
 	blurb: string,
 	kind: SignatureKind,
 	cooldown: number,
-	power: number, -- multiplier of Attack (Heal/Shield: of the companion's max HP)
+	power: number, -- multiplier of Attack (Heal/Shield: of the companion's max HP; Haste: how much faster)
 	range: number,
 	radius: number?,
-	duration: number?, -- Shield: how long the ward holds
+	duration: number?, -- Shield, Haste: how long it holds
 	hits: number?, -- Flurry: number of hits (`power` is per hit)
 	minRange: number?, -- targetFar
 	threshold: number?, -- fraction of health for the health conditions
@@ -270,37 +271,36 @@ local list: { [string]: CompanionDef } = {
 		},
 		lore = "Nobody knows where the tail ends. The squirrel has stopped asking.",
 	},
-	-- Keeps you and the team standing.
+	-- The quickest companion there is, and it makes everyone else quick.
 	ef_prancy = {
 		speciesId = "ef_prancy",
 		role = "Support",
 		food = "GoldenApple",
-		base = { HP = 105, Attack = 8, AttackSpeed = 0.8, MovementSpeed = 23, Defense = 8, Income = 2.8 },
+		base = { HP = 88, Attack = 6, AttackSpeed = 1.5, MovementSpeed = 30, Defense = 5, Income = 2.4 },
 		growth = {
-			HP = 0.082,
-			Attack = 0.062,
+			HP = 0.07,
+			Attack = 0.068,
 			AttackSpeed = 0,
 			MovementSpeed = 0,
-			Defense = 0.05,
+			Defense = 0.045,
 			Income = 0.066,
 		},
-		attackName = "Petal Dart",
-		attackRange = 20,
-		ranged = true,
-		scale = 0.58,
-		color = Color3.fromRGB(240, 150, 255),
+		attackName = "Hoof Flick",
+		attackRange = 5.5,
+		ranged = false,
+		scale = 0.62,
+		color = Color3.fromRGB(140, 220, 245),
 		signature = {
-			name = "Ethereal Bloom",
-			blurb = "Heals you and the whole team when someone is badly hurt.",
-			kind = "Heal",
-			cooldown = 16,
-			power = 0.32,
+			name = "Tailwind",
+			blurb = "Raises a wind at your back: you run faster and the whole team attacks faster.",
+			kind = "Haste",
+			cooldown = 14,
+			power = 0.3,
 			range = 40,
-			radius = 24,
-			threshold = 0.6,
-			when = "teamHurt",
+			duration = 6,
+			when = "always",
 		},
-		lore = "Flowers open where it has slept, even under snow.",
+		lore = "You have never seen its feet touch the ground, and neither has the ground.",
 	},
 	-- Elite guardian: slow, heavy, and nothing gets past it.
 	ef_rune_bear = {

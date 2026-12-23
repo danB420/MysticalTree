@@ -625,6 +625,31 @@ local HANDLERS: { [string]: (any) -> () } = {
 			Fx.sound("pickup", root.Position, 0.7)
 		end
 	end,
+	companionHaste = function(ev)
+		local target = modelOf(ev.target)
+		local root = rootOf(target)
+		if not target or not root then
+			return
+		end
+		local color = colorOf(ev)
+		Fx.motes(root.Position - Vector3.new(0, 1, 0), color, 10)
+		if target == player.Character then
+			Fx.sound("spirit", root.Position, 0.4, nil, 1.35)
+		end
+		-- streaks of wind trail behind whoever runs with it
+		local until_ = os.clock() + (tonumber(ev.duration) or 6)
+		task.spawn(function()
+			while os.clock() < until_ and root.Parent do
+				local v = root.AssemblyLinearVelocity * Vector3.new(1, 0, 1)
+				if v.Magnitude > 8 then
+					local side = root.CFrame.RightVector * (math.random() * 3 - 1.5)
+					local from = root.Position + side + Vector3.new(0, math.random() * 3 - 1.5, 0)
+					Fx.streak(from - v.Unit * 6, from - v.Unit, color, 0.18, 0.28)
+				end
+				task.wait(0.09)
+			end
+		end)
+	end,
 	companionWard = function(ev)
 		if typeof(ev.target) == "Instance" then
 			ward(ev.target, tonumber(ev.duration) or 6, colorOf(ev))

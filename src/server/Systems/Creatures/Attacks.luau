@@ -358,6 +358,17 @@ local function wave(a: Agent, atk: AttackDef)
 	local step = atk.range / count
 	local width = atk.radius or 5
 	local struck: Struck = {}
+	local wind = atk.move == "gust"
+	if wind then -- a blade of wind instead of bursts out of the ground
+		Net.fireAll("CombatEvent", {
+			t = "windblade",
+			target = a.model,
+			from = from,
+			to = from + dir * atk.range,
+			duration = count * (atk.stagger or 0.12),
+			radius = width,
+		})
+	end
 	for i = 1, count do
 		task.delay((i - 1) * (atk.stagger or 0.12), function()
 			if a.state == "Dead" then
@@ -365,7 +376,9 @@ local function wave(a: Agent, atk: AttackDef)
 			end
 			local mid = from + dir * (step * (i - 0.5))
 			local at = Ground.floor(mid.X, mid.Z, mid.Y) or mid
-			impact(a, at, width)
+			if not wind then
+				impact(a, at, width)
+			end
 			for _, e in Attacks.targets(a) do
 				local rel = flat(e.root.Position - from)
 				local along = rel:Dot(dir)

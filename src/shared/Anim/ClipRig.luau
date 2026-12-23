@@ -1,5 +1,6 @@
 --!strict
--- Plays baked clips on a skinned creature: one MeshPart "Body" with Bones. The clips are made outside the game
+-- Plays baked clips on a skinned creature: one MeshPart "Body" with Bones, and sometimes a second one, "Glow", with the
+-- same bones for the parts that shine. The clips are made outside the game
 -- (tools/critterkit) and live as text in Anim/Clips/<model>; Anim/ClipSets says which clip belongs to which state.
 -- Steps follow the distance really covered, so a planted foot stays planted at every speed.
 
@@ -42,6 +43,7 @@ export type Rig = {
 	raw: { [string]: RawClip },
 	clips: { [string]: Clip },
 	bones: { Bone },
+	glow: { [number]: Bone }, -- the same bones in the Glow mesh
 	index: { [string]: number },
 	scale: number,
 	clock: number,
@@ -195,6 +197,22 @@ function ClipRig.measure(model: Model, root: BasePart, body: BasePart): Rig?
 	if #bones < (tonumber(model:GetAttribute("Bones")) or 1) then
 		return nil -- still streaming in
 	end
+	local glow: { [number]: Bone } = {}
+	local shine = model:FindFirstChild("Glow")
+	if shine then
+		local n = 0
+		for _, d in shine:GetDescendants() do
+			if d:IsA("Bone") and index[d.Name] then
+				glow[index[d.Name]] = d
+				n += 1
+			end
+		end
+		if n < #bones then
+			return nil
+		end
+	elseif model:GetAttribute("Glows") then
+		return nil
+	end
 	local function still(): Pose
 		return table.create(#bones, CFrame.identity)
 	end
@@ -209,6 +227,7 @@ function ClipRig.measure(model: Model, root: BasePart, body: BasePart): Rig?
 		raw = (require :: any)(module),
 		clips = {},
 		bones = bones,
+		glow = glow,
 		index = index,
 		scale = scale,
 		clock = math.random() * 60,
@@ -494,6 +513,9 @@ end
 function ClipRig.apply(rig: Rig, frame: CFrame)
 	rig.root.Transform = frame
 	for i, bone in rig.bones do
+		bone.Transform = rig.pose[i]
+	end
+	for i, bone in rig.glow do
 		bone.Transform = rig.pose[i]
 	end
 end

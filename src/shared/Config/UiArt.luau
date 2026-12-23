@@ -102,6 +102,8 @@ for i, entry in ATLAS do
 	}
 end
 
+UiArt.Icons.Haste = UiArt.Icons.Agility
+
 -- 9-slice overlays with an open centre: the background colour of the element shows through. slice = the
 -- stretchable centre, scale = SliceScale, outset = how far the frame reaches past its element.
 UiArt.Frames = {

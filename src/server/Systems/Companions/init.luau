@@ -29,6 +29,7 @@ local Character = require(script.Parent.Character)
 local Creatures = require(script.Parent.Creatures)
 local PlayerData = require(script.Parent.PlayerData)
 local Stations = require(script.Parent.Stations)
+local StatusEffects = require(script.Parent.StatusEffects)
 local Sync = require(script.Parent.Sync)
 local Body = require(script.Body)
 
@@ -91,6 +92,8 @@ type Team = {
 	buff: Buff,
 	ward: number,
 	wardUntil: number,
+	haste: number, -- extra speed of a Tailwind
+	hasteUntil: number,
 	inHub: boolean,
 	dirty: boolean,
 	nextSync: number,
@@ -170,6 +173,7 @@ local SIGNATURE_MOVE: { [string]: string } = {
 	Flurry = "Flurry",
 	Heal = "Nova",
 	Shield = "Nova",
+	Haste = "Nova",
 	Bolt = "Projectile",
 	Poison = "Projectile",
 }
@@ -210,6 +214,8 @@ local function newTeam(): Team
 		buff = NO_BUFF,
 		ward = 0,
 		wardUntil = 0,
+		haste = 0,
+		hasteUntil = 0,
 		inHub = false,
 		dirty = true,
 		nextSync = 0,
@@ -697,9 +703,14 @@ local function recover(c: Companion, now: number, seconds: number)
 	setState(c, "Recover", nil, seconds)
 end
 
+-- How much faster the team is right now: the skull's rally and a Tailwind together.
+local function quickness(team: Team, now: number): number
+	return team.buff.speed + (if now < team.hasteUntil then team.haste else 0)
+end
+
 local function beginBasic(c: Companion, a: Agent, now: number)
 	local team = teams[c.owner]
-	local rate = c.stats.AttackSpeed * (1 + (if team then team.buff.speed else 0))
+	local rate = c.stats.AttackSpeed * (1 + (if team then quickness(team, now) else 0))
 	c.nextAttack = now + math.max(0.3, 1 / rate)
 	c.phase = "windup"
 	c.phaseEnd = now + math.min(Config.WindupSeconds, 0.35 / rate)
@@ -814,6 +825,27 @@ local function resolveSignature(c: Companion, now: number)
 				duration = sig.duration or 6,
 				color = c.def.color,
 			})
+		end
+		recover(c, now, 0.35)
+		return
+	end
+	if sig.kind == "Haste" then
+		local seconds = sig.duration or 6
+		local team = teams[c.owner]
+		if team then
+			team.haste, team.hasteUntil = sig.power, now + seconds
+			for _, mate in team.list do
+				tell(
+					mate.root.Position,
+					{ t = "companionHaste", target = mate.model, color = c.def.color, duration = seconds }
+				)
+			end
+		end
+		if StatusEffects.apply(c.owner, "Haste", seconds, sig.power) then
+			tell(
+				pos,
+				{ t = "companionHaste", target = c.owner.Character, color = c.def.color, duration = seconds }
+			)
 		end
 		recover(c, now, 0.35)
 		return
@@ -1136,7 +1168,7 @@ local function approach(
 		height = math.max(3, at.Y - (ownerPos.Y - 2.5)) -- up to an enemy in the air
 	end
 	local gap = flatDist(c.root.Position, a.root.Position) - a.radius
-	local speed = c.stats.MovementSpeed * Config.ChaseSpeedMult * (1 + team.buff.speed)
+	local speed = c.stats.MovementSpeed * Config.ChaseSpeedMult * (1 + quickness(team, now))
 	local goal = Vector3.new(spot.X, if flyer then ownerPos.Y else at.Y - 2, spot.Z)
 	-- in reach it only shuffles; far away it runs
 	local arrive = if gap <= c.def.attackRange then 3.5 else 1.5
@@ -1252,7 +1284,7 @@ local function stepTeam(player: Player, team: Team, data: any, now: number, dt: 
 	local _, hum, root = Character.getAlive(player)
 	if not hum or not root then
 		-- the owner fell: the team waits where it is and rejoins them after the respawn
-		team.target, team.threat, team.ward = nil, nil, 0
+		team.target, team.threat, team.ward, team.hasteUntil = nil, nil, 0, 0
 		for _, c in team.list do
 			c.phase = "ready"
 			Body.hold(c.body, now)

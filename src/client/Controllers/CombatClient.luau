@@ -216,6 +216,32 @@ local function beamFx(from: Vector3, to: Vector3)
 	Fx.streak(from, to, Color3.fromRGB(235, 110, 170), 0.8, 0.25)
 end
 
+-- Fimble Feet: two crossed crescents of wind race down the lane.
+local function windBladeFx(from: Vector3, to: Vector3, duration: number, radius: number)
+	local way = (to - from) * Vector3.new(1, 0, 1)
+	if way.Magnitude < 1 then
+		return
+	end
+	local started = os.clock()
+	local face = CFrame.lookAt(from, from + way)
+	for _, roll in { 0.35, -0.5 } do
+		Vfx.slash(function()
+			return face + way * math.min(1, (os.clock() - started) / duration)
+		end, {
+			color = Color3.fromRGB(150, 215, 240),
+			accent = Color3.fromRGB(235, 252, 255),
+			radius = radius,
+			width = radius * 0.6,
+			half = math.rad(75),
+			leftward = roll > 0,
+			roll = roll,
+			time = duration * 0.6,
+			bold = true,
+		})
+	end
+	Fx.streak(from, to, Color3.fromRGB(190, 235, 248), 0.3, duration + 0.15)
+end
+
 local function projectileFx(from: Vector3, to: Vector3, duration: number, radius: number)
 	ringMarker(to, radius, duration)
 	local color = Color3.fromRGB(120, 230, 90)
@@ -248,6 +274,7 @@ local STATUS_TEXT: { [string]: { text: string, color: Color3 } } = {
 	Stun = { text = "Stunned", color = Color3.fromRGB(255, 225, 90) },
 	Slow = { text = "Slowed", color = Color3.fromRGB(120, 190, 255) },
 	Poison = { text = "Poisoned", color = Color3.fromRGB(130, 230, 90) },
+	Haste = { text = "Tailwind", color = Color3.fromRGB(150, 230, 250) },
 	Interrupt = { text = "Interrupted!", color = Color3.fromRGB(255, 255, 255) },
 }
 
@@ -2139,6 +2166,8 @@ local function onEvent(ev: any)
 		impactFx(ev.pos, number(ev.radius, 6))
 	elseif t == "beam" and from and to then
 		beamFx(from, to)
+	elseif t == "windblade" and from and to then
+		windBladeFx(from, to, number(ev.duration, 0.35), number(ev.radius, 3))
 	elseif t == "projectile" and from and to then
 		local seconds = number(ev.duration, 0.5)
 		projectileFx(from, to, seconds, number(ev.radius, 4))

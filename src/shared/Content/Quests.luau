@@ -383,15 +383,15 @@ local BIOME: { QuestDef } = {
 		id = "bq_rare_light",
 		category = "biome",
 		order = 6,
-		title = "Rare Light",
-		story = "Two creatures carry their own light: the Prancy, which hardly touches the ground, and the Golden Barn "
-			.. "Owl, which hardly ever leaves the treetops. Meeting either is a gift.",
+		title = "Hard to Catch",
+		story = "Two creatures are gone before most people see them: the Fimble Feet, which runs with the wind, and the "
+			.. "Golden Barn Owl, which hardly ever leaves the treetops. Be quick.",
 		objectives = {
 			{
 				kind = "kill",
 				target = "ef_prancy",
 				count = 2,
-				text = "Defeat Prancies",
+				text = "Defeat Fimble Feet",
 				guide = "creature:ef_prancy",
 			},
 			{

@@ -19,7 +19,8 @@ if '--geo' not in sys.argv:
     np.savez(f'{W}/{name}_uv.npz', uv=uv)
 else:
     uv = np.load(f'{W}/{name}_uv.npz')['uv']
-out = dict(name=name, v=np.round(V, 4).tolist(), f=F.tolist(), uv=np.round(uv, 5).tolist(), w=np.round(WT, 4).tolist(), b=BI.tolist(),
+GLOW = getattr(C, 'GLOW', -1)
+out = dict(name=name, glow=np.where(T == GLOW)[0].tolist(), glowColor=getattr(C, 'GLOWC', '#c58bff'), v=np.round(V, 4).tolist(), f=F.tolist(), uv=np.round(uv, 5).tolist(), w=np.round(WT, 4).tolist(), b=BI.tolist(),
            bones=[dict(n=b[0], p=b[1], h=np.round(b[2], 4).tolist()) for b in sk], clips={})
 try:
     out['clips'] = importlib.import_module(name + '_clips').bake(sk)

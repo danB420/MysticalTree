@@ -1,5 +1,5 @@
 --!strict
--- Crowd control and damage over time on players: Stun, Slow, Knockback, Poison (GDD §9).
+-- What fights do to players: Stun, Slow, Knockback, Poison (GDD §9), and Haste, which a companion gives.
 -- Rules: reapplying refreshes the duration instead of stacking; the strongest slow wins; after a stun
 -- ends the player is immune to stuns for a short window, and pushes can't follow each other instantly, so CC
 -- can never chain permanently. (Effects on creatures: Creatures.applyStatus.)
@@ -18,16 +18,18 @@ local BASE_JUMP = 7.2
 local STUN_IMMUNITY_SECONDS = 2.5
 local MAX_STUN_SECONDS = 2
 local MAX_SLOW = 0.6
+local MAX_HASTE = 0.5
 local POISON_TICK = 0.5
 local KNOCKBACK_GAP = 0.6 -- one push at a time: a group can't juggle a player
 
-export type Kind = "Stun" | "Slow" | "Knockback" | "Poison"
+export type Kind = "Stun" | "Slow" | "Knockback" | "Poison" | "Haste"
 
 type Effect = { untilT: number, magnitude: number, source: Instance? }
 type State = {
 	stun: Effect?,
 	slow: Effect?,
 	poison: Effect?,
+	haste: Effect?,
 	stunImmuneUntil: number,
 	nextPoisonTick: number,
 	pushedUntil: number,
@@ -40,7 +42,15 @@ local states: { [Player]: State } = {}
 local function stateOf(player: Player): State
 	local s = states[player]
 	if not s then
-		s = { stun = nil, slow = nil, poison = nil, stunImmuneUntil = 0, nextPoisonTick = 0, pushedUntil = 0 }
+		s = {
+			stun = nil,
+			slow = nil,
+			poison = nil,
+			haste = nil,
+			stunImmuneUntil = 0,
+			nextPoisonTick = 0,
+			pushedUntil = 0,
+		}
 		states[player] = s
 	end
 	return s
@@ -58,7 +68,8 @@ local function refreshMovement(player: Player)
 		hum.JumpHeight = 0
 	else
 		local slow = if s.slow then s.slow.magnitude else 0
-		hum.WalkSpeed = baseWalk * (1 - slow)
+		local haste = if s.haste then s.haste.magnitude else 0
+		hum.WalkSpeed = baseWalk * (1 - slow) * (1 + haste)
 		hum.JumpHeight = BASE_JUMP
 	end
 	-- the client owns its character and sets WalkSpeed itself (sprint): this is the speed it builds on
@@ -123,6 +134,10 @@ function StatusEffects.apply(
 			source = source,
 		}
 		announce(player, kind, duration)
+	elseif kind == "Haste" then
+		s.haste =
+			{ untilT = now + duration, magnitude = math.clamp(magnitude, 0, MAX_HASTE), source = source }
+		announce(player, kind, duration)
 	elseif kind == "Knockback" then
 		local flat = if dir then Vector3.new(dir.X, 0, dir.Z) else Vector3.zero
 		if flat.Magnitude < 1e-3 or now < s.pushedUntil then
@@ -179,6 +194,11 @@ function StatusEffects.start()
 			local slow = s.slow
 			if slow and now >= slow.untilT then
 				s.slow = nil
+				changed = true
+			end
+			local haste = s.haste
+			if haste and now >= haste.untilT then
+				s.haste = nil
 				changed = true
 			end
 			local poison = s.poison

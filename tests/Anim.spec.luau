@@ -57,7 +57,14 @@ return {
 		local Content = ReplicatedStorage.Shared.Content
 		local Companions: any, Species: any = require(Content.Companions), require(Content.Species)
 		local sets: any = require(Anim.ClipSets).sets
-		local signature = { Dive = "Swoop", Poison = "Projectile", Bolt = "Projectile" }
+		local signature = {
+			Dive = "Swoop",
+			Poison = "Projectile",
+			Bolt = "Projectile",
+			Heal = "Nova",
+			Shield = "Nova",
+			Haste = "Nova",
+		}
 		for id, species in Species do
 			local set = if type(species) == "table" then sets[species.modelName] else nil
 			if set then

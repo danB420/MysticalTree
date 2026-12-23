@@ -556,6 +556,8 @@ MOVES.rear = {
 	end,
 }
 
+MOVES.awaken = MOVES.rear
+
 -- bear: one paw back, then across
 MOVES.swipe = {
 	Windup = function(q: Beat, o: Pose)

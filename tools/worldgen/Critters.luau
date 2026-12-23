@@ -7,6 +7,8 @@ type Light = { bone: string, at: Vector3, color: Color3, range: number, brightne
 type Spec = {
 	mesh: number, -- uploaded FBX
 	texture: number,
+	glow: number?, -- uploaded FBX of the faces that shine (export.py <name> glow)
+	shine: Color3?,
 	motion: string, -- kept for sounds and other code that asks what kind of body it is
 	root: Vector3,
 	y: number, -- height of the root's centre
@@ -116,6 +118,33 @@ local function make(name: string, spec: Spec): string
 	body.CanQuery = true
 	body.Massless = true
 	body.Parent = m
+	if spec.glow then -- same bones, its own neon mesh
+		local gotGlow = InsertService:LoadAsset(spec.glow)
+		local glow = gotGlow:FindFirstChildWhichIsA("MeshPart", true) :: MeshPart
+		for _, d in glow:GetDescendants() do
+			if not d:IsA("Bone") and not d:IsA("Attachment") then
+				d:Destroy()
+			end
+		end
+		glow.Name = "Glow"
+		glow.CFrame = CFrame.Angles(0, math.pi, 0) * glow.CFrame
+		local a, b = glow:FindFirstChildWhichIsA("Bone", true) :: Bone, nil :: Bone?
+		b = body:FindFirstChild(a.Name, true) :: Bone
+		glow.CFrame += b.WorldPosition - a.WorldPosition -- each import is centred on its own faces
+		glow.Material = Enum.Material.Neon
+		glow.Color = spec.shine or Color3.fromRGB(190, 120, 255)
+		glow.CastShadow = false
+		glow.Anchored, glow.CanCollide, glow.CanTouch, glow.CanQuery, glow.Massless =
+			false, false, false, false, true
+		glow.Parent = m
+		local weld = Instance.new("Weld")
+		weld.Name = "GlowWeld"
+		weld.Part0, weld.Part1 = body, glow
+		weld.C0 = body.CFrame:ToObjectSpace(glow.CFrame)
+		weld.Parent = body
+		gotGlow:Destroy()
+		m:SetAttribute("Glows", true)
+	end
 	-- only used for mutated ones: a tint needs a SurfaceAppearance, whose colour map scripts can't set
 	local skin = Instance.new("SurfaceAppearance")
 	skin.Name = "TintSkin"

@@ -20,7 +20,7 @@ export type Spot = {
 
 local DEER, RABBIT, FROG = "ef_star_deer", "ef_gigantic_rabbit", "ef_witch_frog"
 local OWL, FOXCAT = "ef_golden_barn_owl", "ef_foxcat"
-local SQUIRREL, PRANCY, BEAR = "ef_mutated_tail_squirrel", "ef_prancy", "ef_rune_bear"
+local SQUIRREL, FIMBLE, BEAR = "ef_mutated_tail_squirrel", "ef_prancy", "ef_rune_bear"
 
 local function g(weight: number, ...: { any }): Group
 	local of: { Member } = {}
@@ -40,9 +40,7 @@ local Spots: { Spot } = {
 		z = 14,
 		level = 1,
 		scatter = 8,
-		pool = { g(2, { DEER, 1 }), g(2, { SQUIRREL, 1 }) },
-		rare = { g(1, { PRANCY, 1 }) },
-		rareChance = 0.05,
+		pool = { g(2, { DEER, 1 }), g(2, { SQUIRREL, 1 }), g(2, { FIMBLE, 1 }) },
 	},
 	{
 		id = "gate_rabbit",
@@ -66,9 +64,7 @@ local Spots: { Spot } = {
 		z = 207,
 		level = 2,
 		scatter = 14,
-		pool = { g(3, { DEER, 2, 3 }), g(1, { RABBIT, 1 }) },
-		rare = { g(1, { PRANCY, 1 }) },
-		rareChance = 0.08,
+		pool = { g(3, { DEER, 2, 3 }), g(1, { RABBIT, 1 }), g(2, { FIMBLE, 1, 2 }) },
 	},
 	-- Meadow and the woods around the lake (r 450-740)
 	{
@@ -77,9 +73,7 @@ local Spots: { Spot } = {
 		z = -204,
 		level = 3,
 		scatter = 20,
-		pool = { g(3, { DEER, 2, 4 }), g(1, { DEER, 2 }, { SQUIRREL, 1 }) },
-		rare = { g(1, { PRANCY, 1 }, { DEER, 1, 2 }) },
-		rareChance = 0.1,
+		pool = { g(3, { DEER, 2, 4 }), g(1, { DEER, 2 }, { SQUIRREL, 1 }), g(2, { FIMBLE, 2, 3 }) },
 	},
 	{
 		id = "meadow_rabbits",
@@ -111,7 +105,7 @@ local Spots: { Spot } = {
 		z = -212,
 		level = 4,
 		scatter = 14,
-		pool = { g(2, { SQUIRREL, 1, 3 }), g(1, { DEER, 1, 2 }, { SQUIRREL, 1 }), g(1, { PRANCY, 1 }) },
+		pool = { g(2, { SQUIRREL, 1, 3 }), g(1, { DEER, 1, 2 }, { SQUIRREL, 1 }), g(2, { FIMBLE, 1, 2 }) },
 	},
 	{
 		id = "north_shore",
@@ -144,9 +138,7 @@ local Spots: { Spot } = {
 		z = 406,
 		level = 6,
 		scatter = 14,
-		pool = { g(3, { PRANCY, 1 }), g(1, { DEER, 2, 3 }) },
-		rare = { g(1, { PRANCY, 2 }) },
-		rareChance = 0.12,
+		pool = { g(3, { FIMBLE, 2, 3 }), g(1, { DEER, 2, 3 }) },
 	},
 	{
 		id = "root_passage",
@@ -166,7 +158,7 @@ local Spots: { Spot } = {
 		z = 221,
 		level = 8,
 		scatter = 16,
-		pool = { g(2, { PRANCY, 1 }), g(2, { RABBIT, 1, 2 }), g(1, { DEER, 2, 3 }) },
+		pool = { g(2, { FIMBLE, 1, 2 }), g(2, { RABBIT, 1, 2 }), g(1, { DEER, 2, 3 }) },
 	},
 	{
 		id = "southeast_clearing",
@@ -174,9 +166,7 @@ local Spots: { Spot } = {
 		z = -500,
 		level = 9,
 		scatter = 20,
-		pool = { g(2, { DEER, 3, 4 }), g(1, { DEER, 2 }, { RABBIT, 1 }) },
-		rare = { g(1, { PRANCY, 1, 2 }) },
-		rareChance = 0.15,
+		pool = { g(2, { DEER, 3, 4 }), g(1, { DEER, 2 }, { RABBIT, 1 }), g(1, { FIMBLE, 2, 3 }) },
 	},
 	{
 		id = "east_woods",
@@ -200,7 +190,7 @@ local Spots: { Spot } = {
 		z = -19,
 		level = 10,
 		scatter = 18,
-		pool = { g(3, { DEER, 2, 4 }), g(1, { PRANCY, 1 }, { DEER, 1, 2 }) },
+		pool = { g(3, { DEER, 2, 4 }), g(2, { FIMBLE, 1, 2 }, { DEER, 1, 2 }) },
 	},
 	{
 		id = "grove_foxcats",
@@ -224,9 +214,12 @@ local Spots: { Spot } = {
 		z = -447,
 		level = 12,
 		scatter = 18,
-		pool = { g(2, { DEER, 2 }, { RABBIT, 1 }), g(1, { RABBIT, 2 }), g(1, { FOXCAT, 2, 3 }) },
-		rare = { g(1, { PRANCY, 2 }) },
-		rareChance = 0.15,
+		pool = {
+			g(2, { DEER, 2 }, { RABBIT, 1 }),
+			g(1, { RABBIT, 2 }),
+			g(1, { FOXCAT, 2, 3 }),
+			g(1, { FIMBLE, 2, 3 }),
+		},
 	},
 	{
 		id = "far_north",
@@ -234,7 +227,7 @@ local Spots: { Spot } = {
 		z = 244,
 		level = 12,
 		scatter = 16,
-		pool = { g(2, { RABBIT, 1, 2 }), g(1, { PRANCY, 1, 2 }), g(1, { FROG, 3 }) },
+		pool = { g(2, { RABBIT, 1, 2 }), g(1, { FIMBLE, 1, 2 }), g(1, { FROG, 3 }) },
 	},
 	-- Treetop perches: often empty by day, usually taken at night
 	{ id = "owl_willows", x = 428, z = 173, level = 3, scatter = 4, pool = { g(1, { OWL, 1 }), g(0.4) } },

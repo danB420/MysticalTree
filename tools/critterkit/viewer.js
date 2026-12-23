@@ -22,7 +22,12 @@ export function makeCritter(d, tex) {
   g.computeVertexNormals();
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 8;
-  const m = new THREE.SkinnedMesh(g, new THREE.MeshStandardMaterial({ map: tex, roughness: 1, metalness: 0, flatShading: true }));
+  const glow = new Set(d.glow || []), lit = new THREE.MeshStandardMaterial({ map: tex, roughness: 1, metalness: 0, flatShading: true });
+  if (glow.size) for (let i = 0, a = 0; i < n; i = a) {        // runs of faces that glow or don't
+    while (a < n && glow.has(a) === glow.has(i)) a++;
+    g.addGroup(i * 3, (a - i) * 3, glow.has(i) ? 1 : 0);
+  }
+  const m = new THREE.SkinnedMesh(g, glow.size ? [lit, new THREE.MeshBasicMaterial({ color: d.glowColor })] : lit);
   m.castShadow = m.receiveShadow = true;
   m.frustumCulled = false;
   const by = {}, list = d.bones.map((b) => {
