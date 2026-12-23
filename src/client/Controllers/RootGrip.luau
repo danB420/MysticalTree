@@ -22,9 +22,9 @@ RootGrip.Seconds = PULL_AT + PULL_TIME
 
 local FAR = 220 -- studs from the camera: not worth playing beyond
 local CLAWS = 6
-local COILS, LINKS = 3, 18
+local COILS, LINKS = 3, 24
 local BARK = { Color3.fromRGB(92, 62, 50), Color3.fromRGB(112, 76, 58), Color3.fromRGB(78, 54, 46) }
-local VEIN = Color3.fromRGB(110, 226, 214) -- the Home Tree's own light
+local VEIN = Color3.fromRGB(58, 150, 146) -- the Home Tree's own light
 
 local rng = Random.new()
 
@@ -181,7 +181,7 @@ local function buildCoils(folder: Instance): { Coil }
 				-- the same stretch of the coil, thinner and standing a little proud of the bark
 				table.insert(
 					links,
-					{ part = core, from = along, to = n / LINKS, thick = -(0.2 - 0.12 * along) }
+					{ part = core, from = along, to = n / LINKS, thick = -(0.13 - 0.07 * along) }
 				)
 			end
 		end
@@ -316,12 +316,13 @@ function RootGrip.take(char: Model): Vector3?
 				local a = origin + onCoil(c, l.from, height, tight)
 				local b = origin + onCoil(c, tip, height, tight)
 				local mid = (a + b) / 2
-				local thick = l.thick
+				local thick, core = l.thick, false
 				if thick < 0 then
 					thick = -thick
+					core = true
 					local out = Vector3.new(mid.X - foot.X, 0, mid.Z - foot.Z)
 					if out.Magnitude > 0.01 then
-						mid += out.Unit * (0.31 - 0.2 * l.from)
+						mid += out.Unit * (0.29 - 0.19 * l.from) -- just out of the bark
 						-- stays parallel to its link
 						local shift = mid - (a + b) / 2
 						a += shift
@@ -331,7 +332,8 @@ function RootGrip.take(char: Model): Vector3?
 				-- still thin where it is still growing
 				thick *= math.clamp((grown - l.from) * 5, 0.25, 1)
 				l.part.Transparency = 0
-				l.part.Size = Vector3.new(thick, thick, (b - a).Magnitude + thick * 0.45)
+				l.part.Size =
+					Vector3.new(thick, thick, (b - a).Magnitude * (if core then 1.3 else 1) + thick * 0.45)
 				l.part.CFrame = CFrame.lookAt(mid, b) * CFrame.Angles(0, 0, l.from * 7)
 			end
 		end

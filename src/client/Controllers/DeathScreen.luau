@@ -17,7 +17,7 @@ local OPEN_AFTER = 0.35 -- with the new body: the world around the tree settles 
 local OPEN_TIME = 0.6
 local LONGEST = 10 -- a respawn that never comes must not leave the screen dark
 
-local ROOTS, LINKS = 26, 7
+local ROOTS, LINKS = 26, 12
 local NIGHT = Color3.fromRGB(8, 6, 8)
 local BARKS = { Color3.fromRGB(27, 18, 18), Color3.fromRGB(36, 24, 22), Color3.fromRGB(20, 14, 16) }
 
@@ -105,7 +105,7 @@ local function weave()
 				to = at(to),
 				reach = from,
 				-- wide enough at full size to touch its neighbours
-				wide = far * (1 - from) * step * 1.5 + 8,
+				wide = far * (1 - from) * step * 1.45 + 7,
 			})
 		end
 	end
@@ -123,7 +123,7 @@ local function draw()
 			local wide = l.wide * (0.16 + 0.84 * math.clamp((creep * 1.3 - l.reach * 0.9 - 0.1) * 1.6, 0, 1))
 			local at = (l.from + tip) / 2
 			l.frame.Position = UDim2.fromOffset(at.X, at.Y)
-			l.frame.Size = UDim2.fromOffset(way.Magnitude + wide * 0.6, wide)
+			l.frame.Size = UDim2.fromOffset(way.Magnitude + wide * 0.9, wide)
 			l.frame.Rotation = math.deg(math.atan2(way.Y, way.X))
 		end
 	end
@@ -158,10 +158,7 @@ local function onFallen(char: Model)
 	deaths += 1
 	local mine = deaths
 	if rest then
-		local root = char:FindFirstChild("HumanoidRootPart")
-		if root and root:IsA("BasePart") then
-			root.Anchored = true -- the hidden body must not tumble away with the camera
-		end
+		-- never anchor the real body: an anchored humanoid does not reach its Dead state, and nobody comes back
 		-- the camera keeps looking at the spot where it happened
 		local eye = Instance.new("Part")
 		eye.Name = "LastSight"
