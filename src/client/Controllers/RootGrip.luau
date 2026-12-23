@@ -287,7 +287,7 @@ function RootGrip.take(char: Model): Vector3?
 			* look
 			* CFrame.Angles(math.sin(t * 17) * fight + 0.12 * held, 0, math.sin(t * 13 + 1) * fight)
 			* look:Inverse()
-		local now: { CFrame } = table.create(#places)
+		local now = table.create(#places, CFrame.identity)
 		for i, cf in places do
 			now[i] = pose * cf
 		end
