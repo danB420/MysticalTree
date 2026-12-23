@@ -239,6 +239,7 @@ function Animator.update(a: Animator, input: PlayerMotion.Input, dt: number, fro
 	else
 		Pose.copy(base, out)
 	end
+	out.LH = if set and set.string then 1 else nil
 	return out
 end
 

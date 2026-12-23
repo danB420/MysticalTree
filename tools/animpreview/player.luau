@@ -12,40 +12,83 @@ local Rig = load("PlayerRig")
 local Animator = load("PlayerAnimator")
 local Motion = load("PlayerMotion")
 local Sets = load("WeaponSets").Sets
-local D = Rig.Standard
-
-local SIZE = {
-	Head = { 1.2, 1.2, 1.2 },
-	UpperTorso = { 2, 1.6, 1 },
-	LowerTorso = { 2, 0.4, 1 },
-	UpperArm = { 1, 1.169, 1 },
-	LowerArm = { 1, 1.052, 1 },
-	Hand = { 1, 0.3, 1 },
-	UpperLeg = { 1, 1.217, 1 },
-	LowerLeg = { 1, 1.193, 1 },
-	Foot = { 1, 0.3, 1 },
-}
+-- the body of a real character in the game: sizes, rig attachments and outlines of its parts (BODY=box: a standard one)
+local BODY = serde.decode("json", fs.readFile("tools/animpreview/body.json"))
+local function vec(v)
+	return Vector3.new(v[1], v[2], v[3])
+end
+local function joint(part, name)
+	return vec(BODY[part].at[name])
+end
+local D
+do
+	local two = function(f) return { f("Left", 1), f("Right", 2) } end
+	local function bone(part, from, to) return two(function(s) return joint(s .. part, s .. to) - joint(s .. part, s .. from) end) end
+	D = {
+		rootJoint = joint("HumanoidRootPart", "Root"), ltRoot = joint("LowerTorso", "Root"), ltWaist = joint("LowerTorso", "Waist"),
+		hip = two(function(s) return joint("LowerTorso", s .. "Hip") end), utWaist = joint("UpperTorso", "Waist"), neck = joint("UpperTorso", "Neck"),
+		shoulder = two(function(s) return joint("UpperTorso", s .. "Shoulder") end),
+		upperArm = bone("UpperArm", "Shoulder", "Elbow"), foreArm = bone("LowerArm", "Elbow", "Wrist"),
+		handGrip = two(function(s) return Vector3.new(0, -0.2, 0) - joint(s .. "Hand", s .. "Wrist") end),
+		upperLeg = bone("UpperLeg", "Hip", "Knee"), lowerLeg = bone("LowerLeg", "Knee", "Ankle"),
+		ankle = joint("RightFoot", "RightAnkle").Y + BODY.RightFoot.size[2] / 2, footLength = BODY.RightFoot.size[3],
+		torso = vec(BODY.UpperTorso.size) / 2, head = vec(BODY.Head.size) / 2, headUp = -joint("Head", "Neck").Y,
+	}
+	D.sole = (D.rootJoint - D.ltRoot + D.hip[2]).Y + D.upperLeg[2].Y + D.lowerLeg[2].Y - D.ankle
+	D.armScale = (D.upperArm[2].Magnitude + D.foreArm[2].Magnitude + D.handGrip[2].Magnitude) / 1.968
+	D.legScale = (D.upperLeg[2].Magnitude + D.lowerLeg[2].Magnitude) / 1.748
+	if process.env.BODY == "box" then D = Rig.Standard end
+end
+local SIZE = {}
+for k, v in BODY do SIZE[k] = v end
 local function at(x, y, z)
 	return CFrame.new(x, y, z)
 end
 
 -- forward kinematics: exactly what the joints do in the game
 local function bodies(t)
-	local b = {}
-	local hrp = at(0, 0, 0)
-	b.LowerTorso = hrp * at(0, -1, 0) * t.Root * at(0, 0.2, 0)
-	b.UpperTorso = b.LowerTorso * at(0, 0.2, 0) * t.Waist * at(0, 0.8, 0)
-	b.Head = b.UpperTorso * at(0, 0.8, 0) * t.Neck * at(0, 0.6, 0)
-	for i, s in { "Left", "Right" } do
-		local o = if i == 1 then -1 else 1
-		b[s .. "UpperArm"] = b.UpperTorso * at(o, 0.563, 0) * t[s .. "Shoulder"] * at(o * 0.5, -0.394, 0)
-		b[s .. "LowerArm"] = b[s .. "UpperArm"] * at(0, -0.334, 0) * t[s .. "Elbow"] * at(0, -0.259, 0)
-		b[s .. "Hand"] = b[s .. "LowerArm"] * at(0, -0.501, 0) * t[s .. "Wrist"] * at(0, -0.125, 0)
-		b[s .. "UpperLeg"] = b.LowerTorso * at(o * 0.5, -0.2, 0) * t[s .. "Hip"] * at(0, -0.421, 0)
-		b[s .. "LowerLeg"] = b[s .. "UpperLeg"] * at(0, -0.401, 0) * t[s .. "Knee"] * at(0, -0.379, 0)
-		b[s .. "Foot"] = b[s .. "LowerLeg"] * at(0, -0.547, 0) * t[s .. "Ankle"] * at(0, -0.102, 0)
+	local b = { }
+	local root = CFrame.new()
+	local function hang(part, parent, name, jointName)
+		local from = if parent == "HumanoidRootPart" then root else b[parent]
+		b[part] = from * CFrame.new(joint(parent, name)) * t[jointName] * CFrame.new(-joint(part, name))
+	end
+	hang("LowerTorso", "HumanoidRootPart", "Root", "Root")
+	hang("UpperTorso", "LowerTorso", "Waist", "Waist")
+	hang("Head", "UpperTorso", "Neck", "Neck")
+	for _, s in { "Left", "Right" } do
+		hang(s .. "UpperArm", "UpperTorso", s .. "Shoulder", s .. "Shoulder")
+		hang(s .. "LowerArm", s .. "UpperArm", s .. "Elbow", s .. "Elbow")
+		hang(s .. "Hand", s .. "LowerArm", s .. "Wrist", s .. "Wrist")
+		hang(s .. "UpperLeg", "LowerTorso", s .. "Hip", s .. "Hip")
+		hang(s .. "LowerLeg", s .. "UpperLeg", s .. "Knee", s .. "Knee")
+		hang(s .. "Foot", s .. "LowerLeg", s .. "Ankle", s .. "Ankle")
 	end
 	return b
+end
+
+-- How deep the arms are inside the chest or the head (studs), and how far the wrists are bent (degrees).
+local function depth(box, half, p, r)
+	local q = box:PointToObjectSpace(p)
+	local dx, dy, dz = math.abs(q.X) - half.X, math.abs(q.Y) - half.Y, math.abs(q.Z) - half.Z
+	local out = Vector3.new(math.max(dx, 0), math.max(dy, 0), math.max(dz, 0)).Magnitude + math.min(0, math.max(dx, dy, dz))
+	return math.max(0, r - out)
+end
+local function check(b)
+	local res = {}
+	for _, s in { "Left", "Right" } do
+		local up, low, hand = b[s .. "UpperArm"], b[s .. "LowerArm"], b[s .. "Hand"]
+		local elbow = low * joint(s .. "LowerArm", s .. "Elbow")
+		local wrist = hand * joint(s .. "Hand", s .. "Wrist")
+		local tip = hand * Vector3.new(0, -0.4, 0)
+		local worst = 0
+		for _, p in { { elbow, 0.22 }, { elbow:Lerp(wrist, 0.5), 0.24 }, { wrist, 0.22 }, { wrist:Lerp(tip, 0.5), 0.26 }, { tip, 0.2 } } do
+			worst = math.max(worst, depth(b.UpperTorso, D.torso * 0.9, p[1], p[2]), depth(b.Head, D.head * 0.95, p[1], p[2]))
+		end
+		local fore = (wrist - elbow).Unit
+		res[s] = { worst, math.deg(math.acos(math.clamp(fore:Dot(-hand.UpVector), -1, 1))) }
+	end
+	return res
 end
 
 local function round(v)
@@ -191,6 +234,7 @@ for n = 2, #args do
 		local out = Rig.solve(D, a.pose, {})
 		if t >= shot * len / (count - 1) - 1e-6 then
 			local b = bodies(out)
+			local c = check(b)
 			local f = {
 				t = round(t),
 				x = round(x),
@@ -204,7 +248,8 @@ for n = 2, #args do
 				f.parts[k] = pack(v)
 			end
 			local hand = if set.string then b.LeftHand else b.RightHand
-			f.weapon = pack(hand * at(0, -0.2, 0) * CFrame.Angles(math.rad(-90), 0, 0))
+			f.weapon = pack(hand * at(0, -0.2, 0) * out.Grip * CFrame.Angles(math.rad(-90), 0, 0))
+			f.check = c
 			table.insert(frames, f)
 			shot += 1
 		end
@@ -214,5 +259,12 @@ for n = 2, #args do
 		scenes,
 		{ name = args[n], kind = kind, frames = frames, rest = if set.string then set.string.rest else nil }
 	)
+end
+if process.env.CHECK then
+	for _, sc in scenes do
+		local m = { Left = { 0, 0 }, Right = { 0, 0 } }
+		for _, f in sc.frames do for s, v in f.check do m[s] = { math.max(m[s][1], v[1]), math.max(m[s][2], v[2]) } end end
+		print(string.format("%-26s left: %.2f in body, wrist %3.0f   right: %.2f in body, wrist %3.0f", sc.name, m.Left[1], m.Left[2], m.Right[1], m.Right[2]))
+	end
 end
 fs.writeFile(args[1], serde.encode("json", { size = SIZE, scenes = scenes }))

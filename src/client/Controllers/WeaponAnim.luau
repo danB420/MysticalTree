@@ -22,7 +22,8 @@ local WeaponSets = require(Shared.Anim.WeaponSets)
 local BowString = require(script.Parent.BowString)
 
 local MAX_DIST = 160
-local GRIP = CFrame.new(0, -0.2, 0) * CFrame.Angles(math.rad(-90), 0, 0) -- the weld of Systems/Weapons
+local PALM = CFrame.new(0, -0.2, 0)
+local ALONG = CFrame.Angles(math.rad(-90), 0, 0) -- PALM * ALONG = how Systems/Weapons puts a weapon into the hand
 local BOLT = Vector3.new(0, 0.68, -1.95) -- head of the bolt on a crossbow
 local SPINS_PER_SECOND = 1.9
 
@@ -48,6 +49,8 @@ type Rig = {
 	yields: boolean,
 	active: boolean,
 	bow: BowString.Bow?,
+	weld: Weld?, -- hand to weapon, made by the server
+	grip: CFrame, -- how the weapon is turned in the fist at the moment
 }
 
 local WeaponAnim = {}
@@ -135,6 +138,8 @@ local function rigOf(char: Model): Rig
 			yields = false,
 			active = false,
 			bow = nil,
+			weld = nil,
+			grip = CFrame.identity,
 		} :: Rig
 		rigs[char] = rig
 	end
@@ -229,6 +234,25 @@ local function readBase(j: Joint): CFrame
 	return current
 end
 
+-- Wrists bend only so far, so the weapon also turns in the fist. Only here: the server's weld stays as it is.
+local function regrip(rig: Rig, grip: CFrame)
+	rig.grip = grip
+	local weld = rig.weld
+	if not weld or not weld.Parent or not weld.Part1 or not weld.Part1.Parent then
+		local model = rig.char:FindFirstChild("Weapon")
+		weld = (model and model:FindFirstChild("HandGrip", true)) :: Weld?
+		rig.weld = weld
+	end
+	if weld then
+		weld.C0 = PALM * grip * ALONG
+	end
+end
+
+-- The weapon as it lies in the hand: +Y along the blade, shaft or barrel's grip.
+local function inHand(rig: Rig, hand: BasePart): CFrame
+	return hand.CFrame * PALM * rig.grip * ALONG
+end
+
 local function animate(rig: Rig, now: number, dt: number)
 	local root, dims = rig.root :: BasePart, rig.dims :: PlayerRig.Dims
 	syncWeapon(rig)
@@ -243,6 +267,7 @@ local function animate(rig: Rig, now: number, dt: number)
 		for _, j in rig.joints do
 			j.written = nil
 		end
+		regrip(rig, CFrame.identity)
 		return
 	end
 	local transforms = PlayerRig.solve(dims, pose, rig.transforms)
@@ -255,6 +280,8 @@ local function animate(rig: Rig, now: number, dt: number)
 			j.written = j.inst.Transform
 		end
 	end
+	local grip = transforms.Grip
+	regrip(rig, if own < 1 then CFrame.identity:Lerp(grip, own) else grip)
 end
 
 -- The game's side ----------------------------------------------------------------------------------------
@@ -372,14 +399,14 @@ function WeaponAnim.arrowTip(who: Instance?): Vector3?
 	end
 	if rig.kind == "crossbow" then
 		local hand = char:FindFirstChild("RightHand")
-		return if hand and hand:IsA("BasePart") then hand.CFrame * GRIP * BOLT else nil
+		return if hand and hand:IsA("BasePart") then inHand(rig, hand) * BOLT else nil
 	end
 	local bow = rig.bow
 	if bow and bow.loosed < 0.3 then
 		return bow.tip
 	end
 	local hand = if rig.animator.set and rig.animator.set.string then char:FindFirstChild("LeftHand") else nil
-	return if hand and hand:IsA("BasePart") then hand.CFrame * GRIP * Vector3.new(0, 0.16, -1) else nil
+	return if hand and hand:IsA("BasePart") then inHand(rig, hand) * Vector3.new(0, 0.16, -1) else nil
 end
 
 -- Every step -----------------------------------------------------------------------------------------------
@@ -447,7 +474,7 @@ local function draw(dt: number)
 		local left, right = char:FindFirstChild("LeftHand"), char:FindFirstChild("RightHand")
 		if bow and left and left:IsA("BasePart") and right and right:IsA("BasePart") then
 			local held = if rig.own > 0.9 then rig.animator.pose.Sg or 0 else 0
-			BowString.update(bow, left.CFrame * GRIP, held, right.CFrame * Vector3.new(0, -0.2, 0), dt)
+			BowString.update(bow, inHand(rig, left), held, right.CFrame * Vector3.new(0, -0.2, 0), dt)
 		end
 	end
 end

@@ -60,6 +60,54 @@ return {
 			end
 		end
 	end,
+	["arms stay out of the body and wrists bend like wrists, with every weapon"] = function(expect)
+		-- a broad avatar with short arms and big hands, on which this went wrong before
+		local d: any = table.clone(PlayerRig.Standard)
+		local v = Vector3.new
+		d.shoulder = { v(-0.91, 0.5, 0), v(0.91, 0.5, 0) }
+		d.upperArm = { v(-0.2, -0.66, 0), v(0.2, -0.66, 0) }
+		d.foreArm = { v(0, -0.57, 0), v(0, -0.57, 0) }
+		d.handGrip = { v(0, -0.63, 0), v(0, -0.63, 0) }
+		d.torso = v(0.9, 0.88, 0.55)
+		d.armScale = 0.96
+		for kind, set in WeaponSets.Sets or WeaponSets.sets do
+			local poses: { [string]: any } = { idle = set.idle }
+			poses.run = table.clone(set.idle)
+			for k, value in set.run do
+				poses.run[k] = value
+			end
+			if set.hold then
+				poses.from, poses.to = set.hold.from, set.hold.to
+			end
+			for n, act in set.combo do
+				for i = 0, 10 do
+					poses[`combo {n} at {i}`] = WeaponSets.sample(act, act.len * i / 10, {})
+				end
+			end
+			for name, pose in poses do
+				pose = table.clone(pose)
+				pose.LH = if set.string then 1 else nil
+				local out: any = PlayerRig.solve(d, pose, {})
+				for i, side in { "Left", "Right" } do
+					local upper = CFrame.new(d.shoulder[i]) * out[side .. "Shoulder"]
+					local elbow = upper * CFrame.new(d.upperArm[i]) * out[side .. "Elbow"]
+					local wrist = elbow * CFrame.new(d.foreArm[i]) * out[side .. "Wrist"]
+					local grip = wrist * d.handGrip[i]
+					for _, at in { elbow.Position:Lerp(wrist.Position, 0.5), wrist.Position, grip } do
+						local deep = math.min(
+							d.torso.X - math.abs(at.X),
+							d.torso.Y - math.abs(at.Y),
+							d.torso.Z - math.abs(at.Z)
+						)
+						expect.truthy(deep < 0.08, `{kind} {name}: {side} arm {deep} inside the chest`)
+					end
+					local along = (elbow:VectorToWorldSpace(d.foreArm[i])).Unit
+					local bend = math.deg(along:Angle((grip - wrist.Position).Unit))
+					expect.truthy(bend < 65, `{kind} {name}: {side} wrist bent by {bend}`)
+				end
+			end
+		end
+	end,
 	["creature feet do not slide while they stand"] = function(expect)
 		for _, style in QUADRUPEDS do
 			for _, speed in { 5, 9, 16, 24 } do

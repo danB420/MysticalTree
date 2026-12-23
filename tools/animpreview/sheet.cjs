@@ -6,7 +6,7 @@ const VIEW = process.env.VIEW || '/tmp/view';
 const [, , json, out, view = 'front', cell = '210'] = process.argv;
 const page = `<!doctype html><body style="margin:0;background:#8b93a0"><script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js","three/addons/":"/node_modules/three/examples/jsm/"}}</script>
 <script type="module">
-import * as T from 'three'; import {FBXLoader} from 'three/addons/loaders/FBXLoader.js';
+import * as T from 'three'; import {ConvexGeometry} from 'three/addons/geometries/ConvexGeometry.js'; import {FBXLoader} from 'three/addons/loaders/FBXLoader.js';
 const data = await (await fetch('/data.json')).json(); const S=${+cell}, view='${view}';
 const cols=Math.max(...data.scenes.map(s=>s.frames.length)), rows=data.scenes.length;
 const r=new T.WebGLRenderer({antialias:true,preserveDrawingBuffer:true}); r.setSize(cols*S,rows*S); document.body.append(r.domElement); r.setScissorTest(true);
@@ -23,7 +23,7 @@ const eye={front:[-7,2.5,-10],side:[-13,1.5,0],back:[6,4,10],left:[13,1.5,0],top
 const eyeR={front:[7,2.5,-10],side:[13,1.5,0]}[view]||eye;
 for(let i=0;i<rows;i++){const sc=data.scenes[i]; const scene=new T.Scene(); scene.background=new T.Color(i%2?'#98a0ad':'#8b93a0'); scene.add(new T.HemisphereLight('#fff','#667',2.2)); const L=new T.DirectionalLight('#fff',2);L.position.set(-3,8,-6);scene.add(L);
  const floor=new T.Mesh(new T.PlaneGeometry(9,9),new T.MeshLambertMaterial({color:'#707a6a'}));floor.rotation.x=-Math.PI/2;floor.position.y=-3.01;scene.add(floor); const grid=new T.GridHelper(80,80,'#4a5245','#5d6757');grid.position.y=-3;scene.add(grid);
- const nodes={}; for(const p in sc.frames[0].parts){const k=p.replace(/^(Left|Right)/,'');const s=data.size[k];const m=new T.Mesh(new T.BoxGeometry(s[0]*(k==='Head'?1:.94),s[1],s[2]*.94),new T.MeshLambertMaterial({color:COL[p]}));m.matrixAutoUpdate=false;scene.add(m);nodes[p]=m;
+ const nodes={}; for(const p in sc.frames[0].parts){const k=p.replace(/^(Left|Right)/,'');const b=data.size[p],s=b.size;const m=new T.Mesh(b.hull?new ConvexGeometry(b.hull.map(v=>new T.Vector3(...v))):new T.BoxGeometry(s[0]*(k==='Head'?1:.85),s[1],s[2]*.85),new T.MeshLambertMaterial({color:COL[p],flatShading:true}));m.matrixAutoUpdate=false;scene.add(m);nodes[p]=m;
   if(p==='Head'){for(const x of [-.25,.25]){const e=new T.Mesh(new T.BoxGeometry(.14,.22,.05),new T.MeshBasicMaterial({color:'#222'}));e.position.set(x,.08,-.61);m.add(e)}}}
  const w=await weapon(sc.kind); w.matrixAutoUpdate=false; scene.add(w); const str=[0,1].map(()=>{const l=new T.Mesh(new T.CylinderGeometry(.03,.03,1),new T.MeshBasicMaterial({color:'#fff'}));scene.add(l);l.visible=false;return l});
  const arrow=new T.Mesh(new T.CylinderGeometry(.05,.05,3.5),new T.MeshBasicMaterial({color:'#ffe08a'}));scene.add(arrow);

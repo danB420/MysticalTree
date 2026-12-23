@@ -295,7 +295,8 @@ function Weapons.equip(player: Player, char: Model)
 	model:SetAttribute("WeaponId", def.id)
 	local handle = model.PrimaryPart or model:FindFirstChildWhichIsA("BasePart", true) :: BasePart
 	-- +Y runs forward out of a hanging hand, so it points up when the forearm is raised
-	model:PivotTo(hand.CFrame * CFrame.new(0, -0.2, 0) * CFrame.Angles(math.rad(-90), 0, 0))
+	local held = CFrame.new(0, -0.2, 0) * CFrame.Angles(math.rad(-90), 0, 0)
+	model:PivotTo(hand.CFrame * held)
 	for _, d in model:GetDescendants() do
 		if d:IsA("BasePart") then
 			prepare(d)
@@ -304,7 +305,14 @@ function Weapons.equip(player: Player, char: Model)
 			end
 		end
 	end
-	weld(hand, handle)
+	-- a plain Weld, because each client turns the weapon a little in the fist (Controllers/WeaponAnim)
+	local grip = Instance.new("Weld")
+	grip.Name = "HandGrip"
+	grip.C0 = held
+	grip.C1 = handle.CFrame:ToObjectSpace(model:GetPivot())
+	grip.Part0 = hand
+	grip.Part1 = handle
+	grip.Parent = handle
 	model.Parent = char
 	char:SetAttribute("WeaponId", def.id)
 end
