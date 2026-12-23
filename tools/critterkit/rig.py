@@ -96,6 +96,8 @@ class Rig:
                 R[n] = R[p] @ q
                 if n in pose.get('aim', {}):  # world direction for the bone
                     R[n] = between(self.t[n] - self.h[n], A(*pose['aim'][n]))
+                elif n in pose.get('rel', {}):  # full rotation as seen from the root bone (wings)
+                    R[n] = R[self.names[0]] @ pose['rel'][n]
                 P[n] = P[p] + R[p] @ (self.h[n] - self.h[p] + mv.get(n, 0))
         return R, P
 
