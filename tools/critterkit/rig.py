@@ -103,8 +103,9 @@ class Rig:
         up, lo, ft, toe = self.legs[l]
         p = self.parent[up]
         S = P[p] + R[p] @ (self.h[up] - self.h[p])
-        tgt, fp, tp, yaw = pose['feet'][l]
-        Rf = rzz(yaw) @ rx(fp)
+        tgt, fp, tp, yaw, *roll = pose['feet'][l]          # optional fifth value: roll, for a lying body
+        roll = ry(roll[0]) if roll else np.eye(3)
+        Rf = rzz(yaw) @ rx(fp) @ roll
         W = A(*tgt) + Rf @ (self.h[ft] - self.h[toe])
         a, b = self.h[lo] - self.h[up], self.h[ft] - self.h[lo]
         la, lb = np.linalg.norm(a), np.linalg.norm(b)
@@ -131,7 +132,7 @@ class Rig:
         R[up], P[up] = frn(u) @ fr(a).T, S
         R[lo], P[lo] = frn(v) @ fr(b).T, E
         R[ft], P[ft] = Rf, W
-        R[toe], P[toe] = rzz(yaw) @ rx(tp), W + Rf @ (self.h[toe] - self.h[ft])
+        R[toe], P[toe] = rzz(yaw) @ rx(tp) @ roll, W + Rf @ (self.h[toe] - self.h[ft])
 
     def children_update(self, R, P, loc, chain):
         for n in chain:
