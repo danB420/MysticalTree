@@ -31,7 +31,6 @@ type Style = VfxArt.Style
 
 local player = Players.LocalPlayer :: Player
 local WHITE = Color3.new(1, 1, 1)
-local BARK = Color3.fromRGB(86, 62, 48)
 local FEET = Vector3.new(0, 2.6, 0) -- root to ground
 local MUZZLE = Vector3.new(0, 1.5, 0) -- shots leave from the chest (same as the server)
 local rng = Random.new()
@@ -123,13 +122,13 @@ end
 
 local LAID = CFrame.Angles(0, 0, math.pi / 2) -- turns a cylinder into a flat disc
 
-local function disc(pos: Vector3, radius: number, color: Color3, transparency: number, life: number): Part
+local function disc(lying: CFrame, radius: number, color: Color3, transparency: number, life: number): Part
 	return Fx.part({
 		color = color,
 		transparency = transparency,
 		shape = Enum.PartType.Cylinder,
 		size = Vector3.new(0.1, radius * 2, radius * 2),
-		cf = CFrame.new(pos) * LAID,
+		cf = lying * LAID,
 		life = life,
 	})
 end
@@ -142,8 +141,9 @@ local function ringMarker(
 	fillColor: Color3?
 )
 	local at = Vector3.new(pos.X, groundY(pos) + 0.12, pos.Z)
-	disc(at, radius, areaColor or TELL_COLOR, 0.55, duration + 0.1)
-	local fill = disc(at + Vector3.new(0, 0.02, 0), 0.1, fillColor or TELL_FILL, 0.3, duration + 0.1)
+	local lying = Fx.lieOn(CFrame.new(at), radius)
+	disc(lying, radius, areaColor or TELL_COLOR, 0.55, duration + 0.1)
+	local fill = disc(lying * CFrame.new(0, 0.02, 0), 0.1, fillColor or TELL_FILL, 0.3, duration + 0.1)
 	Fx.tween(fill, duration, { Size = Vector3.new(0.12, radius * 2, radius * 2) }, Enum.EasingStyle.Linear)
 end
 
@@ -156,26 +156,48 @@ local function laneMarker(
 	areaColor: Color3?,
 	fillColor: Color3?
 )
-	local y = groundY(pos) + 0.12
-	local origin = CFrame.lookAt(Vector3.new(pos.X, y, pos.Z), Vector3.new(pos.X + dir.X, y, pos.Z + dir.Z))
-	Fx.part({
-		color = areaColor or TELL_COLOR,
-		transparency = 0.55,
-		size = Vector3.new(width, 0.1, length),
-		cf = origin * CFrame.new(0, 0, -length / 2),
-		life = duration + 0.1,
-	})
-	local fill = Fx.part({
-		color = fillColor or TELL_FILL,
-		transparency = 0.3,
-		size = Vector3.new(width, 0.12, 0.2),
-		cf = origin * CFrame.new(0, 0.01, -0.1),
-		life = duration + 0.1,
-	})
-	Fx.tween(fill, duration, {
-		Size = Vector3.new(width, 0.12, length),
-		CFrame = origin * CFrame.new(0, 0.01, -length / 2),
-	}, Enum.EasingStyle.Linear)
+	-- laid in pieces, each turned with the ground under it: one long board sinks into a slope
+	local origin = CFrame.lookAt(pos, pos + Vector3.new(dir.X, 0, dir.Z))
+	local pieces = math.clamp(math.ceil(length / 5), 1, 8)
+	local step = length / pieces
+	local function spot(x: number, z: number): Vector3
+		local p = (origin * CFrame.new(x, 0, -z)).Position
+		return Vector3.new(p.X, groundY(p) + 0.12, p.Z)
+	end
+	local near, side = spot(0, 0), width * 0.35
+	for i = 1, pieces do
+		local far = spot(0, i * step)
+		local mid = (i - 0.5) * step
+		local right = spot(side, mid) - spot(-side, mid)
+		if math.abs(right.Y) > side * 1.6 then
+			right = origin.RightVector -- a trunk or a drop, not a slope
+		end
+		local ahead = far - near
+		local cf = CFrame.fromMatrix(near:Lerp(far, 0.5), right.Unit, right:Cross(ahead).Unit)
+		local long = ahead.Magnitude
+		Fx.part({
+			color = areaColor or TELL_COLOR,
+			transparency = 0.55,
+			size = Vector3.new(width, 0.1, long),
+			cf = cf,
+			life = duration + 0.1,
+		})
+		local from = cf * CFrame.new(0, 0.01, long / 2)
+		task.delay(duration * (i - 1) / pieces, function()
+			local fill = Fx.part({
+				color = fillColor or TELL_FILL,
+				transparency = 0.3,
+				size = Vector3.new(width, 0.12, 0.05),
+				cf = from,
+				life = duration * (1 - (i - 1) / pieces) + 0.1,
+			})
+			Fx.tween(fill, duration / pieces, {
+				Size = Vector3.new(width, 0.12, long),
+				CFrame = from * CFrame.new(0, 0, -long / 2),
+			}, Enum.EasingStyle.Linear)
+		end)
+		near = far
+	end
 end
 
 local function impactFx(pos: Vector3, radius: number)
@@ -293,6 +315,29 @@ end
 
 -- Swings --------------------------------------------------------------------------------------------------
 
+-- What the weapon is made of, heard quietly over its own voice: leaves, embers, moonlight. Starter weapons are
+-- plain, so a better weapon also sounds richer.
+local TOUCH: { [string]: string } = {
+	leaf = "leaf",
+	petal = "petal",
+	flare = "light",
+	moon = "moon",
+	spore = "spore",
+	feather = "feather",
+}
+local TONAL: { [string]: boolean } = { petal = true, light = true, moon = true }
+local function touch(w: WeaponDef, pos: Vector3, volume: number, noiseOnly: boolean?)
+	if string.find(w.id, "_starter", 1, true) then
+		return
+	end
+	local style = Vfx.styleOf(w.id)
+	local kind = TOUCH[style.bit] or (if style.falls > 0 then "stone" else "ember")
+	if noiseOnly and TONAL[kind] then
+		return -- a chime on every quick cut would wear out
+	end
+	Fx.sound("touch_" .. kind, pos, volume)
+end
+
 -- A crescent of light in front of the character. Cuts alternate left and right on a falling diagonal; finishers
 -- and heavy blows come down steeply, and the heaviest split the ground.
 local function swingFx(char: Model, combo: number, last: boolean, heavy: boolean)
@@ -312,6 +357,7 @@ local function swingFx(char: Model, combo: number, last: boolean, heavy: boolean
 	if big then
 		Fx.sound("swing_finish", root.Position, volume * 0.75, nil, look.pitch)
 	end
+	touch(w, root.Position, volume * (if big then 1 else 0.7), not big)
 	local leftward = combo % 2 == 1 or heavy
 	local steep = big and w.weaponType ~= "greatsword" and w.weaponType ~= "warstaff"
 	local seconds = look.time * (if heavy then 1.2 else 1)
@@ -363,7 +409,16 @@ end
 
 -- Shots ---------------------------------------------------------------------------------------------------
 
-type ShotLook = { size: Vector3, shape: Enum.PartType, trail: number, life: number, halo: number }
+type ShotLook = {
+	size: Vector3,
+	shape: Enum.PartType,
+	trail: number,
+	life: number,
+	halo: number,
+	prop: VfxArt.Prop?, -- worn instead of the plain shape; it points along its own Y axis
+	scale: number?,
+}
+local AHEAD = CFrame.Angles(-math.pi / 2, 0, 0) -- turns a prop's Y axis into the direction of flight
 local BALL, BLOCK = Enum.PartType.Ball, Enum.PartType.Block
 local SHOTS: { [string]: ShotLook } = {
 	wand = { size = Vector3.new(0.65, 0.65, 0.65), shape = BALL, trail = 0.3, life = 0.16, halo = 2.4 },
@@ -373,7 +428,15 @@ local SHOTS: { [string]: ShotLook } = {
 	greatbow = { size = Vector3.new(0.24, 0.24, 3.6), shape = BLOCK, trail = 0.3, life = 0.24, halo = 1.8 },
 	crossbow = { size = Vector3.new(0.16, 0.16, 1.4), shape = BLOCK, trail = 0.2, life = 0.11, halo = 0 },
 	note = { size = Vector3.new(0.6, 0.6, 0.6), shape = BALL, trail = 0.3, life = 0.35, halo = 1 },
-	blade = { size = Vector3.new(0.12, 0.4, 2), shape = BLOCK, trail = 0.3, life = 0.16, halo = 0 },
+	blade = {
+		size = Vector3.new(0.2, 0.2, 0.2),
+		shape = BLOCK,
+		trail = 0.35,
+		life = 0.16,
+		halo = 0,
+		prop = VfxArt.LightBlade,
+		scale = 0.85,
+	},
 	hornet = { size = Vector3.new(0.35, 0.35, 0.7), shape = BLOCK, trail = 0.18, life = 0.2, halo = 0.8 },
 	star = { size = Vector3.new(1, 1, 1), shape = BLOCK, trail = 0.5, life = 0.22, halo = 3.4 },
 }
@@ -389,15 +452,12 @@ local function flyer(
 	style: Style?
 )
 	local l = SHOTS[look] or SHOTS.wand
-	local s = Fx.streamer(
-		color,
-		Vector3.new(0, l.trail, 0),
-		Vector3.new(0, -l.trail, 0),
-		l.life,
-		CFrame.new(path(0)),
-		l.size,
-		l.shape
-	)
+	local prop = l.prop
+	local across = if prop then Vector3.new(0, 0, l.trail) else Vector3.new(0, l.trail, 0)
+	local s = Fx.streamer(color, across, -across, l.life, CFrame.new(path(0)), l.size, l.shape)
+	if s and prop then
+		Fx.wear(s.part, prop, l.scale or 1)
+	end
 	if s then
 		s.trail.FaceCamera = true
 		local bit = if style then (VfxArt.Tex :: any)[style.bit] else nil
@@ -418,7 +478,7 @@ local function flyer(
 			if (p - prev).Magnitude > 0.02 then
 				facing = CFrame.lookAt(prev, p).Rotation
 			end
-			s.part.CFrame = CFrame.new(p) * facing
+			s.part.CFrame = CFrame.new(p) * (if prop then facing * AHEAD else facing)
 		end
 		prev = p
 		return true
@@ -476,6 +536,7 @@ local function shotFx(
 			nil,
 			if sound then 1 else s.pitch
 		)
+		touch(w, from, quiet * 0.8)
 	end
 end
 
@@ -491,7 +552,9 @@ local function markFx(char: Instance?, w: WeaponDef, from: Vector3, to: Vector3)
 		Vfx.bits(to, style, w.fxColor, 5, 10)
 	end, style)
 	Vfx.muzzle(start, to - start, style, w.fxColor, 2.6)
-	Fx.sound("shoot_spirit", from, if char == player.Character then 1 else 0.6)
+	local quiet = if char == player.Character then 1 else 0.6
+	Fx.sound("shoot_spirit", from, quiet)
+	touch(w, from, quiet * 0.7)
 end
 
 -- Ability input ----------------------------------------------------------------------------------------
@@ -828,21 +891,47 @@ local function spikes(pos: Vector3, color: Color3, count: number, height: number
 		local r = rng:NextNumber(0.1, 0.75) * radius
 		local spot = pos + Vector3.new(math.cos(a) * r, 0, math.sin(a) * r)
 		local h = height * rng:NextNumber(0.7, 1.2)
-		local lean = CFrame.Angles(math.sin(a) * 0.35, a, -math.cos(a) * 0.35)
-		local up = CFrame.new(spot) * lean * CFrame.new(0, h * 0.3, 0)
-		local p = Fx.part({
-			color = BARK:Lerp(color, rng:NextNumber(0.15, 0.55)),
-			size = Vector3.new(0.7, h, 0.7),
-			cf = up * CFrame.new(0, -h, 0),
-			life = 0.95,
-		})
+		local prop = VfxArt.Roots[rng:NextInteger(1, #VfxArt.Roots)]
+		local scale = h / prop.size.Y
+		-- they curl outwards, away from the middle
+		local up = CFrame.new(spot)
+			* CFrame.Angles(0, -a + rng:NextNumber(-0.5, 0.5), rng:NextNumber(-0.2, 0.1))
+		local down = CFrame.new(0, -h * 1.15, 0)
+		local p = Fx.prop(prop, up * down, scale, 1.15)
+		local mesh = p:FindFirstChildOfClass("SpecialMesh")
+		if mesh then
+			mesh.VertexColor = prop.tint:Lerp(Vector3.new(color.R, color.G, color.B), rng:NextNumber(0, 0.25))
+		end
 		local name = p.Name
-		Fx.tween(p, 0.1, { CFrame = up })
-		task.delay(0.45, function()
+		local rest = CFrame.new(prop.at * scale)
+		Fx.tween(p, 0.16, { CFrame = up * rest }, Enum.EasingStyle.Back)
+		task.delay(0.6, function()
 			if Fx.owns(p, name) then
-				Fx.tween(p, 0.45, { CFrame = up * CFrame.new(0, -h, 0) })
+				Fx.tween(p, 0.5, { CFrame = up * down * rest })
 			end
 		end)
+	end
+end
+
+-- One of the forest's trees out of effect parts. The returned function moves and grows it.
+local function treeFx(
+	foot: CFrame,
+	scale: number,
+	life: number,
+	girth: number?
+): (foot: CFrame, scale: number, clear: number) -> ()
+	local parts: { { part: Part, name: string, prop: VfxArt.Prop } } = {}
+	for _, prop in VfxArt.Tree do
+		local p = Fx.prop(prop, foot, scale, life)
+		table.insert(parts, { part = p, name = p.Name, prop = prop })
+	end
+	return function(at, size, clear)
+		for _, t in parts do
+			if Fx.owns(t.part, t.name) then
+				Fx.poseProp(t.part, t.prop, at, size, girth)
+				t.part.Transparency = clear
+			end
+		end
 	end
 end
 
@@ -876,6 +965,10 @@ local function orbitFx(
 			return
 		end
 		s.trail.FaceCamera = true
+		local prop = l.prop
+		if prop then
+			Fx.wear(s.part, prop, l.scale or 1)
+		end
 		Fx.dress(s, color, l.halo)
 		local phase = i / count * math.pi * 2
 		local start = os.clock()
@@ -889,7 +982,8 @@ local function orbitFx(
 			local out = radius * math.min(1, t * 4)
 			local offset =
 				Vector3.new(math.cos(a) * out, height + math.sin(a * 2 + t) * 0.35, math.sin(a) * out)
-			s.part.CFrame = CFrame.new(r.Position + offset) * CFrame.Angles(0, -a, 0)
+			-- blades stand upright and lean into the turn
+			s.part.CFrame = CFrame.new(r.Position + offset) * CFrame.Angles(0, -a, if prop then -0.35 else 0)
 			return true
 		end, function()
 			Fx.endStreamer(s)
@@ -987,33 +1081,18 @@ local function zoneFx(
 			end)
 		end
 	elseif look == "oak" then
-		-- the sapling: a trunk and three blocks of leaves that shoot up
-		local trunk = Fx.part({
-			color = BARK,
-			size = Vector3.new(1, 0.5, 1),
-			cf = CFrame.new(at),
-			life = seconds + 0.2,
-		})
-		Fx.tween(
-			trunk,
-			0.25,
-			{ Size = Vector3.new(1, 8, 1), CFrame = CFrame.new(at + Vector3.new(0, 4, 0)) },
-			Enum.EasingStyle.Back
-		)
-		for i = 1, 3 do
-			local a = i / 3 * math.pi * 2
-			local leaf = Fx.part({
-				color = Color3.fromRGB(110, 150, 84):Lerp(color, 0.35),
-				size = Vector3.new(0.5, 0.5, 0.5),
-				cf = CFrame.new(at + Vector3.new(0, 1, 0)),
-				life = seconds + 0.2,
-			})
-			Fx.tween(leaf, 0.32, {
-				Size = Vector3.new(3.6, 2.6, 3.6),
-				CFrame = CFrame.new(at + Vector3.new(math.cos(a) * 1.5, 7.4 + i * 0.7, math.sin(a) * 1.5))
-					* CFrame.Angles(0.2 * i, a, 0.15),
-			}, Enum.EasingStyle.Back)
-		end
+		-- a young tree shoots up, overshoots a little, stands, and sinks back into the ground
+		local foot = CFrame.new(at) * CFrame.Angles(0, rng:NextNumber(0, math.pi * 2), 0)
+		local full = 13 / VfxArt.TreeHeight
+		local pose = treeFx(foot, full * 0.05, seconds + 0.6)
+		Fx.run(seconds + 0.5, function(a)
+			local t = a * (seconds + 0.5)
+			local grown = math.min(t / 0.4, 1)
+			local size = 1 + 2.4 * (grown - 1) ^ 3 + 1.4 * (grown - 1) ^ 2 -- eases out past its height and back
+			local gone = math.clamp((t - seconds) / 0.5, 0, 1)
+			pose(foot * CFrame.new(0, -9 * gone * gone, 0), full * math.max(size, 0.05), gone)
+			return true
+		end)
 		spikes(at, color, 9, 4.5, radius)
 	end
 	local function finish()
@@ -1059,33 +1138,16 @@ local function boughFx(from: Vector3, to: Vector3, width: number, delay: number,
 		local hinge = CFrame.lookAt(from, from + dir)
 		local lie = math.asin(math.clamp((to.Y - from.Y) / length, -0.6, 0.6))
 		local life = fall + 1.5
-		type Limb = { part: Part, name: string, at: CFrame }
-		local limbs: { Limb } = {}
-		local function limb(c: Color3, size: Vector3, at: CFrame)
-			local p = Fx.part({ color = c, size = size, cf = hinge, transparency = 1, life = life })
-			table.insert(limbs, { part = p, name = p.Name, at = at })
-		end
-		limb(BARK, Vector3.new(width * 0.22, width * 0.22, length), CFrame.new(0, 1, -length / 2))
-		for i = 1, 6 do
-			local side = if i % 2 == 0 then 1 else -1
-			local along = -length * (0.28 + i * 0.115)
-			limb(
-				Color3.fromRGB(98, 142, 90):Lerp(color, 0.3 + 0.05 * i),
-				Vector3.new(width * 0.5, width * 0.34, width * 0.55),
-				CFrame.new(side * width * 0.2, 1.5, along) * CFrame.Angles(0.2 * i, 0.5 * i, 0.1 * side)
-			)
-		end
+		-- a whole tree of the forest, as long as the lane but slender, so that it doesn't hide the fight
+		local size = length / VfxArt.TreeHeight
+		local pose = treeFx(hinge, size * 0.05, life, math.min(1, width / (47 * size)) * 0.62)
 		Fx.run(fall, function(a)
 			local angle = (math.pi / 2) * (1 - a ^ 2.4) + lie * a
-			local cf = hinge * CFrame.Angles(angle, 0, 0)
-			for _, l in limbs do
-				if Fx.owns(l.part, l.name) then
-					l.part.CFrame = cf * l.at
-					l.part.Transparency = 0
-				end
-			end
+			pose(hinge * CFrame.Angles(angle, 0, 0) * AHEAD, size * math.min(1, 0.5 + a * 1.5), 0)
 			return true
 		end, function()
+			local down = hinge * CFrame.Angles(lie, 0, 0) * AHEAD
+			pose(down, size, 0)
 			for i = 1, 4 do
 				local p = from:Lerp(to, i / 4)
 				if i % 2 == 0 then
@@ -1097,11 +1159,10 @@ local function boughFx(from: Vector3, to: Vector3, width: number, delay: number,
 			end
 			shakeNear(from:Lerp(to, 0.5), FxConfig.ShakeHeavy * 2.4, 0.4)
 			task.delay(0.9, function()
-				for _, l in limbs do
-					if Fx.owns(l.part, l.name) then
-						Fx.tween(l.part, 0.55, { Transparency = 1 })
-					end
-				end
+				Fx.run(0.5, function(a)
+					pose(down * CFrame.new(0, 0, 3 * a), size, a)
+					return true
+				end)
 			end)
 		end)
 	end)
@@ -1116,7 +1177,7 @@ local function rayFx(char: Model, range: number, width: number, pitch: number, s
 	local a0, a1 = Instance.new("Attachment"), Instance.new("Attachment")
 	a0.Parent = workspace.Terrain
 	a1.Parent = workspace.Terrain
-	local function ribbon(c: Color3, w: number, transparency: number): Beam
+	local function ribbon(c: Color3, w: number, transparency: number, speed: number): Beam
 		local b = Instance.new("Beam")
 		b.Attachment0 = a0
 		b.Attachment1 = a1
@@ -1124,15 +1185,23 @@ local function rayFx(char: Model, range: number, width: number, pitch: number, s
 		b.LightInfluence = 0
 		b.LightEmission = 0.35
 		b.Segments = 1
+		b.Texture = VfxArt.Tex.fire
+		b.TextureMode = Enum.TextureMode.Static
+		b.TextureLength = w * 4.5
+		b.TextureSpeed = speed
 		b.Color = ColorSequence.new(c)
-		b.Transparency = NumberSequence.new(transparency, transparency + 0.25)
-		b.Width0 = w * 0.5
+		b.Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, transparency),
+			NumberSequenceKeypoint.new(0.85, transparency),
+			NumberSequenceKeypoint.new(1, 1), -- it frays out at the far end
+		})
+		b.Width0 = w * 0.45
 		b.Width1 = w
 		b.Parent = a0
 		return b
 	end
-	local outer = ribbon(color, width * 1.1, 0.45)
-	local core = ribbon(color:Lerp(Color3.fromRGB(255, 235, 190), 0.6), width * 0.4, 0.2)
+	local outer = ribbon(color, width * 1.7, 0.25, 1.6)
+	local core = ribbon(color:Lerp(Color3.fromRGB(255, 235, 190), 0.65), width * 0.75, 0.05, 2.6)
 	local nextSpark = 0
 	Fx.run(seconds, function(alpha)
 		local root = rootOf(char)
@@ -1157,12 +1226,14 @@ local function rayFx(char: Model, range: number, width: number, pitch: number, s
 		a0.WorldPosition = from
 		a1.WorldPosition = tip
 		local heat = 0.75 + 0.5 * alpha + math.sin(os.clock() * 40) * 0.08
-		outer.Width1 = width * 1.1 * heat
-		core.Width1 = width * 0.4 * heat
+		outer.Width1 = width * 1.7 * heat
+		core.Width1 = width * 0.75 * heat
 		local now = os.clock()
 		if now >= nextSpark then
 			nextSpark = now + 0.12
 			Fx.sparks(tip, color, 6, 18)
+			Vfx.flash(from, VfxArt.Tex.impact, color, width * 1.3, 0.16, 0.3)
+			Vfx.flash(tip, VfxArt.Tex.impact, color, width * 1.6, 0.16, 0.3)
 		end
 		return true
 	end, function()
@@ -1185,9 +1256,33 @@ local function orbFx(from: Vector3, to: Vector3, seconds: number, radius: number
 	p.CanTouch = false
 	p.CastShadow = false
 	p.Material = Enum.Material.SmoothPlastic
-	p.Color = color
-	p.Transparency = 0.15
+	-- warm gold, not white: the light around it is what shines
+	local gold = color:Lerp(Color3.fromRGB(255, 172, 58), 0.8)
+	p.Color = gold
+	p.Transparency = 0.04
 	p.Size = Vector3.new(1, 1, 1)
+	for i, tex in { VfxArt.Tex.rays, VfxArt.Tex.rays, VfxArt.Tex.glow } do
+		local e = Instance.new("ParticleEmitter")
+		e.Texture = tex
+		e.Color = ColorSequence.new(if i == 2 then color else gold)
+		e.LightEmission = 0.15
+		e.LightInfluence = 0
+		e.LockedToPart = true
+		e.Speed = NumberRange.new(0)
+		e.ZOffset = -2.4 -- behind the ball
+		e.Size = NumberSequence.new(if i == 1 then 7.6 elseif i == 2 then 6.6 else 9)
+		e.Lifetime = NumberRange.new(1.2)
+		e.Rate = 2.5
+		e.RotSpeed = NumberRange.new(if i == 2 then -26 else 18)
+		e.Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 1),
+			NumberSequenceKeypoint.new(0.35, if i == 3 then 0.85 else 0.6),
+			NumberSequenceKeypoint.new(0.65, if i == 3 then 0.85 else 0.6),
+			NumberSequenceKeypoint.new(1, 1),
+		})
+		e.Parent = p
+		e:Emit(1)
+	end
 	local light = Instance.new("PointLight")
 	light.Color = color
 	light.Range = radius * 2
@@ -1445,6 +1540,11 @@ local function onHit(target: Instance, ev: any, from: Vector3?)
 				nil,
 				if crit then 1.12 else 1
 			)
+			-- and quietly what struck: an edge, a weight, a shaft, a spark of magic
+			local layer = if def and ev.companion ~= true then FxConfig.HitLayer[def.weaponType] else nil
+			if layer then
+				Fx.sound(layer, hitPos, if loud or crit then 1 else 0.75)
+			end
 		end
 		local stop = if loud or crit then FxConfig.HitStopHeavy else FxConfig.HitStop
 		Fx.hitStop(target, stop)

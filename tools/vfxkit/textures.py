@@ -223,3 +223,34 @@ al = arr(img, N, N)
 r, _ = polar(N)
 save("circle", np.maximum(al, 0.16 * step(r, 0.2, 0.97) * (1 - step(r, 0.97, 0.98))))
 print(len(os.listdir(OUT)), "files")
+
+# Channelled fire: three layers of leaning tongues round a hot core. Repeats along its length so it can run
+W, H = 1024, 256
+rr = np.random.default_rng(77)
+fire = np.zeros((H, W), np.float32)
+for count, band, low, high, strength in ((9, 0.34, 0.62, 0.98, 0.38), (12, 0.24, 0.42, 0.66, 0.68), (15, 0.12, 0.2, 0.34, 1.0)):
+    img = canvas(W, H)
+    d = ImageDraw.Draw(img)
+    d.rectangle([0, (0.5 - band / 2) * H * SS, W * SS, (0.5 + band / 2) * H * SS], fill=255)
+    for side in (1, -1):
+        for i in range(count):
+            x = (i + rr.uniform(-0.25, 0.25)) / count
+            long, tall = rr.uniform(1.1, 1.7) / count, rr.uniform(low, high) / 2
+            for wrap in (-1, 0, 1):  # the tongue leans back along the stream (towards u = 1)
+                q = [(x, band / 2 - 0.02), (x + long * 0.35, tall * 0.72), (x + long * 1.25, tall), (x + long * 0.95, band / 2 - 0.02)]
+                d.polygon([((a + wrap) * W * SS, (0.5 + side * b) * H * SS) for a, b in q], fill=255)
+    fire = np.maximum(fire, arr(img, W, H) * strength)
+lengthwise("fire", fire)
+
+# Sun: a ring of pointed rays with nothing in the middle, turned behind the glowing ball
+N = 512
+img = canvas(N, N)
+d = ImageDraw.Draw(img)
+c = N * SS / 2
+for i in range(16):
+    ang = i / 16 * 2 * np.pi
+    long = c * (0.98 if i % 2 == 0 else 0.72)
+    d.polygon([(c + np.cos(ang) * long, c + np.sin(ang) * long)] + [(c + np.cos(ang + s * 0.13) * c * 0.45, c + np.sin(ang + s * 0.13) * c * 0.45) for s in (1, -1)], fill=255)
+r, a = polar(N)
+al = arr(img, N, N) * (1 - 0.55 * step(r, 0.45, 1.0))
+save("rays", np.maximum(al, 0.55 * np.clip(1 - r / 0.8, 0, 1) ** 1.3))

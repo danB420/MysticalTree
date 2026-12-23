@@ -79,12 +79,18 @@ end
 -- Plays a sound key: our sound pack first (SoundPack.Keys), else the older FxConfig.Sounds entry.
 -- `index` picks a clip in order (hatch cracks); otherwise a random clip of the key is used.
 -- `pitchScale` bends it (a dagger and a greatsword share one swing sound).
+local lastPick: { [string]: number } = {}
 function Fx.sound(key: string, pos: Vector3?, volumeScale: number?, index: number?, pitchScale: number?)
 	local bendBy = pitchScale or 1
 	local pk = SoundPack.Keys[key]
 	if pk then
 		local n = #pk.clips
-		local name = pk.clips[if index then (index - 1) % n + 1 else rng:NextInteger(1, n)]
+		local pick = if index then (index - 1) % n + 1 else rng:NextInteger(1, n)
+		if not index and n > 1 and pick == lastPick[key] then
+			pick = pick % n + 1 -- never the same take twice in a row
+		end
+		lastPick[key] = pick
+		local name = pk.clips[pick]
 		local pitch = if pk.pitch then rng:NextNumber(pk.pitch[1], pk.pitch[2]) else 1
 		if Fx.clip(name, pos, pk.volume * (volumeScale or 1), pitch * bendBy) then
 			return
@@ -249,6 +255,46 @@ function Fx.tween(p: Part, seconds: number, props: { [string]: any }, style: Enu
 	end)
 end
 
+-- Parts can wear a model (VfxArt.Prop). The mesh is a child, so the pool takes it off again before the next use.
+local function undress(p: Part)
+	local mesh = p:FindFirstChildOfClass("SpecialMesh")
+	if mesh then
+		mesh:Destroy()
+		p.Material = Enum.Material.SmoothPlastic
+	end
+end
+
+function Fx.wear(p: Part, prop: VfxArt.Prop, scale: number): SpecialMesh
+	local mesh = p:FindFirstChildOfClass("SpecialMesh") or Instance.new("SpecialMesh")
+	mesh.MeshType = Enum.MeshType.FileMesh
+	mesh.MeshId = prop.mesh
+	mesh.TextureId = prop.tex
+	mesh.VertexColor = prop.tint
+	mesh.Scale = prop.size / prop.native * scale
+	mesh.Parent = p
+	p.Material = if prop.neon then Enum.Material.Neon else Enum.Material.Fabric
+	return mesh
+end
+
+-- A pooled part that shows a model. `foot` is where the whole model stands; use Fx.poseProp to move or grow it.
+function Fx.prop(prop: VfxArt.Prop, foot: CFrame, scale: number, life: number): Part
+	local p = Fx.part({ color = Color3.new(1, 1, 1), size = Vector3.one, cf = foot, life = life })
+	Fx.wear(p, prop, scale)
+	Fx.poseProp(p, prop, foot, scale)
+	return p
+end
+
+-- girth: thickness against the height (1 = as modelled).
+function Fx.poseProp(p: Part, prop: VfxArt.Prop, foot: CFrame, scale: number, girth: number?)
+	local wide = scale * (girth or 1)
+	local shape = Vector3.new(wide, scale, wide)
+	local mesh = p:FindFirstChildOfClass("SpecialMesh")
+	if mesh then
+		mesh.Scale = prop.size / prop.native * shape
+	end
+	p.CFrame = foot * CFrame.new(prop.at * shape)
+end
+
 -- A plain effect part from the pool. It goes back by itself after spec.life seconds; never Destroy it.
 function Fx.part(spec: PartSpec): Part
 	local limit = if Fx.reduced() then FxConfig.MaxParts // 2 else FxConfig.MaxParts
@@ -267,6 +313,7 @@ function Fx.part(spec: PartSpec): Part
 	local id = leases
 	lease[part] = id
 	part.Name = `Fx{id}`
+	undress(part)
 	part.Shape = spec.shape or Enum.PartType.Block
 	part.Color = spec.color
 	part.Size = spec.size
@@ -354,6 +401,7 @@ function Fx.streamer(
 		s = { part = part, a0 = a0, a1 = a1, trail = trail, halo = halo, bits = bits }
 	end
 	local st = s :: Streamer
+	undress(st.part)
 	st.trail.Enabled = false
 	st.part.Shape = shape or Enum.PartType.Block
 	st.part.Size = size or Vector3.new(0.1, 0.1, 0.1)
@@ -467,6 +515,20 @@ local function preload()
 			decal:Destroy()
 		end)
 	end
+	-- the models too, or the first roots of a fight come up unseen
+	local props: { VfxArt.Prop } = { VfxArt.LightBlade }
+	table.move(VfxArt.Roots, 1, #VfxArt.Roots, #props + 1, props)
+	table.move(VfxArt.Tree, 1, #VfxArt.Tree, #props + 1, props)
+	for _, prop in props do
+		task.spawn(function()
+			local mesh = Instance.new("SpecialMesh")
+			mesh.MeshType = Enum.MeshType.FileMesh
+			mesh.MeshId = prop.mesh
+			mesh.TextureId = prop.tex
+			ContentProvider:PreloadAsync({ mesh })
+			mesh:Destroy()
+		end)
+	end
 	for _, id in SoundPack.Atlases :: any do -- else the first swing is silent
 		if id ~= 0 then
 			task.spawn(function()
@@ -545,9 +607,9 @@ export type QuadSpec = {
 	follow: (() -> CFrame?)?, -- keeps it under something that moves
 }
 
--- A textured square lying in the world: any size, unlike a particle.
--- How the ground lies under a flat picture: turned with the slope and lifted so that bumps don't swallow it.
-local function lieOn(cf: CFrame, reach: number): CFrame
+-- How the ground lies under a flat picture: turned with the slope, lifted over half of what still sticks out, and
+-- drawn in front of the rest (second result, a Beam.ZOffset), so that hollows and humps don't cut pieces off.
+function Fx.lieOn(cf: CFrame, reach: number): (CFrame, number)
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Exclude
 	local ignore: { Instance } = {}
@@ -568,14 +630,34 @@ local function lieOn(cf: CFrame, reach: number): CFrame
 		-- trunks, rocks and drops don't count
 		return if hit and hit.Normal.Y > 0.6 then hit.Position.Y - at.Y else 0
 	end
-	local d = reach * 0.6
-	local east, west, south, north = height(d, 0), height(-d, 0), height(0, d), height(0, -d)
-	local up = Vector3.new(west - east, 2 * d, north - south).Unit
-	local lift = math.max(0, (east + west + south + north) / 4)
+	local tiltX, tiltZ, mean, top = 0, 0, 0, 0
+	local spots: { Vector3 } = {}
+	for ring = 1, 2 do
+		local d = reach * (if ring == 1 then 0.5 else 0.92)
+		for i = 0, 7 do
+			local a = i / 8 * math.pi * 2
+			local x, z = math.cos(a) * d, math.sin(a) * d
+			local h = height(x, z)
+			table.insert(spots, Vector3.new(x, h, z))
+			tiltX += h * x
+			tiltZ += h * z
+			mean += h / 16
+		end
+	end
+	-- least squares: the plane that fits the sixteen spots best
+	local spread = 4 * reach * reach * (0.5 ^ 2 + 0.92 ^ 2)
+	tiltX /= spread
+	tiltZ /= spread
+	for _, s in spots do
+		top = math.max(top, s.Y - (mean + tiltX * s.X + tiltZ * s.Z))
+	end
+	top = math.max(top, -mean) -- the middle itself is a spot too
+	local up = Vector3.new(-tiltX, 1, -tiltZ).Unit
 	local turn = CFrame.fromMatrix(Vector3.zero, up:Cross(cf.ZVector).Unit, up)
-	return CFrame.new(at + Vector3.new(0, lift, 0)) * turn
+	return CFrame.new(at + Vector3.new(0, mean + top * 0.5, 0)) * turn, math.min(top * 1.6, 5)
 end
 
+-- A textured square lying in the world: any size, unlike a particle.
 function Fx.quad(q: QuadSpec)
 	local r = Fx.ribbon(q.tex, q.emission or 0.35)
 	if not r then
@@ -588,7 +670,9 @@ function Fx.quad(q: QuadSpec)
 	r.beam.ZOffset = math.min(0.6 + widest * 0.05, 2) -- drawn over small bumps in the ground
 	local lying: CFrame? = nil
 	if widest >= 5 and q.cf.UpVector.Y > 0.98 and (not q.follow or q.still) then
-		lying = lieOn(q.cf, widest / 2)
+		local laid, front = Fx.lieOn(q.cf, widest / 2)
+		lying = laid
+		r.beam.ZOffset += front
 	end
 	Fx.run(q.life, function(a)
 		local cf = q.cf

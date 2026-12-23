@@ -26,7 +26,80 @@ VfxArt.Tex = table.freeze({
 	feather = image(83135185636036),
 	moon = image(121522900769810),
 	spore = image(116607824352043), -- soft mote
+	fire = image(84836027126970), -- channelled flames, top to bottom = along the stream; repeats
+	rays = image(92423601080978), -- a sun's rays, empty where the ball sits
 })
+
+-- Models for ability effects (tools/vfxkit/props.py; the tree is one of the forest's own). They are worn by the
+-- pooled effect parts as FileMeshes, which can be swapped while the game runs.
+export type Prop = {
+	mesh: string,
+	tex: string,
+	native: Vector3, -- size of the mesh as uploaded
+	size: Vector3, -- size in studs at scale 1
+	at: Vector3, -- its middle, measured from the foot of the whole model
+	tint: Vector3,
+	neon: boolean?,
+}
+local BARK_TEX, LEAF_TEX = image(135150275185745), image(111555468863760)
+local BARK_TINT = Vector3.new(0.62, 0.42, 0.34) -- the bark tile is painted pale
+local function root(mesh: number, size: Vector3, at: Vector3): Prop
+	return table.freeze({
+		mesh = image(mesh),
+		tex = BARK_TEX,
+		native = size,
+		size = size,
+		at = at,
+		tint = BARK_TINT,
+	})
+end
+
+-- curled roots, growing along +Y and bending towards +X
+VfxArt.Roots = table.freeze({
+	root(134689737548795, Vector3.new(3.263, 5.171, 3.523), Vector3.new(0.38, 2.47, -0.1)),
+	root(100654389645264, Vector3.new(2.749, 4.597, 4.139), Vector3.new(0.33, 2.08, 0.03)),
+	root(109442357259651, Vector3.new(3.061, 5.924, 3.906), Vector3.new(0.08, 2.76, 0.13)),
+})
+
+-- a whole forest tree, 67 studs tall at scale 1
+VfxArt.TreeHeight = 67
+VfxArt.Tree = table.freeze({
+	table.freeze({
+		mesh = image(102292460338532),
+		tex = BARK_TEX,
+		native = Vector3.new(748.989, 1377.194, 667.107),
+		size = Vector3.new(32.914, 60.52, 29.316),
+		at = Vector3.new(0, 30.26, 0),
+		tint = BARK_TINT,
+	}),
+	table.freeze({
+		mesh = image(86538965019392),
+		tex = LEAF_TEX,
+		native = Vector3.new(984.415, 607.869, 997.851),
+		size = Vector3.new(46.862, 28.937, 47.501),
+		at = Vector3.new(3.243, 53.168, -0.127),
+		tint = Vector3.one,
+	}),
+	table.freeze({
+		mesh = image(97438617929519),
+		tex = LEAF_TEX,
+		native = Vector3.new(895.964, 494.712, 917.879),
+		size = Vector3.new(42.672, 23.562, 43.716),
+		at = Vector3.new(4.53, 50.974, 0.323),
+		tint = Vector3.one,
+	}),
+}) :: { Prop }
+
+-- a sword made of light, pointing along +Y
+VfxArt.LightBlade = table.freeze({
+	mesh = image(129439464171651),
+	tex = "",
+	native = Vector3.new(1.24, 3.9, 0.26),
+	size = Vector3.new(1.24, 3.9, 0.26),
+	at = Vector3.zero,
+	tint = Vector3.one,
+	neon = true,
+}) :: Prop
 
 export type Style = {
 	bit: string, -- the little shape it throws (a key of Tex)
