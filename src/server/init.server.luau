@@ -5,6 +5,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Features = require(Shared.Config.Features)
 local Validate = require(Shared.Config.Validate)
 
 -- Refuse to run on broken balance data (odds not summing to 100%, out-of-range values).
@@ -17,7 +18,7 @@ type System = {
 
 local loaded: { [string]: System } = {}
 for _, child in script.Systems:GetChildren() do
-	if child:IsA("ModuleScript") then
+	if child:IsA("ModuleScript") and Features.runs(child.Name) then
 		loaded[child.Name] = (require :: any)(child)
 	end
 end

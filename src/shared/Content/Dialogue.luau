@@ -2,6 +2,8 @@
 -- What Elder Rowan says, the first-hour guidance lines and the short notes for level milestones. Text only.
 -- {attack} {signature} {interact} {bag} {dash} become the player's own controls (keyboard, gamepad or touch).
 
+local Features = require(script.Parent.Parent.Config.Features)
+
 local Dialogue = {}
 
 Dialogue.GuideName = "Elder Rowan"
@@ -139,7 +141,7 @@ Dialogue.Story = {
 			"She is dreaming again. The World Beast has not dreamed since the day she fell asleep. You gave her a reason to.",
 			"The Beast Master is out there still. The Sky Beast still circles, and it knows your name now. "
 				.. "Neither of those is tonight's worry.",
-			"Tonight the forest is safe. The Guardian stands, the lotus open, and the Mother Tree is humming. Listen. "
+			"Tonight the forest is safe. The bear keeps watch, the lotus open, and the Mother Tree is humming. Listen. "
 				.. "That old tune was always their favourite.",
 			"Take this seed. It fell from the highest branch the moment she stirred. "
 				.. "And stay a while, friend of the forest. You are home.",
@@ -147,10 +149,26 @@ Dialogue.Story = {
 	},
 } :: { [string]: StoryTalk }
 
+if not Features.Boss then
+	Dialogue.Story.ms_overgrown = {
+		intro = {
+			"The grove lies at the far eastern edge. The trees there are older than our Mother's youngest roots, and they "
+				.. "gave the Beast Master their word long before they gave it to me.",
+			"Go and stand among them. But go strong, and bring a friend you have raised yourself. "
+				.. "Old trees do not trust empty hands.",
+		},
+		waiting = "Find the Old Grove in the far east, raise a companion to level 5, and reach level 8 yourself.",
+		done = {
+			"They let you in? Then the promise has passed to you. I wondered if I would live to see it.",
+			"The Beast Master stood on that same moss, on the last morning. They could not look away either.",
+		},
+	}
+end
+
 -- After the story: a different line each visit.
 Dialogue.Epilogue = {
 	"Listen to that. Three notes she had not hummed in years.",
-	"The Guardian sent a flower down the river this morning. I put it by the window.",
+	"Somebody sent a flower down the river this morning. I put it by the window.",
 	"The Foxcats have stopped following the trail. They sit at the bridge now. Waiting, like the rest of us, but hopeful.",
 	"She turned over in her sleep last night. Every apple in the forest fell at once. You should have heard the rabbits.",
 }

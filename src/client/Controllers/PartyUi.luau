@@ -139,7 +139,7 @@ local function render()
 	end
 	local note = UiKit.text(
 		footer,
-		"Companions of a party share boss battles and earn a little more side by side.",
+		"Friends in a party earn a little more side by side.",
 		{ size = 13, color = UiKit.Color.dim }
 	)
 	note.Size = UDim2.new(1, -150, 0, 36)

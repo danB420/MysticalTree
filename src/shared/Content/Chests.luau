@@ -2,6 +2,8 @@
 -- Weapon chests. Odds are percentages by rarity and total 100 (Validate). Every rarity a chest can hold is listed,
 -- Secret included, and the shop shows exactly these numbers (Logic/ChestOdds).
 
+local Features = require(script.Parent.Parent.Config.Features)
+
 export type ChestDef = {
 	id: string,
 	name: string,
@@ -34,8 +36,10 @@ local Chests: { [string]: ChestDef } = {
 	},
 	chest_guardian = {
 		id = "chest_guardian",
-		name = "Guardian's Chest",
-		blurb = "Left behind by the Ancient Guardian. Better odds than a Mossy Chest.",
+		name = if Features.Boss then "Guardian's Chest" else "Elder Chest",
+		blurb = if Features.Boss
+			then "Left behind by the Ancient Guardian. Better odds than a Mossy Chest."
+			else "Grown deep among the oldest roots. Better odds than a Mossy Chest.",
 		odds = {
 			Common = 24,
 			Uncommon = 30,

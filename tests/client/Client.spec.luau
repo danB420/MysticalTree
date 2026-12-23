@@ -177,6 +177,9 @@ return function(Harness)
 		end,
 		["the Guardian on screen: F at the gate, bar, every warning, victory, back"] = function(expect)
 			local rt, p = connected()
+			if not rt:shared("Config.Features").Boss then
+				Harness.pending("switched off in Config/Features")
+			end
 			p:act("ChooseClass", "Warrior")
 			local gate = rt.service("CollectionService"):GetTagged("BossGate")[1]
 			p:moveTo(gate.Position + Vector3.new(-4, 0, 0))
@@ -271,6 +274,9 @@ return function(Harness)
 		end,
 		["the hidden cave on screen: F in, F at the chest, F out"] = function(expect)
 			local rt, p = connected()
+			if not rt:shared("Config.Features").Cave then
+				Harness.pending("switched off in Config/Features")
+			end
 			p:act("ChooseClass", "Warrior")
 			local function go(tag)
 				local inst = rt.service("CollectionService"):GetTagged(tag)[1]

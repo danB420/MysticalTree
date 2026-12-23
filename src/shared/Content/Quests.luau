@@ -9,6 +9,8 @@
 --   lifetime = true: deeds from before the quest started count too (bosses, elites)
 -- guide: where the fireflies lead ("station:x", "place:x", "creature:x", "food", "strand", "bridge", "boss").
 
+local Features = require(script.Parent.Parent.Config.Features)
+
 export type Category = "main" | "biome" | "daily"
 export type ObjectiveKind =
 	"kill"
@@ -204,14 +206,19 @@ local MAIN: { QuestDef } = {
 		category = "main",
 		order = 8,
 		title = "What Sorrow Grew",
-		story = "The rune was a warning: do not wake the grove. An Ancient Guardian stands there, wrapped in thorns "
-			.. "that never grew before the Beast Master left. Prepare well before you face it.",
+		story = if Features.Boss
+			then "The rune was a warning: do not wake the grove. An Ancient Guardian stands there, wrapped in thorns "
+				.. "that never grew before the Beast Master left. Prepare well before you face it."
+			else "The rune was a promise: look after her for me. The Beast Master's trail ends in the oldest grove of "
+				.. "the forest. Go there strong, with a friend beside you, and let the old trees see who keeps it now.",
 		objectives = {
 			{
 				kind = "discover",
 				target = "ef_guardians_grove",
 				count = 1,
-				text = "Find the Guardian's Grove in the far east",
+				text = if Features.Boss
+					then "Find the Guardian's Grove in the far east"
+					else "Find the Old Grove in the far east",
 				guide = "place:ef_guardians_grove",
 			},
 			{ kind = "creatureLevel", count = 5, text = "Raise a companion to level 5" },
@@ -247,7 +254,8 @@ local MAIN: { QuestDef } = {
 		category = "main",
 		order = 10,
 		title = "A Stirring in the Roots",
-		story = "When the thorns fell, every leaf of the Mother Tree turned at once. Stand beneath the Soul Strands, "
+		story = (if Features.Boss then "When the thorns fell" else "When you left the grove")
+			.. ", every leaf of the Mother Tree turned at once. Stand beneath the Soul Strands, "
 			.. "lay a hand on the old root, and listen.",
 		objectives = {
 			{
@@ -259,7 +267,7 @@ local MAIN: { QuestDef } = {
 			},
 		},
 		rewards = { xp = 500, gold = 500, rubies = 10, seeds = { "ef_golden_barn_owl" } },
-		requires = "ms_guardian",
+		requires = if Features.Boss then "ms_guardian" else "ms_overgrown",
 		turnIn = "guide",
 	},
 }
@@ -598,6 +606,21 @@ local DAILY: { QuestDef } = {
 		minLevel = 5,
 	},
 }
+
+local function without(list: { QuestDef }, id: string)
+	for i, q in list do
+		if q.id == id then
+			table.remove(list, i)
+			return
+		end
+	end
+end
+if not Features.Boss then
+	without(MAIN, "ms_guardian")
+end
+if not Features.Cave then
+	without(BIOME, "bq_hollow")
+end
 
 local Quests = {}
 Quests.Main = MAIN

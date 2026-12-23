@@ -3,6 +3,8 @@
 -- Pace the numbers aim for: a first chest after 10-15 minutes, a second within 10 more, and by the end of the
 -- first hour a grove that pays for a chest or two on its own.
 
+local Features = require(script.Parent.Features)
+
 local Economy = {}
 
 Economy.StartingGold = 0
@@ -120,8 +122,10 @@ Economy.TravelPlaces = table.freeze({
 	},
 	{
 		id = "ef_guardians_grove",
-		name = "Guardian's Grove",
-		blurb = "The oldest trees, close to the Guardian's gate.",
+		name = if Features.Boss then "Guardian's Grove" else "The Old Grove",
+		blurb = if Features.Boss
+			then "The oldest trees, close to the Guardian's gate."
+			else "The oldest trees, at the far end of the forest.",
 		cost = 40,
 		needsDiscovery = true,
 		at = polar(880, 10),

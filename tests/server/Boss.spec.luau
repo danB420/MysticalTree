@@ -4,6 +4,12 @@
 return function(Harness)
 	local BOSS = "boss_ancient_guardian"
 
+	local function offUnless()
+		if not Harness.server({}):shared("Config.Features").Boss then
+			Harness.pending("switched off in Config/Features")
+		end
+	end
+
 	local function atGate(rt, p)
 		for _, g in rt.service("CollectionService"):GetTagged("BossGate") do
 			local at = g:GetPivot().Position
@@ -86,6 +92,7 @@ return function(Harness)
 
 	return {
 		["a kill pays every participant once"] = function(expect)
+			offUnless()
 			local rt, l, boss = fight(2)
 			local outsider = rt:join("out")
 			kill(rt, boss, l)
@@ -104,6 +111,7 @@ return function(Harness)
 			expect.equal(findBoss(rt), nil, "the boss is still there")
 		end,
 		["the first-kill gift comes once ever"] = function(expect)
+			offUnless()
 			local rt, l, boss = fight(1)
 			local function first()
 				local n = 0
@@ -126,6 +134,7 @@ return function(Harness)
 			expect.equal(rewards(l[1]), 2)
 		end,
 		["entering needs the gate and happens once"] = function(expect)
+			offUnless()
 			local rt = Harness.server({ "Bosses" })
 			Harness.needsRemote(rt, "BossAction")
 			local p = rt:join("dan")
@@ -147,6 +156,7 @@ return function(Harness)
 			expect.equal(n, 1, "bosses")
 		end,
 		["leaving earns nothing and ends an empty fight"] = function(expect)
+			offUnless()
 			local rt, l, boss = fight(1)
 			rt:call(rt:system("Creatures").applyDamage, boss, boss.maxHp * 0.5, l[1].player)
 			l[1]:act("BossAction", "leave")
@@ -156,6 +166,7 @@ return function(Harness)
 			expect.truthy(l[1]:root().Position.Z > -2000, "still in the arena")
 		end,
 		["disconnecting in the arena cleans up"] = function(expect)
+			offUnless()
 			local rt, l = fight(2)
 			l[1]:leave()
 			rt:advance(2)
@@ -165,6 +176,7 @@ return function(Harness)
 			expect.equal(findBoss(rt), nil)
 		end,
 		["a wipe ends the attempt and everybody respawns"] = function(expect)
+			offUnless()
 			local rt, l = fight(2)
 			l[1]:humanoid().Health = 0
 			rt:advance(1)
@@ -178,6 +190,7 @@ return function(Harness)
 			end
 		end,
 		["the Guardian fights back for a minute without errors"] = function(expect)
+			offUnless()
 			local rt, l = fight(2)
 			for _ = 1, 120 do
 				for _, p in l do

@@ -2,6 +2,8 @@
 -- Named places of the Enchanted Forest: what can be discovered, the map's landmarks, and the forest's paths and
 -- waters as lines (same layout as tools/worldgen/EnchantedForest). Used by Discovery, the map and the firefly guide.
 
+local Features = require(script.Parent.Parent.Config.Features)
+
 export type PlaceKind = "subregion" | "secret" | "landmark"
 export type PlaceDef = {
 	id: string,
@@ -46,7 +48,7 @@ Places.List = {
 	},
 	{
 		id = "ef_guardians_grove",
-		name = "Guardian's Grove",
+		name = if Features.Boss then "Guardian's Grove" else "The Old Grove",
 		blurb = "Even the wind walks softly beneath these old branches.",
 		kind = "subregion",
 		centre = polar(930, 5),
@@ -87,6 +89,15 @@ Places.List = {
 		gold = 120,
 	},
 } :: { PlaceDef }
+
+if not Features.Cave then
+	for i, p in Places.List do
+		if p.kind == "secret" then
+			table.remove(Places.List, i)
+			break
+		end
+	end
+end
 
 Places.ById = {} :: { [string]: PlaceDef }
 for _, p in Places.List do

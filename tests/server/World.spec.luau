@@ -92,6 +92,9 @@ return function(Harness)
 		end,
 		["the hidden cave: in, chest once ever, out"] = function(expect)
 			local rt, p = solo("CaveEntrance")
+			if not rt:shared("Config.Features").Cave then
+				Harness.pending("switched off in Config/Features")
+			end
 			if #tagged(rt, "WorldChest") == 0 then
 				Harness.pending("no WorldChest yet")
 			end
