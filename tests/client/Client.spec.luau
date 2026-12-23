@@ -85,8 +85,20 @@ return function(Harness)
 			p:act("ChooseClass", "Ranger")
 			rt:call(rt:system("Progression").addXp, p.player, 5000)
 			rt:advance(2)
+			local body = p.player.Character
 			p:humanoid().Health = 0
-			rt:advance(10)
+			rt:advance(0.6)
+			expect.truthy(rt.workspace:FindFirstChild("RootGrip"), "no roots around the body")
+			local screen = p.player.PlayerGui:FindFirstChild("DeathScreen")
+			rt:advance(1.75)
+			expect.truthy(screen.Enabled, "the screen stays open")
+			expect.truthy(screen.Night.BackgroundTransparency < 0.05, "not black before the respawn")
+			expect.equal(p.player.Character, body, "back before the screen was black")
+			rt:advance(3)
+			expect.truthy(p.player.Character ~= body and p:humanoid().Health > 0, "not back at the tree")
+			expect.equal(screen.Enabled, false, "the screen stays dark")
+			expect.equal(rt.workspace:FindFirstChild("RootGrip"), nil, "the roots stay in the world")
+			rt:advance(6)
 			noWarnings(expect, rt)
 		end,
 		["a hatch from strand to reveal"] = function(expect)
@@ -124,6 +136,29 @@ return function(Harness)
 			do
 				expect.truthy(seen[name], `no title "{name}"`)
 			end
+			noWarnings(expect, rt)
+		end,
+		["wild creatures wear their level on the colour of their zone"] = function(expect)
+			local rt, p = connected()
+			p:act("ChooseClass", "Warrior")
+			Harness.away(p)
+			rt:advance(4)
+			local Zones = rt:shared("Config.Zones")
+			local seen = 0
+			for _, m in rt.service("CollectionService"):GetTagged("Creature") do
+				local bar = m:FindFirstChild("HpBar")
+				if bar then
+					seen += 1
+					local badge = bar:FindFirstChild("Level")
+					expect.truthy(badge, `{m.Name} has no level badge`)
+					expect.equal(badge.BackgroundColor3, Zones.List.blue.color)
+					expect.equal(
+						badge:FindFirstChildOfClass("TextLabel").Text,
+						tostring(m:GetAttribute("Level"))
+					)
+				end
+			end
+			expect.truthy(seen > 0, "no creature with a bar")
 			noWarnings(expect, rt)
 		end,
 		["what you can use gets an outline near you, and loses it when you leave"] = function(expect)

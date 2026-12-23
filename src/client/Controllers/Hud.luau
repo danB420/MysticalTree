@@ -1,7 +1,7 @@
 --!strict
 -- The HUD. Top left: class, level, XP, gold and rubies. Top centre: carried Soul Seeds. Top right: round dock
 -- buttons. Bottom centre: health and the three ability slots (on touch the slots sit in an arc round the right
--- thumb). Also: reward cards, status chips, creature health bars, the trip summary and the fall notice.
+-- thumb). Also: reward cards, status chips, creature health bars and the trip summary.
 -- Kept free for others: quest tracker (top left, y 190 on), boss bar (under the seeds), group frames (top right,
 -- y 128 on), companion portraits (left of the ability slots).
 
@@ -18,9 +18,11 @@ local Shared = ReplicatedStorage.Shared
 local FxConfig = require(Shared.Config.Fx)
 local PlayerConfig = require(Shared.Config.Player)
 local UiArt = require(Shared.Config.UiArt)
+local Zones = require(Shared.Config.Zones)
 local Chests = require(Shared.Content.Chests)
 local Classes = require(Shared.Content.Classes)
 local Foods = require(Shared.Content.Foods)
+local Species = require(Shared.Content.Species)
 local WeaponDefs = require(Shared.Content.Weapons)
 local Net = require(Shared.Net.Net)
 local CombatClient = require(script.Parent.CombatClient)
@@ -659,22 +661,6 @@ local function buildHealth(gui: ScreenGui)
 	pulse.Transparency = 1
 	warn_.Parent = back
 
-	local notice = Instance.new("Frame")
-	notice.BackgroundTransparency = 1
-	notice.AnchorPoint = Vector2.new(0.5, 0.5)
-	notice.Position = UDim2.fromScale(0.5, 0.4)
-	notice.Size = UDim2.fromOffset(560, 90)
-	notice.Visible = false
-	local head = UiKit.text(notice, "You fell", { size = 46, title = true, align = CENTRE, wrap = false })
-	head.Size = UDim2.new(1, 0, 0, 52)
-	local sub = UiKit.text(notice, "The roots carry you home...", { size = 18, align = CENTRE, wrap = false })
-	sub.Position = UDim2.fromOffset(0, 54)
-	for _, l in { head, sub } do
-		l.TextStrokeColor3 = Color.ink
-		l.TextStrokeTransparency = 0.25
-	end
-	notice.Parent = gui
-
 	local low = false
 	RunService.Heartbeat:Connect(function()
 		if low then
@@ -686,7 +672,6 @@ local function buildHealth(gui: ScreenGui)
 		if not hum then
 			return
 		end
-		notice.Visible = false
 		local function update()
 			local f = math.clamp(hum.Health / math.max(1, hum.MaxHealth), 0, 1)
 			set(f, `{UiKit.number(math.ceil(hum.Health))} / {UiKit.number(hum.MaxHealth)}`)
@@ -697,9 +682,6 @@ local function buildHealth(gui: ScreenGui)
 		end
 		hum.HealthChanged:Connect(update)
 		hum:GetPropertyChangedSignal("MaxHealth"):Connect(update)
-		hum.Died:Connect(function()
-			notice.Visible = true
-		end)
 		update()
 	end
 	player.CharacterAdded:Connect(hook)
@@ -711,6 +693,47 @@ end
 -- Creature health bars ---------------------------------------------------------------------------------------------
 
 local TIER_COLOR: { [string]: Color3 } = { Elite = Color.gold }
+
+local BADGE = 38
+
+-- The creature's level on the left of its bar: a number over a small paw, on the colour of its zone (Config/Zones).
+local function levelBadge(gui: BillboardGui, model: Model, tint: Color3)
+	local species = Species[tostring(model:GetAttribute("SpeciesId"))]
+	local zone = Zones.of(if species then species.biome else nil)
+	local disc = Instance.new("Frame")
+	disc.Name = "Level"
+	disc.AnchorPoint = Vector2.new(0, 0.5)
+	disc.Position = UDim2.new(0, 2, 0.5, 0)
+	disc.Size = UDim2.fromOffset(BADGE - 4, BADGE - 4)
+	disc.BackgroundColor3 = zone.color
+	disc.BorderSizePixel = 0
+	disc.ZIndex = 3
+	UiKit.corner(disc, BADGE)
+	UiKit.stroke(disc, tint:Lerp(Color.ink, 0.35), 2)
+	UiKit.shade(disc, 0.62)
+	local paw = UiKit.icon(disc, "creature", BADGE - 8, Color.ink)
+	paw.AnchorPoint = Vector2.new(0.5, 0.5)
+	paw.Position = UDim2.fromScale(0.5, 0.5)
+	paw.ZIndex = 4
+	if paw:IsA("ImageLabel") then
+		paw.ImageColor3 = zone.color:Lerp(Color.ink, 0.35)
+		paw.ImageTransparency = 0.35
+	end
+	local number = UiKit.text(disc, "", { size = 18, bold = true, align = CENTRE, wrap = false })
+	number.Size = UDim2.fromScale(1, 1)
+	number.TextYAlignment = Enum.TextYAlignment.Center
+	number.TextStrokeColor3 = Color.ink
+	number.TextStrokeTransparency = 0
+	number.ZIndex = 5
+	local function show()
+		local level = tonumber(model:GetAttribute("Level"))
+		disc.Visible = level ~= nil
+		number.Text = tostring(level or "")
+	end
+	show()
+	model:GetAttributeChangedSignal("Level"):Connect(show)
+	disc.Parent = gui
+end
 
 local function attachCreatureBar(model: Instance)
 	if not model:IsA("Model") then
@@ -728,28 +751,30 @@ local function attachCreatureBar(model: Instance)
 	end
 	local gui = Instance.new("BillboardGui")
 	gui.Name = "HpBar"
-	gui.Size = UDim2.fromOffset(150, 38)
+	gui.Size = UDim2.fromOffset(186, 40)
 	gui.StudsOffsetWorldSpace = Vector3.new(0, 5.5, 0)
 	gui.MaxDistance = 90
 	gui.Adornee = root
 	local tint = TIER_COLOR[tostring(model:GetAttribute("Tier"))] or Color.parchment
-	local name = UiKit.text(gui, "", { size = 15, bold = true, color = tint, align = CENTRE, wrap = false })
-	name.Size = UDim2.new(1, 0, 0, 19)
+	local name = UiKit.text(gui, tostring(model:GetAttribute("DisplayName") or model.Name), {
+		size = 15,
+		bold = true,
+		color = tint,
+		align = CENTRE,
+		wrap = false,
+	})
+	name.Position = UDim2.fromOffset(BADGE, 0)
+	name.Size = UDim2.new(1, -BADGE, 0, 19)
 	name.TextStrokeColor3 = Color.ink
 	name.TextStrokeTransparency = 0.3
-	local function title()
-		local level = tonumber(model:GetAttribute("Level"))
-		name.Text = tostring(model:GetAttribute("DisplayName") or model.Name)
-			.. if level then `  {level}` else ""
-	end
-	title()
-	model:GetAttributeChangedSignal("Level"):Connect(title)
+	levelBadge(gui, model, tint)
 	local back = Instance.new("Frame")
 	back.BackgroundColor3 = Color3.fromRGB(18, 12, 16)
 	back.BackgroundTransparency = 0.15
 	back.BorderSizePixel = 0
-	back.Position = UDim2.fromOffset(10, 22)
-	back.Size = UDim2.new(1, -20, 0, 9)
+	-- tucked behind the badge, so that both read as one piece
+	back.Position = UDim2.fromOffset(BADGE - 4, 22)
+	back.Size = UDim2.new(1, 4 - BADGE, 0, 9)
 	UiKit.corner(back, 4)
 	UiKit.stroke(back, tint:Lerp(Color.ink, 0.45), 1)
 	back.Parent = gui
