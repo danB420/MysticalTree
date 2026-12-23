@@ -355,7 +355,8 @@ local DAGGER: Set = {
 	run = join(
 		R(-150, -44, 1.3, -168, -14),
 		L(150, -44, 1.3, 168, -14),
-		{ cP = -12, hipP = -6, hipY = -0.16, nP = 6 }
+		-- the elbow out to the side: hanging down it would lie in line with the arm and flip from side to side
+		{ Rk = 1, cP = -12, hipP = -6, hipY = -0.16, nP = 6 }
 	),
 	runWeight = 0.85,
 	combo = {
