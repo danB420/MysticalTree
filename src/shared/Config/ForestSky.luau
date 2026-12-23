@@ -1,6 +1,8 @@
 --!strict
 -- Day and night look of the Enchanted Forest (dan's approved references, 2026-12-22).
 -- Day: pink and lavender sunset sky. Night: navy sky, huge moon, light from the plants.
+-- 2026-12-23, closed leaf roof: Ambient is the light under the leaves, Outdoor and the sun the light in the openings;
+-- the mist is lavender by day like the references and moon blue by night, purple and pink come from the sky and the magic only.
 -- PROVISIONAL numbers; client Controllers/ForestSky blends between the two.
 
 local function id(n: string): string
@@ -17,6 +19,7 @@ export type Mood = {
 	Outdoor: Color3,
 	Shift: Color3,
 	FogDensity: number,
+	FogStart: number, -- studs round the camera without mist
 	FogOffset: number,
 	FogHaze: number,
 	FogGlare: number,
@@ -39,21 +42,22 @@ export type Mood = {
 local ForestSky = {}
 
 ForestSky.Day = {
-	Clock = 7.7,
-	Brightness = 1.6,
+	Clock = 9.4, -- sun about 50 degrees up, so that it reaches the ground through the gaps in the roof
+	Brightness = 1.75,
 	Exposure = 0.3,
-	Ambient = rgb(158, 152, 164),
-	Outdoor = rgb(186, 178, 200),
-	Shift = rgb(48, 22, 14),
-	FogDensity = 0.34,
-	FogOffset = 0.1,
-	FogHaze = 1.4,
+	Ambient = rgb(174, 177, 150),
+	Outdoor = rgb(198, 194, 186),
+	Shift = rgb(50, 34, 12),
+	FogDensity = 0.37,
+	FogStart = 50,
+	FogOffset = 0.18,
+	FogHaze = 1.1,
 	FogGlare = 0.2,
-	FogColor = rgb(152, 138, 216),
-	FogDecay = rgb(104, 98, 192),
+	FogColor = rgb(150, 142, 208),
+	FogDecay = rgb(106, 102, 188),
 	Saturation = -0.1,
 	Contrast = 0.03,
-	Tint = rgb(255, 246, 250),
+	Tint = rgb(255, 251, 244),
 	BloomIntensity = 0.35,
 	BloomThreshold = 1.3,
 	SunRays = 0.04,
@@ -74,17 +78,18 @@ ForestSky.Day = {
 
 ForestSky.Night = {
 	Clock = 7.7,
-	Brightness = 0.9,
+	Brightness = 1,
 	Exposure = 0.35,
-	Ambient = rgb(122, 124, 170),
-	Outdoor = rgb(144, 148, 208),
+	Ambient = rgb(130, 138, 174),
+	Outdoor = rgb(148, 154, 206),
 	Shift = rgb(10, 24, 80),
-	FogDensity = 0.38,
-	FogOffset = 0.1,
+	FogDensity = 0.44,
+	FogStart = 50,
+	FogOffset = 0.18,
 	FogHaze = 1.2,
 	FogGlare = 0,
-	FogColor = rgb(138, 124, 220),
-	FogDecay = rgb(104, 94, 204),
+	FogColor = rgb(120, 128, 206),
+	FogDecay = rgb(88, 98, 188),
 	Saturation = 0,
 	Contrast = 0.05,
 	Tint = rgb(236, 240, 255),
@@ -109,5 +114,39 @@ ForestSky.Night = {
 -- The moon is drawn with the sun disc (dimmed texture): Roblox darkens sky and mist to black once the real sun sets.
 ForestSky.Moon = id("79237687331076")
 ForestSky.MoonAngularSize = 17
+
+-- Added on top of the mood when the camera stands in a real opening (clearing, lake); Controllers/LeafLight measures it.
+ForestSky.Opening = {
+	Radius = 34, -- studs round the camera that are looked at
+	From = 0.35, -- share of open sky at which the opening begins to count
+	Full = 0.85,
+	Seconds = 4, -- how slowly the eye gets used to it
+	Brightness = 0.15,
+	Exposure = 0.05,
+	FogStart = 40,
+}
+
+-- Soft light falling through the gaps of the leaf roof (Controllers/LeafLight).
+ForestSky.Shafts = {
+	Count = 12, -- most shafts at once
+	Range = 170, -- studs from the camera
+	Cell = 32, -- one possible shaft per square of this size
+	Tries = 14, -- spots looked at in each square
+	Gap = 3, -- free radius that a gap needs
+	Rim = 24, -- there must be leaves this far round the gap, otherwise it is a clearing
+	RimLeaves = 5, -- of 8 directions
+	Fill = 0.92, -- how much of its bounding ellipse a crown really covers
+	Lean = 15, -- degrees from vertical, away from the sun
+	Width = NumberRange.new(7, 12),
+	Spread = 1.5, -- the foot is this much wider than the top
+	Layers = { 1, 0.72, 0.46, 0.24 }, -- beams inside each other give a soft edge without a texture
+	Transparency = 0.975, -- of one layer; all four together are about 0.9
+	FadeSeconds = 3,
+	Near = NumberRange.new(5, 20), -- fades out when the camera walks into it
+	Day = rgb(255, 236, 178),
+	Night = rgb(176, 200, 255),
+	DayStrength = 0.75, -- times the colour; over 1 is brighter
+	NightStrength = 0.55,
+}
 
 return ForestSky

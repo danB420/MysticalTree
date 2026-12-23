@@ -258,6 +258,17 @@ local function cliffLift(x: number, z: number): number -- two rock steps behind 
 	end
 	return (18 * smooth(-1, 4, along + curl) + 19 * smooth(15, 20, along + curl)) * fade
 end
+-- trees stand below the rock steps or on the flat top, beside the brook that feeds the falls
+local function cliffSite(x: number, z: number): boolean
+	local lift = cliffLift(x, z)
+	if lift < 24 then
+		return true
+	end
+	local dx, dz = x - FALLS.X, z - FALLS.Z
+	local along = dx * FALLS_DIR.X + dz * FALLS_DIR.Z
+	local across = -dx * FALLS_DIR.Z + dz * FALLS_DIR.X
+	return lift > 34 and along > 30 and (math.abs(across) > 26 or along > 78)
+end
 local function height(x: number, z: number): number
 	local n = math.noise(x / 210, z / 210, 0.37) * 15 + math.noise(x / 85, z / 85, 2.1) * 8
 	local hum = math.abs(math.noise(x / 34, z / 34, 9.3)) * 9 -- mossy hummocks
@@ -502,6 +513,8 @@ local function mushColour(name: string): string?
 	end
 	return nil
 end
+-- leaves that hang under the roof anyway: their shadows cost much and show little
+local LOW = { Hazel = true, Snag = true, Sapling = true, LogA = true, LogB = true, Bush = true }
 local function prepareKit()
 	kit = ServerStorage:FindFirstChild("ForestKit") :: Folder
 	for _, m in kit:GetChildren() do
@@ -513,7 +526,14 @@ local function prepareKit()
 				p.CanCollide = solid
 				p.CanQuery = solid
 				p.CanTouch = false
-				p.CastShadow = not (SMALL[m.Name] or colour or vein or p.Name == "Ridge") or m.Name == "Bush"
+				p.CastShadow = not (
+					SMALL[m.Name]
+					or colour
+					or vein
+					or p.Name == "Ridge"
+					or p.Name == "Under"
+					or (p.Name == "Leaves" and LOW[m.Name])
+				)
 				-- under a SurfaceAppearance the material only sets the gloss: Fabric is matt, plastic shone in grey facets
 				p.Material = if m.Name == "WaterSheet"
 					then Enum.Material.SmoothPlastic
@@ -614,11 +634,11 @@ local function deep(d: number): number
 	return d * 1.6
 end
 local KINDS: { [string]: Kind } = {
-	BroadA = { foot = 13, perch = 66, w = 1, s0 = 0.62, s1 = 1.5, vein = 0.2, eco = always },
-	BroadB = { foot = 14, perch = 82, w = 0.9, s0 = 0.62, s1 = 1.35, vein = 0.2, eco = always },
-	WillowA = { foot = 12, perch = 51, w = 0.95, s0 = 0.75, s1 = 1.6, vein = 0.4, eco = wet },
-	WillowB = { foot = 13, perch = 46.5, w = 0.8, s0 = 0.75, s1 = 1.5, vein = 0.4, eco = wet },
-	WillowGrand = { foot = 21, perch = 72, w = 0.14, s0 = 0.7, s1 = 1.1, vein = 1, eco = wet },
+	BroadA = { foot = 13, perch = 66, w = 0.45, s0 = 0.62, s1 = 1.5, vein = 0.2, eco = always },
+	BroadB = { foot = 14, perch = 82, w = 0.4, s0 = 0.62, s1 = 1.35, vein = 0.2, eco = always },
+	WillowA = { foot = 12, perch = 51, w = 1.5, s0 = 0.75, s1 = 1.6, vein = 0.4, eco = wet },
+	WillowB = { foot = 13, perch = 46.5, w = 1.3, s0 = 0.75, s1 = 1.5, vein = 0.4, eco = wet },
+	WillowGrand = { foot = 21, perch = 72, w = 0.3, s0 = 0.7, s1 = 1.1, vein = 1, eco = wet },
 	AncientTree = { foot = 25, perch = 93, w = 0.1, s0 = 0.62, s1 = 1.35, vein = 1, eco = always },
 	CrookedA = { foot = 12, perch = 41, w = 0.6, s0 = 0.6, s1 = 1.35, vein = 0.25, eco = always },
 	CrookedB = { foot = 15, perch = 68, w = 0.4, s0 = 0.6, s1 = 1.25, vein = 0.3, eco = always },
@@ -628,7 +648,7 @@ local KINDS: { [string]: Kind } = {
 	Oak = { foot = 17, perch = 56, w = 0.2, s0 = 0.65, s1 = 1.25, vein = 0.9, eco = edge },
 	Ash = { foot = 10, perch = 77, w = 0.6, s0 = 0.6, s1 = 1.2, vein = 0.18, eco = always },
 	Hawthorn = { foot = 7, perch = 24, w = 0.7, s0 = 0.7, s1 = 1.35, vein = 0.15, eco = edge },
-	Rowan = { foot = 6, perch = 37, w = 0.55, s0 = 0.65, s1 = 1.25, vein = 0.12, eco = edge },
+	Rowan = { foot = 6, perch = 37, w = 0.4, s0 = 0.65, s1 = 1.25, vein = 0.12, eco = edge },
 	Yew = { foot = 15, perch = 36, w = 0.12, s0 = 0.7, s1 = 1.15, vein = 0.8, eco = deep },
 	Cedar = { foot = 20, perch = 92, w = 0.09, s0 = 0.6, s1 = 1.1, vein = 0.8, eco = deep },
 	Hazel = { foot = 5, perch = 19, w = 0.5, s0 = 0.6, s1 = 1.3, vein = 0, eco = always },
@@ -676,7 +696,8 @@ local function tree(
 	scale: number,
 	gap: number,
 	yaw: number?,
-	lean: number?
+	lean: number?,
+	vein: number?
 ): Model?
 	local k = KINDS[kind]
 	if not k or not kit:FindFirstChild(kind) then
@@ -713,7 +734,7 @@ local function tree(
 		"Trees"
 	)
 	m:SetAttribute("PerchHeight", k.perch * scale)
-	veins(m, k.vein, FORCE[kind])
+	veins(m, vein or k.vein, FORCE[kind])
 	table.insert(trees, { x, z, foot, kind, y, scale, m })
 	return m
 end
@@ -1211,6 +1232,220 @@ function EF.compose(): string
 	return `path arches={#archAt - hidden} hidden arches={hidden} heaps={heaps} logs={logs}+{small} stumps={stumps}`
 end
 
+-- The roof ---------------------------------------------------------------------------------------------------
+-- Old tall trees close the forest overhead. They are placed by the sky they cover, not by the ground they take:
+-- a coarse grid remembers how much crown hangs over each spot, and a new giant only grows where enough open sky is
+-- left. Few trunks therefore carry a roof with irregular gaps, and the ground stays free to walk.
+-- crown = crown radius, w = how common, s0..s1 = scale (most stand 80 to 150 studs tall)
+local ROOF: { [string]: { crown: number, w: number, s0: number, s1: number } } = {
+	Ash = { crown = 24, w = 1, s0 = 1.25, s1 = 2.0 },
+	Twin = { crown = 25, w = 0.9, s0 = 1.25, s1 = 1.95 },
+	BroadA = { crown = 21, w = 0.3, s0 = 1.3, s1 = 1.95 },
+	BroadB = { crown = 22, w = 0.3, s0 = 1.15, s1 = 1.8 },
+	Stilt = { crown = 34, w = 0.3, s0 = 0.95, s1 = 1.35 },
+	Oak = { crown = 36, w = 0.4, s0 = 1.2, s1 = 1.7 },
+	AncientTree = { crown = 35, w = 0.12, s0 = 1.0, s1 = 1.4 },
+	Cedar = { crown = 26, w = 0.12, s0 = 1.0, s1 = 1.3 },
+	Rowan = { crown = 16.5, w = 0.2, s0 = 1.6, s1 = 2.3 }, -- lower than the rest: a second storey
+}
+local CROWN: { [string]: number } = { -- the other kinds that already shade something
+	WillowA = 21,
+	WillowB = 21,
+	WillowGrand = 33,
+	CrookedA = 18,
+	CrookedB = 23,
+	Yew = 25,
+}
+local ROOF_MAX, HEDGE_MAX = 320, 110
+local HOLE = 0.3 -- share of new sky a tree must cover to be worth it when the last holes are closed
+local SKY = 8 -- grid cell
+local cover: { [number]: number } = {} -- crowns over each cell
+local function eachCell(x: number, z: number, r: number, visit: (number, number, number) -> ())
+	for cx = (x - r) // SKY, (x + r) // SKY do
+		for cz = (z - r) // SKY, (z + r) // SKY do
+			local px, pz = (cx + 0.5) * SKY, (cz + 0.5) * SKY
+			if (px - x) ^ 2 + (pz - z) ^ 2 < r * r then
+				visit(cx * 4096 + cz, px, pz)
+			end
+		end
+	end
+end
+local function shade(kind: string, x: number, z: number, s: number)
+	local c = if ROOF[kind] then ROOF[kind].crown else CROWN[kind]
+	if c then
+		eachCell(x, z, c * s * 0.94, function(k)
+			cover[k] = (cover[k] or 0) + 1
+		end)
+	end
+end
+-- how much roof a place wants, 0..1: only the lake and the hearts of the bigger clearings stay open
+local function roofWish(x: number, z: number): number
+	if edgeIn(x, z) < -8 then
+		return 0
+	end
+	return (1 - smooth(0.45, 0.85, open(x, z))) * smooth(-16, 4, bigLake(x, z))
+end
+local function canopy(): number
+	table.clear(cover)
+	for _, t in trees do -- the landmarks are standing already
+		shade(t[4], t[1], t[2], t[6])
+	end
+	local names: { string } = {}
+	for name in ROOF do
+		if kit:FindFirstChild(name) then
+			table.insert(names, name)
+		end
+	end
+	table.sort(names)
+	local n = 0
+	local function grow(x: number, z: number, need: number, gap: number, only: string?): string?
+		local total, w = 0, {}
+		for i, name in names do -- wandering groves again, but every kind may turn up anywhere
+			w[i] = ROOF[name].w * math.exp(2.4 * math.noise(x / 120, z / 120, 70 + i * 5.17))
+			total += w[i]
+		end
+		local roll = RNG:NextNumber() * total
+		local kind = names[1]
+		for i, v in w do
+			roll -= v
+			if roll <= 0 then
+				kind = names[i]
+				break
+			end
+		end
+		kind = only or kind
+		local k = ROOF[kind]
+		local s = k.s0 + (k.s1 - k.s0) * RNG:NextNumber() ^ 1.3
+		local want, all = 0, 0
+		eachCell(x, z, k.crown * s, function(c, px, pz)
+			all += 1
+			if not cover[c] then
+				want += roofWish(px, pz)
+			end
+		end)
+		if want < need * all or not tree(kind, x, z, s, gap, nil, RNG:NextNumber(0, 0.05), 0.16) then
+			return nil
+		end
+		shade(kind, x, z, s)
+		n += 1
+		return kind
+	end
+	-- three rounds: the first giants stand free, the later ones squeeze into the gaps that are left
+	for round, tries in { 2200, 5000, 14000 } do
+		for _ = 1, tries do
+			if n >= ROOF_MAX then
+				break
+			end
+			local x, z = randWedge()
+			local e = edgeIn(x, z)
+			if e > 8 and x * x + z * z > (R_IN + 26) ^ 2 and cliffSite(x, z) then
+				local d = density(x, z)
+				-- close woods overlap their crowns, thin woods leave gaps
+				local need = (if round == 1 then 0.8 elseif round == 2 then 0.58 else 0.42)
+					- 0.2 * d * RNG:NextNumber()
+					- (if pathDist(x, z) < 42 then 0.3 else 0) -- branches reach over the paths
+				local kind = grow(x, z, need, 2 + 8 * RNG:NextNumber() * (1 - d))
+				if kind and d > 0.4 and RNG:NextNumber() < 0.22 then -- a twin giant close by
+					local a, r = RNG:NextNumber(0, 6.283), RNG:NextNumber(24, 44)
+					grow(x + math.cos(a) * r, z + math.sin(a) * r, 0.25, 0, kind)
+				end
+			end
+		end
+	end
+	-- last round: look for the holes that are left, first over the paths, and grow the nearest tree that covers them
+	for _, near in { 40, 1e9 } do
+		for cx = R_IN // SKY + 4, R_OUT // SKY do
+			for cz = -cx, cx do
+				local px, pz = (cx + 0.5) * SKY, (cz + 0.5) * SKY
+				local function bare(dx: number, dz: number): boolean
+					return cover[(cx + dx) * 4096 + cz + dz] == nil
+				end
+				if
+					edgeIn(px, pz) > 20
+					and pathDist(px, pz) < near
+					and bare(0, 0)
+					and bare(1, 0)
+					and bare(-1, 0)
+					and bare(0, 1)
+					and bare(0, -1)
+					and roofWish(px, pz) > 0.7
+				then
+					for try = 1, 30 do
+						local a, r = RNG:NextNumber(0, 6.283), RNG:NextNumber(6, 14 + try)
+						local x, z = px + math.cos(a) * r, pz + math.sin(a) * r
+						if edgeIn(x, z) > 8 and cliffSite(x, z) and grow(x, z, HOLE, 1) then
+							break
+						end
+					end
+				end
+			end
+		end
+	end
+	return n
+end
+
+-- The border: trees that carry leaves down to the ground, on the crest of the ridge and on its inner slope, so the
+-- forest does not end in bare trunks with sky between them
+local HEDGE: { [string]: { number } } = { -- { how common, scale from, to, leaf radius }
+	Cedar = { 0.5, 0.6, 1.0, 26 },
+	Yew = { 0.5, 0.8, 1.25, 25 },
+	Hawthorn = { 1, 1.0, 1.7, 15 },
+	Rowan = { 0.6, 0.8, 1.4, 17 },
+	WillowA = { 0.3, 0.8, 1.3, 21 },
+	CrookedA = { 0.7, 0.9, 1.4, 18 },
+	Oak = { 0.4, 0.6, 0.95, 36 },
+	Hazel = { 0.7, 1.0, 1.6, 12 },
+}
+local function hedge(): number
+	local names: { string } = {}
+	for name in HEDGE do
+		if kit:FindFirstChild(name) then
+			table.insert(names, name)
+		end
+	end
+	table.sort(names)
+	local low: { [number]: boolean } = {}
+	local n = 0
+	for _ = 1, 6000 do
+		if n >= HEDGE_MAX then
+			break
+		end
+		local a = RNG:NextNumber(-HALF - 4, HALF + 4)
+		local p = polar(
+			if RNG:NextNumber() < 0.5
+				then RNG:NextNumber(R_OUT - 40, R_OUT + 20)
+				else RNG:NextNumber(R_IN + 40, R_OUT),
+			a
+		)
+		local x, z = p.X, p.Z
+		local e = edgeIn(x, z)
+		if e > -18 and e < 30 and cliffSite(x, z) then
+			local kind = names[RNG:NextInteger(1, #names)]
+			local h = HEDGE[kind]
+			if RNG:NextNumber() < h[1] then
+				local s = RNG:NextNumber(h[2], h[3])
+				local new, all = 0, 0
+				eachCell(x, z, h[4] * s, function(c)
+					all += 1
+					if not low[c] then
+						new += 1
+					end
+				end)
+				if
+					new >= all * RNG:NextNumber(0.45, 0.95)
+					and tree(kind, x, z, s, 0, nil, RNG:NextNumber(0, 0.08), 0.12)
+				then
+					n += 1
+					eachCell(x, z, h[4] * s, function(c)
+						low[c] = true
+					end)
+				end
+			end
+		end
+	end
+	return n
+end
+
 -- The woods: each kind has its own wandering groves and likes; stands close up, thin out and stop, single trees stay
 function EF.trees(): string
 	local names: { string } = {}
@@ -1220,12 +1455,18 @@ function EF.trees(): string
 		end
 	end
 	table.sort(names)
+	local roof = canopy()
+	local rim = hedge()
 	local function pick(x: number, z: number): string
 		local d, m = density(x, z), moisture(x, z)
+		local shaded = cover[(x // SKY) * 4096 + z // SKY] ~= nil
 		local total, w = 0, {}
 		for i, name in names do
 			local k = KINDS[name]
 			local v = k.w * k.eco(d, m) * math.exp(3.4 * math.noise(x / 105, z / 105, 40 + i * 7.31))
+			if shaded and k.foot >= 12 and string.sub(name, 1, 6) ~= "Willow" then -- under the roof mostly small trees
+				v *= 0.1
+			end
 			w[i] = v
 			total += v
 		end
@@ -1240,19 +1481,19 @@ function EF.trees(): string
 	end
 	local n = 0
 	for _ = 1, 24000 do
-		if n >= 455 then
+		if n >= 240 then
 			break
 		end
 		local x, z = randWedge()
 		local e = edgeIn(x, z)
 		local d = density(x, z)
-		if e > 6 and cliffLift(x, z) < 24 and RNG:NextNumber() < (if e < 80 then 1 else 0.02 + d ^ 1.5) then
+		if e > 6 and cliffSite(x, z) and RNG:NextNumber() < (if e < 45 then 1 else 0.02 + d ^ 1.5) then
 			local kind = pick(x, z)
 			local k = KINDS[kind]
 			-- many middling trees, some saplings, now and then a giant
 			local t = RNG:NextNumber()
 			local s = k.s0 + (k.s1 - k.s0) * (if RNG:NextNumber() < 0.25 then t else t * t)
-			local gap = if e < 80 then 4 else (1.5 + 17 * (1 - d) ^ 1.4) * RNG:NextNumber(0.3, 1.5)
+			local gap = if e < 45 then 5 else (1.5 + 17 * (1 - d) ^ 1.4) * RNG:NextNumber(0.3, 1.5)
 			local lean = if RNG:NextNumber() < 0.18
 				then RNG:NextNumber(0.07, 0.2)
 				else RNG:NextNumber(0, 0.05)
@@ -1283,7 +1524,7 @@ function EF.trees(): string
 	-- root tangles creep out from some of the bigger trunks
 	local loops = 0
 	for _, t in trees do
-		if t[3] > 9 and RNG:NextNumber() < 0.5 then
+		if t[3] > 9 and RNG:NextNumber() < 0.12 then
 			local a = RNG:NextNumber(0, 6.283)
 			local s = RNG:NextNumber(0.5, 1.1)
 			local d = t[3] * 0.8 + 9 * s
@@ -1296,7 +1537,7 @@ function EF.trees(): string
 	for _, t in trees do
 		by[t[4]] = (by[t[4]] or 0) + 1
 	end
-	local s = `{#trees} tangles={loops}`
+	local s = `{#trees} roof={roof} rim={rim} tangles={loops}`
 	for k, v in by do
 		s ..= ` {k}={v}`
 	end
@@ -2128,6 +2369,106 @@ function EF.ambience()
 	end
 end
 
+-- Willows round the lake (dan 2026-12-23: "willow trees like water right?"): a few big ones and some small, now two
+-- together, now a long gap, leaning over the water. Runs last, also on a finished forest: it takes out the trees and
+-- plants that stand in the way, keeps clear of paths, spawn points and the fairies' circles, and has its own random row.
+function EF.shoreWillows(): string
+	local world = workspace:FindFirstChild("World") :: Folder
+	root = world:FindFirstChild("EnchantedForest") :: Folder
+	for _, f in root:GetChildren() do
+		folders[f.Name] = f :: Folder
+	end
+	kit = ServerStorage:FindFirstChild("ForestKit") :: Folder
+	prepareKit()
+	local keep: { Vector3 } = {}
+	for _, s in require(game:GetService("ReplicatedStorage").Shared.Content.SpawnPools) :: any do
+		table.insert(keep, Vector3.new(s.x, 12, s.z))
+	end
+	for _, p in into("RitualSpots"):GetChildren() do
+		local at = (p :: BasePart).Position
+		table.insert(keep, Vector3.new(at.X, 12, at.Z))
+	end
+	local old: { Vector3 } = {}
+	for _, m in into("Trees"):GetChildren() do
+		if string.sub(m.Name, 1, 6) == "Willow" then
+			local at = (m :: Model):GetPivot().Position
+			table.insert(old, Vector3.new(at.X, 0, at.Z))
+		end
+	end
+	local rng = Random.new(77)
+	local out, cut, a, i = {}, 0, 0.3, 0
+	while a < 6.4 do
+		i += 1
+		local kind = if i % 4 == 1
+			then "WillowGrand"
+			elseif rng:NextNumber() < 0.55 then "WillowA"
+			else "WillowB"
+		local size = if kind == "WillowGrand" then rng:NextNumber(0.85, 1.1) else rng:NextNumber(0.9, 1.65)
+		local done = false
+		for try = 1, 40 do
+			local s = size * (1 - try * 0.008)
+			local foot = KINDS[kind].foot * s
+			local b = a + rng:NextNumber(-0.14, 0.14)
+			local want = foot * 0.42 + rng:NextNumber(0, 5)
+			local r = 40
+			while r < 220 and bigLake(LAKE.X + math.cos(b) * r, LAKE.Z + math.sin(b) * r) < want do
+				r += 1
+			end
+			local x, z = LAKE.X + math.cos(b) * r, LAKE.Z + math.sin(b) * r
+			local fits = pathDist(x, z) > foot * 0.8 + 5 and streamDist(x, z) > foot * 0.5 + 9
+			for _, q in keep do
+				fits = fits and flatDist(x, z, q) > q.Y + foot * 0.5
+			end
+			for _, q in old do
+				fits = fits and flatDist(x, z, q) > foot * 0.5 + 12
+			end
+			local g = ground(x, z)
+			local low = g.Y
+			for k = 0, 5 do
+				local q = ground(x + math.cos(k * 1.05) * foot * 0.6, z + math.sin(k * 1.05) * foot * 0.6)
+				low = math.min(low, q.Y)
+			end
+			if fits and g.Y - low < foot * 0.45 + 1 then
+				for _, f in { "Trees", "Greens", "Flowers", "Mushrooms", "Rocks", "Wood", "Lights" } do
+					for _, m in into(f):GetChildren() do
+						local at = if m:IsA("Model")
+							then m:GetPivot().Position
+							elseif m:IsA("BasePart") then m.Position
+							else nil
+						local big = KINDS[m.Name]
+						local gap = foot * 0.5
+							+ (if big and f == "Trees" then big.foot * (m :: Model):GetScale() * 0.5 else 0)
+						if at and flatDist(x, z, at) < gap then
+							m:Destroy()
+							cut += if f == "Trees" then 1 else 0
+						end
+					end
+				end
+				local toward = math.atan2(z - LAKE.Z, LAKE.X - x) -- its +X, the way it leans, to the water
+				local m = place(
+					kind,
+					CFrame.new(x, math.max(low, g.Y - 3.2 * s), z)
+						* CFrame.Angles(0, toward + rng:NextNumber(-0.5, 0.5), 0),
+					s,
+					"Trees"
+				)
+				m:SetAttribute("PerchHeight", KINDS[kind].perch * s)
+				m:SetAttribute(
+					"Veins",
+					(if kind == "WillowGrand" then 0.95 else 0.65) * rng:NextNumber(0.75, 1.1)
+				)
+				table.insert(old, Vector3.new(x, 0, z))
+				table.insert(out, `{kind} {math.round(math.deg(b))} x{math.round(s * 100) / 100}`)
+				done = true
+				break
+			end
+		end
+		-- two or three close together, then a stretch without
+		a += if done and rng:NextNumber() < 0.4 then rng:NextNumber(0.24, 0.34) else rng:NextNumber(0.5, 0.95)
+	end
+	return `willows {#out} (took out {cut} trees): {table.concat(out, ", ")}`
+end
+
 function EF.build(progress: ((string) -> ())?)
 	local say = progress or function() end
 	local world = workspace:FindFirstChild("World") :: Folder
@@ -2160,6 +2501,7 @@ function EF.build(progress: ((string) -> ())?)
 	say("floor")
 	local c = EF.floor()
 	EF.ambience()
+	say(EF.shoreWillows())
 	local s = ""
 	for k, v in c do
 		s ..= ` {k}={v}`
