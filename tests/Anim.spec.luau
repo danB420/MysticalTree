@@ -4,6 +4,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Anim = ReplicatedStorage:WaitForChild("Shared").Anim
 local CreatureMotion = require(Anim.CreatureMotion)
 
+local PlayerAnimator = require(Anim.PlayerAnimator)
 local PlayerRig = require(Anim.PlayerRig)
 local Pose = require(Anim.Pose)
 local WeaponSets = require(Anim.WeaponSets)
@@ -24,6 +25,18 @@ local BODY: any = {
 	names = { LegFL = true, LegFR = true, LegHL = true, LegHR = true },
 	legs = LEGS,
 }
+-- A broad avatar with short arms and big hands, on which arms went wrong before.
+local function broadAvatar(): any
+	local v = Vector3.new
+	local d: any = table.clone(PlayerRig.Standard)
+	d.shoulder = { v(-0.91, 0.5, 0), v(0.91, 0.5, 0) }
+	d.upperArm = { v(-0.2, -0.66, 0), v(0.2, -0.66, 0) }
+	d.foreArm = { v(0, -0.57, 0), v(0, -0.57, 0) }
+	d.handGrip = { v(0, -0.63, 0), v(0, -0.63, 0) }
+	d.torso = v(0.9, 0.88, 0.55)
+	d.armScale = 0.96
+	return d
+end
 local QUADRUPEDS = { "deer", "stagling", "foxcat", "squirrel", "rabbit", "bear" }
 local DT = 1 / 60
 
@@ -61,15 +74,7 @@ return {
 		end
 	end,
 	["arms stay out of the body and wrists bend like wrists, with every weapon"] = function(expect)
-		-- a broad avatar with short arms and big hands, on which this went wrong before
-		local d: any = table.clone(PlayerRig.Standard)
-		local v = Vector3.new
-		d.shoulder = { v(-0.91, 0.5, 0), v(0.91, 0.5, 0) }
-		d.upperArm = { v(-0.2, -0.66, 0), v(0.2, -0.66, 0) }
-		d.foreArm = { v(0, -0.57, 0), v(0, -0.57, 0) }
-		d.handGrip = { v(0, -0.63, 0), v(0, -0.63, 0) }
-		d.torso = v(0.9, 0.88, 0.55)
-		d.armScale = 0.96
+		local d = broadAvatar()
 		for kind, set in WeaponSets.Sets or WeaponSets.sets do
 			local poses: { [string]: any } = { idle = set.idle }
 			poses.run = table.clone(set.idle)
@@ -104,6 +109,28 @@ return {
 					local along = (elbow:VectorToWorldSpace(d.foreArm[i])).Unit
 					local bend = math.deg(along:Angle((grip - wrist.Position).Unit))
 					expect.truthy(bend < 65, `{kind} {name}: {side} wrist bent by {bend}`)
+				end
+			end
+		end
+	end,
+	["the dagger arm does not flip over while running"] = function(expect)
+		local d = broadAvatar()
+		for _, way in
+			{ Vector3.new(0, 0, 7), Vector3.new(0, 0, 16), Vector3.new(0, 0, 23), Vector3.new(14, 0, 0) }
+		do
+			local a = PlayerAnimator.new(3)
+			PlayerAnimator.setWeapon(a, "dagger")
+			local i = { right = way.X, forward = way.Z, up = 0, yawRate = 0, grounded = true }
+			local last: CFrame? = nil
+			for n = 1, 150 do
+				local out: any = PlayerRig.solve(d, PlayerAnimator.update(a, i, DT), {})
+				if n > 60 then -- settled into the run
+					if last then
+						local _, turned = last:ToObjectSpace(out.RightShoulder):ToAxisAngle()
+						turned = math.deg(math.abs(turned))
+						expect.truthy(turned < 25, `at {way}: the arm turns {turned} degrees in a frame`)
+					end
+					last = out.RightShoulder
 				end
 			end
 		end

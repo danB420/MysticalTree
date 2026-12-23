@@ -1,6 +1,6 @@
 -- lune run tools/animpreview/player.luau <out.json> <scene> ...
 -- Plays scenes with the real animation code on a standard R15 body and writes where every part is, frame by frame.
--- A scene: type:what[:variant]  (what = idle run sprint walk back strafe jump dash turn combo heavy hold sig=<Kind>)
+-- A scene: type:what[:variant]  (what = idle run sprint walk back strafe start jump dash turn combo heavy hold sig=<Kind>)
 local fs = require("@lune/fs")
 local process = require("@lune/process")
 local serde = require("@lune/serde")
@@ -200,6 +200,10 @@ for n = 2, #args do
 				Motion.dash(a.mind, tonumber(parts[3]) or 0, if tonumber(parts[3] or "") then 0 else 1)
 			end,
 		})
+	elseif what == "start" then -- from standing into a run and back
+		len = 1.6
+		table.insert(events, { t = 0.2, f = function() input.forward = 16 end })
+		table.insert(events, { t = 1, f = function() input.forward = 0 end })
 	elseif what == "turn" then
 		len = 1
 		input.yawRate = 4
@@ -216,6 +220,7 @@ for n = 2, #args do
 		tick()
 	end
 	local t, shot = 0, 0
+	local last, worst = nil, {} -- largest turn (degrees) in 1/60 s, to find twitching
 	local track = {}
 	while t <= len + 1e-6 do
 		for _, e in events do
@@ -232,6 +237,17 @@ for n = 2, #args do
 		end
 		tick()
 		local out = Rig.solve(D, a.pose, {})
+		if process.env.CHECK then
+			local b = bodies(out)
+			b.Weapon = (if set.string then b.LeftHand else b.RightHand) * out.Grip
+			if last then
+				for _, k in { "LeftUpperArm", "LeftLowerArm", "LeftHand", "RightUpperArm", "RightLowerArm", "RightHand", "Weapon" } do
+					local _, angle = (last[k]:Inverse() * b[k]):ToAxisAngle()
+					worst[k] = math.max(worst[k] or 0, math.deg(math.abs(angle)) * 2)
+				end
+			end
+			last = b
+		end
 		if t >= shot * len / (count - 1) - 1e-6 then
 			local b = bodies(out)
 			local c = check(b)
@@ -257,7 +273,7 @@ for n = 2, #args do
 	end
 	table.insert(
 		scenes,
-		{ name = args[n], kind = kind, frames = frames, rest = if set.string then set.string.rest else nil }
+		{ name = args[n], kind = kind, frames = frames, worst = worst, rest = if set.string then set.string.rest else nil }
 	)
 end
 if process.env.CHECK then
@@ -265,6 +281,9 @@ if process.env.CHECK then
 		local m = { Left = { 0, 0 }, Right = { 0, 0 } }
 		for _, f in sc.frames do for s, v in f.check do m[s] = { math.max(m[s][1], v[1]), math.max(m[s][2], v[2]) } end end
 		print(string.format("%-26s left: %.2f in body, wrist %3.0f   right: %.2f in body, wrist %3.0f", sc.name, m.Left[1], m.Left[2], m.Right[1], m.Right[2]))
+		local w = sc.worst
+		print(string.format("%-26s turn per frame  left: arm %3.0f fore %3.0f hand %3.0f   right: arm %3.0f fore %3.0f hand %3.0f   weapon %3.0f", "", w.LeftUpperArm, w.LeftLowerArm, w.LeftHand, w.RightUpperArm, w.RightLowerArm, w.RightHand, w.Weapon))
+		sc.worst = nil
 	end
 end
 fs.writeFile(args[1], serde.encode("json", { size = SIZE, scenes = scenes }))
