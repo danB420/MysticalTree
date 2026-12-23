@@ -321,9 +321,10 @@ local function victory(f: Fight)
 	end
 	husk:SetAttribute("AgentId", nil)
 	husk:SetAttribute("HP", 0)
-	husk:SetAttribute("Horn", nil)
+	husk:SetAttribute("Heart", nil)
 	husk:SetAttribute("Open", false)
 	husk:SetAttribute("Attack", nil)
+	husk:SetAttribute("Move", nil)
 	husk:SetAttribute("State", "Dead")
 	husk.Parent = model.Parent
 	model.Parent = nil
@@ -536,7 +537,7 @@ local function spawnBoss(
 		target = nil,
 		targetUntil = 0,
 		openUntil = 0,
-		horn = nil,
+		heart = nil,
 		pods = {},
 	}
 end
@@ -661,7 +662,7 @@ local function begin(def: BossDefs.BossDef, group: { Player }, site: number)
 		centre = arena.floor,
 		seconds = Config.IntroSeconds,
 	})
-	Fight.pose(f, "Windup", "roar")
+	Fight.pose(f, "Windup", "roar", Config.IntroSeconds)
 	if not Fight.hold(f, Config.IntroSeconds) then
 		return
 	end
@@ -793,6 +794,14 @@ function Bosses.init()
 				end
 			end
 		end
+	end)
+	-- "Start over" (PlayerData): out of the fight, and nothing of the old life is remembered
+	PlayerData.Reset:Connect(function(player)
+		local f = fightOf[player]
+		if f then
+			drop(f, player, "left")
+		end
+		retryAt[player] = nil
 	end)
 	Players.PlayerRemoving:Connect(function(player)
 		local f = fightOf[player]

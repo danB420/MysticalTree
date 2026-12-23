@@ -16,6 +16,9 @@ local ClipRig = require(Shared.Anim.ClipRig)
 local CreatureMotion = require(Shared.Anim.CreatureMotion)
 local CreatureRig = require(Shared.Anim.CreatureRig)
 
+local Fx = require(script.Parent.Fx)
+
+local rng = Random.new()
 local TAGS = { "Creature", "Companion", "PlotCreature" } -- wild, following a player, living in a grove
 local MAX_DIST = 220
 local HALF_RATE_DIST = 110 -- further away every other frame is enough
@@ -47,6 +50,7 @@ type Entry = {
 
 local CreatureAnimator = {}
 local entries: { [Model]: Entry } = {}
+local fallen: { [any]: ClipRig.Rig } = {} -- FightId -> the last pose of a boss, for the body that replaces it
 
 local ray = RaycastParams.new()
 ray.FilterType = Enum.RaycastFilterType.Exclude
@@ -73,6 +77,18 @@ local function attach(inst: Instance)
 		local rig = if inst:GetAttribute("Clips") then clip :: any else CreatureRig.measure(root, body)
 		if not rig then
 			return -- still streaming in: the next sweep tries again
+		end
+		local fight = inst:GetAttribute("FightId")
+		if clip and fight then
+			if fallen[fight] and inst:GetAttribute("State") == "Dead" then
+				ClipRig.follow(clip, fallen[fight])
+			end
+			fallen[fight] = clip
+			inst.Destroying:Once(function()
+				if fallen[fight] == clip then
+					fallen[fight] = nil
+				end
+			end)
 		end
 		entries[inst] = {
 			model = inst,
@@ -189,6 +205,14 @@ local function slope(e: Entry, near: boolean, now: number, dt: number): CFrame
 	return CFrame.new(0, -h, 0) * CFrame.fromAxisAngle(axis.Unit, angle) * CFrame.new(0, h, 0)
 end
 
+-- A foot of something enormous comes down.
+local function stomp(e: Entry)
+	local floor = e.root.Position - Vector3.new(0, e.rig.height, 0)
+	local fast = math.clamp(e.velocity.Magnitude / 40, 0, 1)
+	Fx.clip("hit_heavy", floor, 0.3 + 0.25 * fast, 0.42 + rng:NextNumber(-0.03, 0.03))
+	Fx.shake(0.22 + 0.35 * fast, 0.22)
+end
+
 local function animate(e: Entry, near: boolean, now: number, dt: number)
 	local model = e.model
 	local state = (model:GetAttribute("State") :: string?) or "Idle"
@@ -231,6 +255,9 @@ local function animate(e: Entry, near: boolean, now: number, dt: number)
 	if e.clip then
 		ClipRig.update(e.clip, input, dt)
 		ClipRig.apply(e.clip, frame)
+		if e.clip.stomp and near then
+			stomp(e)
+		end
 	else
 		local pose = CreatureMotion.update(e.mind, e.style, e.rig :: any, input, dt)
 		CreatureRig.apply(e.rig, CreatureRig.solve(e.rig, pose, frame, e.out))

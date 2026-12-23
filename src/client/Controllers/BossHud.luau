@@ -1,7 +1,7 @@
 --!strict
 -- The Guardian's fight on screen: F at the gate, the fade, a short look at the boss, its health bar with phase notches
--- and the state of its guard, the horn meter while it calls, and the end of the attempt. Fed by GameEvent "boss"
--- (Systems/Bosses) and by the attributes HP, Phase, Open, Horn, Enraged on the boss model.
+-- and the state of its guard, the heart meter while it calls, and the end of the attempt. Fed by GameEvent "boss"
+-- (Systems/Bosses) and by the attributes HP, Phase, Open, Heart, Enraged on the boss model.
 
 local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
@@ -27,7 +27,7 @@ local CENTER = Enum.TextXAlignment.Center
 local WIDTH = 560
 local BARK = Color3.fromRGB(150, 108, 70)
 local OPEN = Color3.fromRGB(240, 178, 84)
-local HORN = Color3.fromRGB(255, 206, 120)
+local HEART = Color3.fromRGB(255, 206, 120)
 
 local BossHud = {}
 
@@ -143,10 +143,10 @@ local function show(ev: any)
 	guard.Size = UDim2.new(1, 0, 0, 18)
 	guard.TextStrokeColor3 = C.ink
 	guard.TextStrokeTransparency = 0.4
-	local horn, setHorn = UiKit.bar(holder, UDim2.fromOffset(260, 14), HORN)
-	horn.AnchorPoint = Vector2.new(0.5, 0)
-	horn.Position = UDim2.new(0.5, 0, 0, 70)
-	horn.Visible = false
+	local heart, setHeart = UiKit.bar(holder, UDim2.fromOffset(260, 14), HEART)
+	heart.AnchorPoint = Vector2.new(0.5, 0)
+	heart.Position = UDim2.new(0.5, 0, 0, 70)
+	heart.Visible = false
 	local l = UiKit.text(holder, "", { size = 19, title = true, align = CENTER, wrap = false })
 	l.Position = UDim2.fromOffset(0, 88)
 	l.Size = UDim2.new(1, 0, 0, 24)
@@ -180,10 +180,10 @@ local function show(ev: any)
 		set(hp / max, `{math.ceil(hp / max * 100)}%`)
 	end
 	local function state()
-		local calling = type(m:GetAttribute("Horn")) == "number" or m:GetAttribute("Attack") == "call"
+		local calling = type(m:GetAttribute("Heart")) == "number" or m:GetAttribute("Attack") == "call"
 		if m:GetAttribute("Open") == true then
 			guard.Text = if calling
-				then "Its horn is exposed. Strike it!"
+				then "Its heart is exposed. Strike it!"
 				else "Its guard is down. Strike now!"
 			guard.TextColor3 = OPEN
 		elseif m:GetAttribute("Enraged") == true then
@@ -194,16 +194,16 @@ local function show(ev: any)
 			guard.TextColor3 = C.dim
 		end
 	end
-	local function hornMeter()
-		local share = m:GetAttribute("Horn")
-		horn.Visible = type(share) == "number"
+	local function heartMeter()
+		local share = m:GetAttribute("Heart")
+		heart.Visible = type(share) == "number"
 		if type(share) == "number" then
-			setHorn(share, "")
+			setHeart(share, "")
 		end
 		state()
 	end
 	for attribute, fn in
-		{ HP = health, Open = state, Enraged = state, Attack = state, Horn = hornMeter } :: { [string]: () -> () }
+		{ HP = health, Open = state, Enraged = state, Attack = state, Heart = heartMeter } :: { [string]: () -> () }
 	do
 		table.insert(cleanup, m:GetAttributeChangedSignal(attribute):Connect(fn))
 	end
@@ -334,7 +334,7 @@ local function onEvent(ev: any)
 		})
 		task.spawn(look, ev)
 	elseif phase == "phase" then
-		say(tostring(ev.text or ""), HORN, 4)
+		say(tostring(ev.text or ""), HEART, 4)
 		Fx.shake(0.9, 1)
 	elseif phase == "enrage" then
 		say(tostring(ev.text or ""), Color3.fromRGB(236, 128, 104), 5)

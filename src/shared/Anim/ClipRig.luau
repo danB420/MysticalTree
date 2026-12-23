@@ -68,6 +68,9 @@ export type Rig = {
 	fade: Pose, -- what was shown when the state changed
 	fadeAt: number,
 	fadeLen: number,
+	pace: string?, -- the gait of a strike that runs
+	left: number, -- how long ago the gait stopped or began to turn round on the spot, 0..1
+	stomp: boolean, -- a heavy foot came down in this frame
 	a: Pose,
 	b: Pose,
 }
@@ -178,6 +181,26 @@ local function mix(a: Pose, b: Pose, k: number, out: Pose)
 	end
 end
 
+-- A long set of clips is spread over modules named <Model>, <Model>_2, ...
+local joined: { [Instance]: { [string]: RawClip } } = {}
+local function readAll(module: Instance): { [string]: RawClip }
+	local all = joined[module]
+	if not all then
+		all = table.clone((require :: any)(module))
+		local i = 2
+		local more = (module.Parent :: Instance):FindFirstChild(`{module.Name}_{i}`)
+		while more do
+			for name, clip in (require :: any)(more) do
+				all[name] = clip
+			end
+			i += 1
+			more = (module.Parent :: Instance):FindFirstChild(`{module.Name}_{i}`)
+		end
+		joined[module] = all
+	end
+	return all
+end
+
 -- Making one ------------------------------------------------------------------------------------------------
 
 function ClipRig.measure(model: Model, root: BasePart, body: BasePart): Rig?
@@ -224,7 +247,7 @@ function ClipRig.measure(model: Model, root: BasePart, body: BasePart): Rig?
 		legs = {},
 		height = (tonumber(model:GetAttribute("StandHeight")) or 3) * scale,
 		set = set,
-		raw = (require :: any)(module),
+		raw = readAll(module :: Instance),
 		clips = {},
 		bones = bones,
 		glow = glow,
@@ -252,9 +275,20 @@ function ClipRig.measure(model: Model, root: BasePart, body: BasePart): Rig?
 		fade = still(),
 		fadeAt = 1,
 		fadeLen = 0,
+		pace = nil,
+		left = 0,
+		stomp = false,
 		a = still(),
 		b = still(),
 	}
+end
+
+-- A body that takes the place of a living one goes on from the pose that one had.
+function ClipRig.follow(rig: Rig, old: Rig)
+	if #old.pose == #rig.pose then
+		table.move(old.pose, 1, #old.pose, 1, rig.pose)
+		rig.state = old.state
+	end
 end
 
 function ClipRig.hit(rig: Rig, size: number)
@@ -291,8 +325,9 @@ local function begin(rig: Rig, input: Input)
 	local set = rig.set
 	local state = input.state
 	rig.queue = {}
+	rig.pace = nil
 	if state == "Dead" then
-		queueParts(rig, { { set.death } }, 1.05) -- the server takes it away after 1.2 s
+		queueParts(rig, { { set.death } }, set.deathSeconds or 1.05) -- the server takes it away after 1.2 s
 		return
 	end
 	if state ~= "Windup" and state ~= "Strike" and state ~= "Recover" then
@@ -304,12 +339,23 @@ local function begin(rig: Rig, input: Input)
 	end
 	if state == "Windup" then
 		queueParts(rig, if act.again and rig.state == "Strike" then act.again else act.windup, input.seconds)
+	elseif state == "Strike" and act.gait then
+		rig.pace = act.gait
 	elseif state == "Strike" and act.strike then
 		rig.side = not rig.side
 		local parts = if act.other and rig.side then act.other else act.strike
 		queueParts(rig, parts, if act.loose then nil else input.seconds)
-	elseif state == "Recover" and act.recover then
-		queueParts(rig, act.recover)
+	elseif state == "Recover" then
+		local parts = {}
+		if act.through and act.strike and rig.state == "Windup" then
+			table.move(act.strike, 1, #act.strike, 1, parts)
+		end
+		if act.recover then
+			table.move(act.recover, 1, #act.recover, #parts + 1, parts)
+		end
+		if #parts > 0 then
+			queueParts(rig, parts)
+		end
 	end
 end
 
@@ -324,6 +370,15 @@ local function fadeTime(from: string, to: string): number
 		return 0.12
 	end
 	return 0.28
+end
+
+local function stomped(set: Set, from: number, to: number): boolean
+	for _, at in set.stomps or {} do
+		if (to - at) % 1 < 0.5 and (from - at) % 1 >= 0.5 and (to - from) % 1 < 0.5 then
+			return true
+		end
+	end
+	return false
 end
 
 local function locomotion(rig: Rig, input: Input, dt: number, out: Pose)
@@ -403,7 +458,29 @@ local function locomotion(rig: Rig, input: Input, dt: number, out: Pose)
 		end
 		return
 	end
-	if rig.moving < 0.01 then
+	local round = set.turn
+	if round then
+		local want = if rig.moving < 0.3 and abs(rig.turn) > 0.25 then 1 else 0
+		rig.left += (want - rig.left) * follow(7, dt)
+		if rig.left > 0.01 then
+			local clip = clipOf(rig, round.clip)
+			local was = rig.phase
+			rig.phase = (rig.phase + abs(input.yawRate) * dt / rad(round.degrees)) % 1
+			sample(clip, rig.phase, rig.a)
+			mix(out, rig.a, rig.left, out)
+			-- a foot is down again half a loop after it was lifted
+			rig.stomp = rig.left > 0.6 and stomped(set, was, rig.phase)
+		end
+	end
+	if rig.moving < 0.01 and not rig.pace then
+		return
+	end
+	local before = rig.phase
+	if rig.pace then
+		local clip = clipOf(rig, rig.pace)
+		rig.phase = (rig.phase + rig.speed * dt / max(clip.stride, 0.1)) % 1
+		sample(clip, rig.phase, out)
+		rig.stomp = stomped(set, before, rig.phase)
 		return
 	end
 	local gaits = set.gaits
@@ -420,6 +497,7 @@ local function locomotion(rig: Rig, input: Input, dt: number, out: Pose)
 		stride += (clipOf(rig, second.clip).stride - stride) * k
 	end
 	rig.phase = (rig.phase + rig.speed * dt / max(stride, 0.1) * rig.ahead) % 1
+	rig.stomp = rig.moving > 0.6 and stomped(set, before, rig.phase)
 	sample(low, rig.phase, rig.a)
 	if second and k > 0 then
 		sample(clipOf(rig, second.clip), rig.phase, rig.b)
@@ -430,6 +508,7 @@ end
 
 function ClipRig.update(rig: Rig, input: Input, dt: number)
 	local set = rig.set
+	rig.stomp = false
 	rig.clock += dt
 	rig.since += dt
 	rig.fadeAt += dt
@@ -443,7 +522,7 @@ function ClipRig.update(rig: Rig, input: Input, dt: number)
 	rig.turn += (clamp(input.yawRate, -6, 6) - rig.turn) * follow(8, dt)
 
 	if input.state ~= rig.state or (input.state == "Windup" and input.seconds ~= rig.seconds) then
-		startFade(rig, fadeTime(rig.state, input.state))
+		startFade(rig, fadeTime(rig.state, input.state) * (set.heavy or 1))
 		begin(rig, input)
 		rig.state, rig.since = input.state, 0
 	end
@@ -468,13 +547,14 @@ function ClipRig.update(rig: Rig, input: Input, dt: number)
 			-- out of breath for as long as it stays open to attack, then on its feet again
 			local left = (input.seconds or 0) - rig.since
 			local tired = clipOf(rig, set.tired)
-			local k = smooth((t - p.seconds) / 0.25) * smooth(left / 0.35)
 			locomotion(rig, input, dt, rig.fade)
-			mix(out, rig.fade, smooth((t - p.seconds) / 0.25), out)
 			if (input.seconds or 0) > 1.1 then
-				sample(tired, rig.since / tired.seconds, rig.b)
-				mix(out, rig.b, k, out)
+				local act = if input.attack then set.moves[input.attack] else nil
+				local k = if act and act.stay then 1 else smooth(left / (set.rise or 0.35))
+				sample(tired, (t - p.seconds) / tired.seconds, rig.b)
+				mix(rig.fade, rig.b, k, rig.fade)
 			end
+			mix(out, rig.fade, smooth((t - p.seconds) / 0.25), out)
 		end
 	elseif input.state == "Recover" then
 		-- staggered or stunned

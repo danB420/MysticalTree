@@ -106,7 +106,7 @@ Dialogue.Story = {
 	ms_overgrown = {
 		intro = {
 			"The grove lies at the far eastern edge. An Ancient Guardian has stood there since before my grandmother's "
-				.. "grandmother. It was kind. Children used to hang flowers on its horn.",
+				.. "grandmother. It was kind. Children used to hang flowers in its antlers.",
 			"When the bond broke, the Sky Beast's shadow crept into its sorrow and grew. Go and see it. Only see it. "
 				.. "Then make yourselves ready.",
 		},

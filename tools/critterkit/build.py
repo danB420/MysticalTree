@@ -13,7 +13,7 @@ print(name, 'tris', len(F), 'verts', len(V), 'bones', len(sk), 'size', np.round(
 if '--geo' not in sys.argv:
     uv = unwrap(V, F, U, size)
     lid = T == C.LID
-    occ = occlusion(V, F, skip=lid)
+    occ = occlusion(V, F, reach=getattr(C, 'REACH', 1.6), skip=lid)
     occ[lid] = 1
     paint(V, F, T, uv, occ, C.colour, f'{W}/{name}.png', size)
     np.savez(f'{W}/{name}_uv.npz', uv=uv)

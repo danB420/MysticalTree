@@ -370,8 +370,8 @@ return function(Harness)
 				{ fx = "call", pos = at, radius = 73, safe = list, safeRadius = 9, seconds = 2 },
 				{ fx = "nova", pos = at, radius = 73, safe = list, safeRadius = 9 },
 				{ fx = "crash", pos = at },
-				{ fx = "hornbreak" },
-				{ fx = "stagger", seconds = 2, why = "horn" },
+				{ fx = "heartbreak" },
+				{ fx = "stagger", seconds = 2, why = "heart" },
 			}
 			local Net = rt:shared("Net.Net")
 			for _, ev in effects do

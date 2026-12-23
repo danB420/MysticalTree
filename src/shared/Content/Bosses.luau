@@ -48,8 +48,8 @@ export type BossDef = {
 	enrageDamage: number, -- added per step
 	enrageMax: number,
 	attacks: { [string]: BossAttack },
-	stagger: { phase: number, horn: number, crash: number }, -- seconds
-	horn: { share: number, strikeShare: number, reach: number }, -- damage (share of max HP) that breaks its call
+	stagger: { phase: number, heart: number, crash: number }, -- seconds
+	heart: { share: number, strikeShare: number, reach: number }, -- damage (share of max HP) that breaks its call
 	phaseHeal: number, -- share of max health the grove gives back to standing fighters between phases
 	pod: {
 		hp: number,
@@ -64,13 +64,13 @@ export type BossDef = {
 }
 
 local Bosses: { [string]: BossDef } = {
-	-- An ancient beast the forest has grown through. It is not evil: the roots hold it, and the fight frees it.
+	-- A giant of stone and moss the forest has grown through. It is not evil: the roots hold it, and the fight frees it.
 	boss_ancient_guardian = {
 		id = "boss_ancient_guardian",
 		displayName = "Ancient Guardian",
 		title = "Warden of the First Root",
 		modelName = "AncientGuardian",
-		height = 31, -- to the crown; the horn reaches 41
+		height = 35, -- to the tips of its antlers
 		hp = 18000,
 		attack = 20,
 		defense = 55,
@@ -82,7 +82,7 @@ local Bosses: { [string]: BossDef } = {
 		phaseLines = {
 			"The Guardian wakes",
 			"The roots answer its call",
-			"The old horn burns with light",
+			"Its heart burns with the first light",
 		},
 		recommendedLevel = 12,
 		enrageAfter = 480,
@@ -214,7 +214,7 @@ local Bosses: { [string]: BossDef } = {
 				minRange = 0,
 				maxRange = 100,
 				cooldown = 38,
-				windup = 6.5, -- the channel: strike the horn, or reach a safe circle
+				windup = 6.5, -- the channel: strike the heart, or reach a safe circle
 				recover = 1.2,
 				open = 0,
 				damage = 2.6,
@@ -222,8 +222,8 @@ local Bosses: { [string]: BossDef } = {
 				count = { 0, 3, 2 },
 			},
 		},
-		stagger = { phase = 3.2, horn = 6, crash = 3.6 },
-		horn = { share = 0.035, strikeShare = 0.004, reach = 9 },
+		stagger = { phase = 3.2, heart = 6, crash = 3.6 },
+		heart = { share = 0.035, strikeShare = 0.004, reach = 9 },
 		phaseHeal = 0.45,
 		pod = {
 			hp = 170,

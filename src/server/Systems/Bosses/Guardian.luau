@@ -62,15 +62,15 @@ end
 -- It sinks to its knees; every hit counts in full. False = the fight ended.
 local function stagger(f: Fight, seconds: number, why: string): boolean
 	Fight.stop(f)
-	Fight.pose(f, "Recover", "stagger")
+	Fight.pose(f, "Recover", if why == "phase" then "kneel" else "stagger", seconds)
 	Fight.open(f, seconds)
 	Fight.fx(f, "stagger", { model = f.model, seconds = seconds, why = why })
 	return Fight.hold(f, seconds)
 end
 
 -- Rest after a move; the first part of it with the guard down for big moves.
-local function rest(f: Fight, atk: Attack): boolean
-	Fight.pose(f, "Recover", atk.id)
+local function rest(f: Fight, atk: Attack, move: string?): boolean
+	Fight.pose(f, "Recover", atk.id, atk.recover, move)
 	if atk.open > 0 then
 		Fight.open(f, atk.open)
 	end
@@ -85,13 +85,15 @@ local ATTACKS: { [string]: (Fight, Attack, Player) -> () } = {}
 function ATTACKS.sweep(f, atk, target)
 	local radius, angle = atk.radius or 24, atk.angle or 200
 	local minDot = math.cos(math.rad(angle / 2))
+	local move: string? = nil
 	for k = 1, countOf(f, atk) do
+		move = if k % 2 == 0 then "sweepback" else nil
 		local at = posOf(target)
 		local dir = if at then Fight.dirTo(f, at) else Fight.look(f)
 		local seconds = atk.windup * (if k > 1 then 0.75 else 1)
 		local from = Fight.feet(f)
 		Fight.face(f, dir)
-		Fight.pose(f, "Windup", atk.id)
+		Fight.pose(f, "Windup", atk.id, seconds, move)
 		Fight.fx(f, "sector", {
 			model = f.model,
 			pos = from,
@@ -104,7 +106,7 @@ function ATTACKS.sweep(f, atk, target)
 		if not Fight.windup(f, seconds) then
 			return
 		end
-		Fight.pose(f, "Strike", atk.id)
+		Fight.pose(f, "Strike", atk.id, 0.35, move)
 		Fight.strike(f, atk, from, false, function(p)
 			local d = flat(p - from)
 			return d.Magnitude <= radius and (d.Magnitude < 4 or d.Unit:Dot(dir) >= minDot)
@@ -114,7 +116,7 @@ function ATTACKS.sweep(f, atk, target)
 			return
 		end
 	end
-	rest(f, atk)
+	rest(f, atk, move)
 end
 
 -- A ring that runs over the floor from the impact. Jump it or dash through it.
@@ -160,7 +162,7 @@ function ATTACKS.slam(f, atk, target)
 	end
 	local radius = atk.radius or 16
 	local from = Fight.feet(f)
-	Fight.pose(f, "Windup", atk.id)
+	Fight.pose(f, "Windup", atk.id, atk.windup)
 	Fight.fx(f, "ring", { model = f.model, pos = from, radius = radius, seconds = atk.windup, heavy = true })
 	if not Fight.windup(f, atk.windup) then
 		return
@@ -173,9 +175,15 @@ function ATTACKS.slam(f, atk, target)
 	Fight.companions(f, atk, from, radius)
 	wave(f, atk, from)
 	for _ = 2, countOf(f, atk) do
-		if not Fight.hold(f, 0.95) then
+		-- it heaves its fists up again
+		if not Fight.hold(f, 0.25) then
 			return
 		end
+		Fight.pose(f, "Windup", atk.id, 0.62)
+		if not Fight.windup(f, 0.62) then
+			return
+		end
+		Fight.pose(f, "Strike", atk.id)
 		Fight.fx(f, "impact", { pos = from, radius = radius * 0.6 })
 		wave(f, atk, from)
 	end
@@ -200,7 +208,7 @@ function ATTACKS.roots(f, atk, target)
 			end
 		end
 		local seconds = atk.windup * (if volley > 1 then 0.8 else 1)
-		Fight.pose(f, "Windup", atk.id)
+		Fight.pose(f, "Windup", atk.id, seconds)
 		Fight.fx(f, "lanes", {
 			model = f.model,
 			pos = from,
@@ -213,7 +221,7 @@ function ATTACKS.roots(f, atk, target)
 		if not Fight.windup(f, seconds) then
 			return
 		end
-		Fight.pose(f, "Strike", atk.id)
+		Fight.pose(f, "Strike", atk.id, 0.4)
 		Fight.strike(f, atk, from, true, function(p)
 			for _, dir in lanes do
 				if Fight.segment(p, from, from + dir * length) <= width / 2 + 0.8 then
@@ -239,7 +247,7 @@ function ATTACKS.spores(f, atk, target)
 	if at then
 		Fight.face(f, Fight.dirTo(f, at))
 	end
-	Fight.pose(f, "Windup", atk.id)
+	Fight.pose(f, "Windup", atk.id, atk.windup)
 	Fight.fx(f, "cast", { model = f.model, seconds = atk.windup, kind = "spores" })
 	if not Fight.windup(f, atk.windup) then
 		return
@@ -322,7 +330,7 @@ function ATTACKS.charge(f, atk, target)
 	local width, speed = atk.width or 14, atk.speed or 55
 	Fight.stop(f)
 	Fight.face(f, dir)
-	Fight.pose(f, "Windup", atk.id)
+	Fight.pose(f, "Windup", atk.id, atk.windup)
 	Fight.fx(f, "lanes", {
 		model = f.model,
 		pos = from,
@@ -377,7 +385,7 @@ function ATTACKS.vines(f, atk, target)
 			Fight.face(f, Fight.dirTo(f, who.pos))
 		end
 	end
-	Fight.pose(f, "Windup", atk.id)
+	Fight.pose(f, "Windup", atk.id, atk.windup)
 	Fight.fx(
 		f,
 		"vines",
@@ -394,7 +402,7 @@ function ATTACKS.vines(f, atk, target)
 		end
 		return false
 	end
-	Fight.pose(f, "Strike", atk.id)
+	Fight.pose(f, "Strike", atk.id, 1.35)
 	Fight.strike(f, atk, f.root.Position, true, inside)
 	if not Fight.windup(f, 1.35) then
 		return
@@ -515,7 +523,7 @@ function ATTACKS.pods(f, atk, _target)
 		table.insert(points, f.arena.floor + Vector3.new(math.cos(a) * r, 0, math.sin(a) * r))
 	end
 	Fight.stop(f)
-	Fight.pose(f, "Windup", atk.id)
+	Fight.pose(f, "Windup", atk.id, atk.windup)
 	Fight.fx(f, "podfall", { model = f.model, points = points, radius = 5, seconds = atk.windup })
 	if not Fight.windup(f, atk.windup) then
 		return
@@ -530,7 +538,7 @@ function ATTACKS.pods(f, atk, _target)
 	rest(f, atk)
 end
 
--- The great call: the horn burns while it gathers light. Strike the horn hard enough and it breaks off, stunned; else
+-- The great call: the heart burns while it gathers light. Strike the heart hard enough and it breaks off, stunned; else
 -- the whole court erupts except inside the circles of calm.
 function ATTACKS.call(f, atk, _target)
 	local radius = atk.radius or 11
@@ -549,9 +557,9 @@ function ATTACKS.call(f, atk, _target)
 		end
 	end
 	Fight.stop(f)
-	Fight.pose(f, "Windup", atk.id)
-	local horn = { meter = 0, need = f.maxHp * f.def.horn.share }
-	f.horn = horn
+	Fight.pose(f, "Windup", atk.id, atk.windup)
+	local heart = { meter = 0, need = f.maxHp * f.def.heart.share }
+	f.heart = heart
 	Fight.open(f, atk.windup)
 	Fight.fx(f, "call", {
 		model = f.model,
@@ -566,26 +574,26 @@ function ATTACKS.call(f, atk, _target)
 	local shown = 0
 	while os.clock() < untilT do
 		if not Fight.hold(f, 0.05) then
-			f.horn = nil
+			f.heart = nil
 			return
 		end
-		horn.meter += math.max(0, hp - f.agent.hp)
+		heart.meter += math.max(0, hp - f.agent.hp)
 		hp = f.agent.hp
-		local share = math.clamp(horn.meter / horn.need, 0, 1)
+		local share = math.clamp(heart.meter / heart.need, 0, 1)
 		if share - shown >= 0.02 or (share >= 1 and shown < 1) then
 			shown = share
-			f.model:SetAttribute("Horn", share)
+			f.model:SetAttribute("Heart", share)
 		end
 		if share >= 1 then
-			f.horn = nil
-			f.model:SetAttribute("Horn", nil)
-			Fight.fx(f, "hornbreak", { model = f.model })
-			stagger(f, f.def.stagger.horn, "horn")
+			f.heart = nil
+			f.model:SetAttribute("Heart", nil)
+			Fight.fx(f, "heartbreak", { model = f.model })
+			stagger(f, f.def.stagger.heart, "heart")
 			return
 		end
 	end
-	f.horn = nil
-	f.model:SetAttribute("Horn", nil)
+	f.heart = nil
+	f.model:SetAttribute("Heart", nil)
 	Fight.pose(f, "Strike", atk.id)
 	Fight.fx(
 		f,
@@ -604,16 +612,15 @@ function ATTACKS.call(f, atk, _target)
 	rest(f, atk)
 end
 
--- A weapon hit area landed somewhere (Bus "strike"): near the lowered horn it counts extra towards breaking the call.
+-- A weapon hit area landed somewhere (Bus "strike"): near its bared heart it counts extra towards breaking the call.
 function Guardian.onStrike(f: Fight, pos: Vector3, radius: number)
-	local horn = f.horn
-	if not horn then
+	local heart = f.heart
+	if not heart then
 		return
 	end
-	local part = f.model:FindFirstChild("Horn", true)
-	local at = if part and part:IsA("BasePart") then part.Position else f.root.Position + Fight.look(f) * 9
-	if flat(pos - at).Magnitude <= f.def.horn.reach + math.min(radius, 12) then
-		horn.meter += f.maxHp * f.def.horn.strikeShare
+	local at = f.root.Position + Fight.look(f) * 7 -- it kneels: the rune on its chest is within reach
+	if flat(pos - at).Magnitude <= f.def.heart.reach + math.min(radius, 12) then
+		heart.meter += f.maxHp * f.def.heart.strikeShare
 	end
 end
 
@@ -690,7 +697,7 @@ local function transition(f: Fight, to: number): boolean
 	f.phase = to
 	local roar = 2.6
 	f.agent.safeUntil = os.clock() + roar
-	Fight.pose(f, "Windup", "roar")
+	Fight.pose(f, "Windup", "roar", roar)
 	f.model:SetAttribute("Phase", to)
 	Fight.send(
 		f,

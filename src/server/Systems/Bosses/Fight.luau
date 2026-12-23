@@ -37,7 +37,7 @@ export type Fight = {
 	target: Player?,
 	targetUntil: number,
 	openUntil: number, -- guard is down until
-	horn: { meter: number, need: number }?, -- while it calls: damage that breaks the call
+	heart: { meter: number, need: number }?, -- while it calls: damage that breaks the call
 	pods: { Pod },
 }
 
@@ -151,11 +151,17 @@ function Fight.stop(f: Fight)
 	f.align.Position = Fight.feet(f) + Vector3.new(0, f.rootHeight, 0)
 end
 
--- What the model shows (Controllers/CreatureAnimator reads State; Attack names the move, for its poses).
-function Fight.pose(f: Fight, state: string, attack: string?)
+-- What the model shows (Controllers/CreatureAnimator): State, Attack = the move, Move = a variant of it that looks
+-- different, PhaseSeconds = how long this lasts. A windup ends when the blow lands.
+function Fight.pose(f: Fight, state: string, attack: string?, seconds: number?, move: string?)
 	if f.over then
 		return
 	end
+	if state == "Windup" and seconds then
+		seconds += HIT_GRACE
+	end
+	f.model:SetAttribute("PhaseSeconds", seconds)
+	f.model:SetAttribute("Move", move)
 	if f.model:GetAttribute("Attack") ~= attack then
 		f.model:SetAttribute("Attack", attack)
 	end

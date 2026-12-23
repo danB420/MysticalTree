@@ -4,6 +4,7 @@
 -- husk at the end. Fed by GameEvent "boss" with phase "fx" (Systems/Bosses/Guardian). Presentation only.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local CollectionService = game:GetService("CollectionService")
 local TweenService = game:GetService("TweenService")
 local Workspace = game:GetService("Workspace")
 
@@ -20,6 +21,7 @@ local EARTH = Color3.fromRGB(122, 98, 72)
 local THORN = Color3.fromRGB(86, 112, 62)
 local LIME = Color3.fromRGB(168, 236, 64)
 local GOLD = Color3.fromRGB(255, 214, 132)
+local HOT = Color3.fromRGB(255, 150, 235)
 local RING = 66 -- the court's wall; nothing is drawn behind it
 local TAU = math.pi * 2
 local FLAT = CFrame.Angles(0, 0, math.pi / 2) -- lays a cylinder down
@@ -548,19 +550,67 @@ end
 
 -- The boss itself ----------------------------------------------------------------------------------------------------
 
+-- Its heart: the rune on its chest, wherever the animation has taken it.
 local function topOf(model: any): Vector3?
 	if typeof(model) ~= "Instance" or not model:IsA("Model") or not model.Parent then
 		return nil
 	end
-	local horn = model:FindFirstChild("Horn", true) or model:FindFirstChild("Head", true)
-	if horn and horn:IsA("BasePart") then
-		return horn.Position
+	local lamp = model:FindFirstChild("GlowLight", true)
+	local bone = lamp and lamp.Parent
+	if lamp and lamp:IsA("Attachment") and bone and bone:IsA("Bone") then
+		return (bone.TransformedWorldCFrame * lamp.CFrame).Position
 	end
 	local cf, size = model:GetBoundingBox()
 	return cf.Position + Vector3.new(0, size.Y * 0.35, 0)
 end
 
--- The light goes home: the husk pales from bark to nothing while motes rise.
+-- Its runes tell how it is: bright and golden while it calls, dim while its guard is down, hotter as the fight goes on.
+local function runes(model: any, fight: any)
+	if typeof(model) ~= "Instance" or not model:IsA("Model") then
+		-- not streamed in yet when the fight began
+		for _, m in CollectionService:GetTagged("Creature") do
+			if m:GetAttribute("FightId") == fight and m:GetAttribute("Boss") then
+				model = m
+			end
+		end
+	end
+	local glow = typeof(model) == "Instance" and model:FindFirstChild("Glow")
+	if not glow or not glow:IsA("BasePart") then
+		return
+	end
+	local lamp = model:FindFirstChild("GlowLight", true)
+	local light = lamp and lamp:FindFirstChildWhichIsA("Light")
+	local base = glow.Color
+	local shown: string? = nil
+	local function refresh()
+		local phase = tonumber(model:GetAttribute("Phase")) or 1
+		local calling = model:GetAttribute("Attack") == "call" and model:GetAttribute("State") == "Windup"
+		local color, brightness = base:Lerp(HOT, (phase - 1) * 0.28), 0.9 + 0.35 * phase
+		local mood = `calm{phase}`
+		if calling then
+			color, brightness, mood = GOLD, 4, "call"
+		elseif model:GetAttribute("Open") == true then
+			color, brightness, mood = base:Lerp(Color3.new(0.12, 0.1, 0.16), 0.6), 0.3, "open"
+		elseif model:GetAttribute("Enraged") == true then
+			color, mood = FILL, "enraged"
+		end
+		if mood == shown then
+			return
+		end
+		shown = mood
+		local pace = TweenInfo.new(if calling then 1.2 else 0.4)
+		TweenService:Create(glow, pace, { Color = color }):Play()
+		if light then
+			TweenService:Create(light, pace, { Color = color, Brightness = brightness }):Play()
+		end
+	end
+	for _, name in { "Phase", "Attack", "State", "Open", "Enraged" } do
+		model:GetAttributeChangedSignal(name):Connect(refresh) -- gone with the model
+	end
+	refresh()
+end
+
+-- The light goes home: its runes go out, it falls apart, and the heap pales to nothing while motes rise.
 local function release(ev: any, at: Vector3)
 	Fx.clip("kill_soul_release", nil, 0.7, 0.8)
 	local f = open("release", at)
@@ -583,6 +633,18 @@ local function release(ev: any, at: Vector3)
 			end
 		end
 	end
+	local glow = if typeof(husk) == "Instance" then husk:FindFirstChild("Glow") else nil
+	if glow and glow:IsA("BasePart") then
+		glow.Color = GOLD
+		TweenService:Create(glow, TweenInfo.new(2.2, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
+			Color = Color3.fromRGB(58, 52, 66),
+		}):Play()
+	end
+	task.delay(2.85, function() -- the blocks reach the ground (guardian_clips.death)
+		if f.Parent then
+			impact(at, 13, false)
+		end
+	end)
 	local nextMotes = 0
 	Fx.run(6.5, function(a)
 		if not f.Parent then
@@ -600,7 +662,7 @@ local function release(ev: any, at: Vector3)
 				)
 			end
 		end
-		local fade = math.clamp((t - 2.8) / 3, 0, 1)
+		local fade = math.clamp((t - 3.9) / 2.4, 0, 1)
 		if fade > 0 then
 			for _, p in pieces do
 				p.part.Transparency = p.from + (1 - p.from) * fade
@@ -661,7 +723,7 @@ local function draw(ev: any)
 		call(ev, floor, seconds)
 	elseif fx == "nova" then
 		nova(at)
-	elseif fx == "hornbreak" then
+	elseif fx == "heartbreak" then
 		local top = topOf(ev.model)
 		if top then
 			Fx.sparks(top, GOLD, 40, 46)
@@ -695,6 +757,7 @@ function BossFx.start()
 		end
 		if ev.phase == "start" and typeof(ev.centre) == "Vector3" then
 			centre = ev.centre
+			task.delay(0.5, runes, ev.model, ev.fight)
 		elseif ev.phase == "fx" then
 			draw(ev)
 		elseif ev.phase == "out" or ev.phase == "end" then

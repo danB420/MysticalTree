@@ -246,7 +246,7 @@ def occlusion(V, F, rays=64, reach=1.6, skip=None):
     from mathutils.bvhtree import BVHTree
     from mathutils import Vector
     keep = np.arange(len(F)) if skip is None else np.where(~skip)[0]
-    G = 9.
+    G = 40.
     tree = BVHTree.FromPolygons([*V.tolist(), (-G, -G, 0), (G, -G, 0), (G, G, 0), (-G, G, 0)],
                                 [*F[keep].tolist(), [len(V), len(V) + 1, len(V) + 2, len(V) + 3]])
     rng = np.random.default_rng(3)
