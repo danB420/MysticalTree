@@ -138,6 +138,29 @@ return function(Harness)
 			end
 			noWarnings(expect, rt)
 		end,
+		["wild creatures wear their level on the colour of their zone"] = function(expect)
+			local rt, p = connected()
+			p:act("ChooseClass", "Warrior")
+			Harness.away(p)
+			rt:advance(4)
+			local Zones = rt:shared("Config.Zones")
+			local seen = 0
+			for _, m in rt.service("CollectionService"):GetTagged("Creature") do
+				local bar = m:FindFirstChild("HpBar")
+				if bar then
+					seen += 1
+					local badge = bar:FindFirstChild("Level")
+					expect.truthy(badge, `{m.Name} has no level badge`)
+					expect.equal(badge.BackgroundColor3, Zones.List.blue.color)
+					expect.equal(
+						badge:FindFirstChildOfClass("TextLabel").Text,
+						tostring(m:GetAttribute("Level"))
+					)
+				end
+			end
+			expect.truthy(seen > 0, "no creature with a bar")
+			noWarnings(expect, rt)
+		end,
 		["what you can use gets an outline near you, and loses it when you leave"] = function(expect)
 			local rt, p = connected()
 			p:act("ChooseClass", "Warrior")
