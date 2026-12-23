@@ -18,8 +18,8 @@ local POOL = 8 -- outlines cost a render pass each, so only the nearest few get 
 local LOOK_EVERY = 0.25
 local SEEN_FROM = 60 -- studs: the first hint of an outline
 local CLEAR_AT = 14 -- studs: as clear as it gets
-local FAINT, CLEAR = 0.82, 0.3 -- outline transparency
-local FILL = 0.93 -- a breath of warmth on what is within reach
+local FAINT, CLEAR = 0.86, 0.52 -- outline transparency
+local FILL = 0.95 -- a breath of warmth on what is within reach
 local FADE_SPEED = 6
 
 local OUTLINE = Color3.fromRGB(255, 226, 160)
