@@ -141,7 +141,7 @@ function Vfx.slash(at: () -> CFrame, s: Slash)
 	local half = math.min(s.half, math.rad(100))
 	local over = if s.leftward then CFrame.Angles(0, 0, math.pi) else CFrame.identity
 	local tilt = CFrame.Angles(0, 0, s.roll)
-	local after = if s.bold then 1.5 else 1.1
+	local after = if s.bold then 1.7 else 1.4
 	local total = s.time * (1 + after)
 	local function layer(
 		tex: string,
@@ -276,9 +276,9 @@ function Vfx.impact(pos: Vector3, dir: Vector3, style: Style, color: Color3, wei
 		local e = Fx.emitter(pos, 0.16)
 		if e then
 			e.Texture = Tex.needle
-			e.Color = ColorSequence.new(WHITE, style.accent)
-			e.LightEmission = 0.7
-			e.Size = NumberSequence.new(if heavy then 9 else 6.5, if heavy then 7 else 5)
+			e.Color = ColorSequence.new(style.accent, color)
+			e.LightEmission = 0.45
+			e.Size = NumberSequence.new(if heavy then 6.5 else 4.2, if heavy then 5 else 3.2)
 			e.Transparency = NumberSequence.new(0, 1)
 			e.Lifetime = NumberRange.new(0.16)
 			e.Speed = NumberRange.new(0)

@@ -1001,6 +1001,10 @@ function Methods.install(rt)
 			return a.priority < b.priority
 		end)
 	end
+	function run.methods.BindToSimulation(self, fn)
+		assert(type(fn) == "function", "BindToSimulation(function)")
+		return self.PreSimulation:Connect(fn)
+	end
 	function run.methods.UnbindFromRenderStep(self, name)
 		for i = #rt.renderSteps, 1, -1 do
 			if rt.renderSteps[i].name == name then

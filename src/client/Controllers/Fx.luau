@@ -2,6 +2,7 @@
 -- Shared feedback toolkit (polish pass 2026-12-20): sounds, pooled effect parts, light trails, spark bursts,
 -- hit-stop, camera shake, damage numbers, the "!" alert pop and the pickup feed. Presentation only; other controllers call it.
 
+local ContentProvider = game:GetService("ContentProvider")
 local Debris = game:GetService("Debris")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -453,6 +454,31 @@ export type Ribbon = { a0: Attachment, a1: Attachment, beam: Beam }
 local freeRibbons: { Ribbon } = {}
 local ribbons = 0
 
+-- A beam whose image hasn't arrived is painted as a solid block, so ribbons wait until theirs was fetched.
+-- Preloading a bare id reports a failure for newer images; as a Decal the same image loads.
+local fetched: { [string]: boolean } = {}
+local function preload()
+	for _, tex in VfxArt.Tex :: any do
+		task.spawn(function()
+			local decal = Instance.new("Decal")
+			decal.Texture = tex
+			ContentProvider:PreloadAsync({ decal })
+			fetched[tex] = true
+			decal:Destroy()
+		end)
+	end
+	for _, id in SoundPack.Atlases :: any do -- else the first swing is silent
+		if id ~= 0 then
+			task.spawn(function()
+				local sound = Instance.new("Sound")
+				sound.SoundId = `rbxassetid://{id}`
+				ContentProvider:PreloadAsync({ sound })
+				sound:Destroy()
+			end)
+		end
+	end
+end
+
 -- A beam lies across its attachments' Y axis and its images run lengthwise from top to bottom. This turn lays it
 -- flat: with `* Fx.Flat` the attachment's old Y axis is the flat side's normal and -Z the image's left edge.
 Fx.Flat = CFrame.Angles(-math.pi / 2, 0, 0)
@@ -460,7 +486,7 @@ Fx.Flat = CFrame.Angles(-math.pi / 2, 0, 0)
 -- A pooled Beam between two attachments. Nil when too many are showing. Give it back with Fx.endRibbon.
 function Fx.ribbon(tex: string, emission: number): Ribbon?
 	local limit = if Fx.reduced() then FxConfig.MaxRibbons // 2 else FxConfig.MaxRibbons
-	if ribbons >= limit then
+	if ribbons >= limit or not fetched[tex] then
 		return nil
 	end
 	ribbons += 1
@@ -961,6 +987,7 @@ local function hookButton(b: Instance)
 end
 
 function Fx.start()
+	preload()
 	local pg = playerGui()
 	for _, d in pg:GetDescendants() do
 		hookButton(d)

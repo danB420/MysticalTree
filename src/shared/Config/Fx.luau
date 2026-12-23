@@ -73,8 +73,8 @@ local function swing(time: number, width: number, sound: string, pitch: number, 
 	})
 end
 Fx.Swing = table.freeze({
-	sword = swing(0.15, 0.44, "swing", 1, 1, 0.3),
-	dagger = swing(0.09, 0.36, "swing_dagger", 1, 0.9, 0.18),
+	sword = swing(0.16, 0.54, "swing", 1, 1, 0.3),
+	dagger = swing(0.1, 0.44, "swing_dagger", 1, 0.9, 0.18),
 	axe = swing(0.22, 0.52, "swing_cleave", 1.12, 1, 0.45),
 	mace = swing(0.22, 0.55, "swing_crush", 1, 1.05, 0.6),
 	greatsword = swing(0.28, 0.5, "swing_cleave", 0.88, 1.15, 0.6),

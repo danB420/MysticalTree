@@ -1,6 +1,6 @@
 --!strict
 -- Procedural weapon poses for every player's R15 character: how each weapon type is carried, drawn, swung and
--- cast. Joint transforms are written after the Animator each frame (PreSimulation) and blended over whatever
+-- cast. Joint transforms are written after the Animator in every simulation step and blended over whatever
 -- the default animations are doing, so walking, jumping and the controller library keep working. Local only.
 -- Works with Motor6D and AnimationConstraint joints alike; a joint that is missing is simply skipped.
 --
@@ -579,44 +579,54 @@ function WeaponAnim.signature(char: Instance?, abilityKind: string, seconds: num
 	end
 end
 
+local function step(dt: number)
+	local cam = workspace.CurrentCamera
+	if not cam then
+		return
+	end
+	local eye = cam.CFrame.Position
+	local now = os.clock()
+	for _, p in Players:GetPlayers() do
+		local char = p.Character
+		local hum = char and char:FindFirstChildOfClass("Humanoid")
+		if not char or not hum or hum.Health <= 0 or not char:GetAttribute("WeaponId") then
+			continue
+		end
+		local rig = rigOf(char)
+		if not rig.complete and now >= rig.nextLook then
+			look(rig, now)
+		end
+		if (char:GetPivot().Position - eye).Magnitude > MAX_DIST then
+			rig.playing = nil
+			continue
+		end
+		if now < rig.frozenUntil and rig.playing then
+			rig.playing.start += dt -- the move resumes where it stopped
+		end
+		update(rig, now, dt)
+	end
+	for char, rig in rigs do
+		if not char.Parent then
+			rigs[char] = nil
+		elseif rig.complete then
+			local any = rig.joints.rs
+			if any and not any.inst.Parent then
+				rig.complete = false -- limbs streamed out or were rebuilt
+			end
+		end
+	end
+end
+
 function WeaponAnim.start()
-	RunService.PreSimulation:Connect(function(dt: number)
-		local cam = workspace.CurrentCamera
-		if not cam then
-			return
-		end
-		local eye = cam.CFrame.Position
-		local now = os.clock()
-		for _, p in Players:GetPlayers() do
-			local char = p.Character
-			local hum = char and char:FindFirstChildOfClass("Humanoid")
-			if not char or not hum or hum.Health <= 0 or not char:GetAttribute("WeaponId") then
-				continue
-			end
-			local rig = rigOf(char)
-			if not rig.complete and now >= rig.nextLook then
-				look(rig, now)
-			end
-			if (char:GetPivot().Position - eye).Magnitude > MAX_DIST then
-				rig.playing = nil
-				continue
-			end
-			if now < rig.frozenUntil and rig.playing then
-				rig.playing.start += dt -- the move resumes where it stopped
-			end
-			update(rig, now, dt)
-		end
-		for char, rig in rigs do
-			if not char.Parent then
-				rigs[char] = nil
-			elseif rig.complete then
-				local any = rig.joints.rs
-				if any and not any.inst.Parent then
-					rig.complete = false -- limbs streamed out or were rebuilt
-				end
-			end
-		end
+	-- BindToSimulation is the only place where a pose sticks: limbs here hang on AnimationConstraints and move in
+	-- the fixed simulation step, and whatever is written in PreSimulation, Stepped, PreRender ... is reset before
+	-- that (measured 2026-12-23). It needs Workspace.UseFixedSimulation; without it the old event is right.
+	local bound = pcall(function()
+		(RunService :: any):BindToSimulation(step)
 	end)
+	if not bound then
+		RunService.PreSimulation:Connect(step)
+	end
 end
 
 return WeaponAnim
