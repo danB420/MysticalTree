@@ -263,10 +263,10 @@ function RootGrip.take(char: Model): Vector3?
 	Vfx.dust(foot, 10, 4)
 	Fx.sound("root_burst", foot, 1, nil, 0.85)
 	task.delay(PULL_AT, function()
-		Vfx.dust(foot, 14, 5)
+		Vfx.dust(foot, 8, 9)
 		Fx.sound("root_burst", foot, 0.9, nil, 0.62)
 	end)
-	task.delay(PULL_AT + PULL_TIME * 0.62, Vfx.dust, foot, 10, 3)
+	task.delay(PULL_AT + PULL_TIME * 0.62, Vfx.dust, foot, 6, 6)
 
 	local seconds = RootGrip.Seconds
 	Fx.run(seconds, function(alpha)
