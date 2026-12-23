@@ -122,8 +122,8 @@ def almond(k=1., v0=0., n=16):
         a = 2 * math.pi * i / n
         c, s = math.cos(a), math.sin(a)
         u = .255 * c * k
-        up, lo = .215 * k, .215 * k
-        v = (up if s > 0 else lo) * np.sign(s) * abs(s)**.85 + .24 * u + (.03 * k * (1 - (c + .35)**2) if s > 0 else 0)
+        up, lo = .175 * k, .195 * k
+        v = (up if s > 0 else lo) * np.sign(s) * abs(s)**.85 + .17 * u + (.04 * k * (1 - (c + .35)**2) if s > 0 else 0)
         pts.append((u, v + v0))
     return pts
 
@@ -144,8 +144,8 @@ if np.cross(V[F[0][1]] - V[F[0][0]], V[F[0][2]] - V[F[0][0]]) @ e_n < 0:
 B.add('Eye', (V, F), EYE, ['Head'], True, boost=3.2)
 V2 = V + e_n * .022 - A(0, .25, 0)
 B.add('Lid', (V2, F), LID, ['Lid'], True, boost=1.)
-arc = [(-.275, -.03), (-.225, .105), (-.11, .185), (.03, .225), (.16, .220), (.27, .165), (.40, .185)]
-thick = [.012, .045, .062, .070, .072, .062, .0]
+arc = [(-.275, .0), (-.23, .085), (-.12, .155), (.03, .188), (.16, .182), (.27, .135), (.41, .170)]
+thick = [.012, .048, .072, .084, .086, .070, .0]
 L0, LF = [], []
 for (u, v), t in zip(arc, thick):
     L0 += [eye(u, v - t * .75, .035), eye(u, v + t * .45, .035), eye(u, v, .075)]
@@ -162,6 +162,9 @@ B.add('Lash', (L0, LF), LASH, ['Head'], True)
 EO = [(.27, .98, 1.38), (.46, 1.14, 1.92), (.80, 1.34, 2.36), (1.17, 1.60, 2.62), (1.33, 1.70, 2.10), (1.36, 1.72, 1.62), (1.22, 1.62, 1.18), (.90, 1.36, .92), (.56, 1.06, 1.06)]
 EO = np.array([H(*p) for p in EO])
 ec = EO.mean(0)
+_c, _s = math.cos(math.radians(-12)), math.sin(math.radians(-12))
+turned = lambda p: ec + ((A(*p) - ec) * A(1.10, 1.10, 1.02)) @ A((_c, _s, 0), (-_s, _c, 0), (0, 0, 1))
+EO = np.array([turned(p) for p in EO])
 ef = nz(np.cross(EO[3] - EO[0], EO[6] - EO[0]))
 ef = ef * np.sign(ef[1])                        # the ear looks forward and a little out
 IN = ec + (EO - ec) * A(.76, .76, .80) - ef * .03
@@ -195,13 +198,13 @@ F[bad] = F[bad][:, ::-1]
 for tg in (EARSH, EARSH + 20, EARIN):
     B.add('Ear', (V, F[K == tg]), tg, ['Ear*'], True, boost=1.2)
 for a, b, w in (((1.06, 1.56, 1.02), (1.44, 1.68, 1.36), .15),):
-    B.add('EarFur', lock(H(*a), H(*b), ef, w, .05, .02, .35), EARTUFT, ['Ear*'], True)
+    B.add('EarFur', lock(turned(H(*a)), turned(H(*b)), ef, w, .05, .02, .35), EARTUFT, ['Ear*'], True)
 # the fur leaf in front of the ear root
-B.add('EarRoot', spike([H(.24, .88, 1.32), H(.50, 1.02, 1.12), H(.30, 1.5, 1.35), H(.62, 1.35, 1.20)], H(.50, 1.20, 1.98), H(.36, .98, 1.55)), HEAD, ['Ear*'], True)
+B.add('EarRoot', spike([H(.24, .88, 1.32), H(.50, 1.02, 1.12), H(.28, 1.22, 1.36), H(.50, 1.12, 1.14)], H(.50, 1.20, 1.98), H(.36, .98, 1.55)), HEAD, ['Ear*'], True)
 
 # ------------------------------------------------------------------ torso and neck (one loft)
 sp = ['Hips', 'Spine', 'Chest', 'Neck', 'Head']
-TOR = [(0, -1.52, 2.42, .30, .34), (0, -1.32, 2.38, .60, .56), (0, -.88, 2.36, .70, .64), (0, -.35, 2.36, .62, .60), (0, .18, 2.38, .68, .68), (0, .66, 2.50, .78, .80),
+TOR = [(0, -1.52, 2.42, .30, .34), (0, -1.32, 2.38, .60, .56), (0, -.88, 2.38, .76, .66), (0, -.35, 2.38, .70, .62), (0, .18, 2.40, .74, .69), (0, .66, 2.50, .78, .80),
        (0, .92, 2.92, .70, .66), (0, .92, 3.32, .56, .56), (0, .86, 3.78, .46, .50)]
 B.add('Torso', loft(TOR, 10, .02, 4, phase=.5, cap=(.10, .1), mirror_sym=True), FUR, sp, power=4)
 
@@ -228,7 +231,7 @@ FB = ['FArm*', 'FLeg*', 'FFoot*', 'Chest']
 B.add('Shoulder', loft([(.46, .46, 2.98, .20, .30), (.62, .44, 2.62, .34, .48), (.66, .44, 2.18, .36, .47), (.60, .46, 1.74, .30, .36), (.55, .46, 1.40, .235, .27),
                         (.52, .52, 1.02, .20, .225), (.50, .58, .62, .19, .20), (.50, .63, .34, .22, .24), (.50, .66, .20, .23, .26)], 7, .03, 7, cap=(.12, .05)), FUR, FB, True, power=6)
 HB = ['HThigh*', 'HShin*', 'HFoot*', 'Hips']
-B.add('Thigh', loft([(.50, -.98, 2.88, .22, .34), (.66, -.96, 2.52, .33, .55), (.72, -.84, 2.10, .35, .60), (.70, -.70, 1.66, .30, .47), (.68, -.86, 1.34, .25, .32),
+B.add('Thigh', loft([(.50, -.98, 2.88, .22, .34), (.64, -.98, 2.52, .30, .58), (.71, -.86, 2.10, .31, .62), (.69, -.71, 1.66, .28, .48), (.68, -.86, 1.34, .25, .32),
                      (.61, -1.12, 1.08, .19, .21), (.59, -1.18, .84, .165, .18), (.58, -1.10, .48, .17, .18), (.58, -1.04, .24, .21, .23)], 7, .03, 9, cap=(.12, .05)), FUR, HB, True, power=6)
 
 
@@ -254,14 +257,14 @@ for a, b, w, n, t in (((0, -3.62, 1.25), (0, -3.50, 1.98), .30, (0, 1, .3), CREA
     B.add('TailFur', lock(a, b, n, w, .09), t, TB[:6])
 
 # ------------------------------------------------------------------ paint
-RF = ramp('7a3428 ac5034 c66c42')
-RDEEP = ramp('662b26 964333 ae563a')
-RLIGHT = ramp('9c4a2e c46e42 d88a58')
+RF = ramp('76342a a24b35 bc6544')
+RDEEP = ramp('622b28 8c3f32 a4523a')
+RLIGHT = ramp('94482f ba6843 d08658')
 RCREAM = ramp('b48a76 dfbca2 f0d8c2')
 RSOCK = ramp('2a1e24 43323a 5c464c')
 RPINK = ramp('8e5650 c08478 dca998')
 RNOSE = ramp('221620 38262e 5a424a')
-RAMB = ramp('b07838 dca457 f0c67c')
+RAMB = ramp('a87440 d09a58 e4b878')
 RMOUTH = ramp('3a1a20 56282c 6e3638')
 RTONG = ramp('a04c4c c86c66 dc8c80')
 flat3 = lambda h: np.repeat(hexc(h)[None], 3, 0)
@@ -313,16 +316,16 @@ def colour(P, N, tag):
     # eye
     e = tag == EYE
     lay(e, RAMB)
-    iu, iv = (u + .045) / .205, (v - .0) / .225
+    iu, iv = (u + .050) / .222, (v + .005) / .235
     r = iu**2 + iv**2
     ir = e & (r < 1)
     g = np.clip((v + .20) / .34, 0, 1)[:, None]
-    ic = hexc('8a6236') * (1 - g) + hexc('33231c') * g
+    ic = hexc('6e4d30') * (1 - g) + hexc('2a1d1a') * g
     out[ir] = np.repeat(ic[ir][:, None], 3, 1)
     pu = e & ((iu / .56)**2 + ((iv - .02) / .62)**2 < 1)
     lay(pu, flat3('17100f'))
     lay(e & (r > .86) & (r < 1.06), flat3('2a1a16'))
-    hl = e & (((u + .105) / .046)**2 + ((v - .095) / .042)**2 < 1) | e & (((u - .035) / .020)**2 + ((v + .085) / .020)**2 < 1)
+    hl = e & (((u + .105) / .040)**2 + ((v - .060) / .036)**2 < 1) 
     lay(hl, flat3('fff6ea'))
     fl[e] = 1
     fl[e & (r > 1.06)] = 0
@@ -332,7 +335,7 @@ def colour(P, N, tag):
     q = (z - HO[2] - 1.0) / 1.62
     rim = tag == EARSH + 20
     lay(rim, RSOCK)
-    lay(rim & (hh < 1.16), RF)
+    lay(rim & (hh < 1.45), RF)
     sh = tag == EARSH
     lay(sh & (hh > 1.62 + .22 * saw(x * 2.2 + d)), RSOCK)
     lay(tag == EARIN, RPINK)

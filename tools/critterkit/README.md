@@ -3,8 +3,9 @@
 - Setup: `uv venv --python 3.11 /tmp/bl && uv pip install --python /tmp/bl/bin/python bpy==4.5.4 pillow scipy`
 - Build: `TEX=2048 /tmp/bl/bin/python build.py foxcat` writes /tmp/critter/foxcat.json + .png. `check.py foxcat` tests foot planting.
 - Pictures: bundle `viewer.js` with esbuild (three@0.170) to /tmp/critter/viewer.bundle.js, then `shot.cjs`.
-- `page/`: viewer page, NOT yet opened in a browser. Needs foxcat.json/.png beside it (copies in project files, CritterKit/page).
+- `page/`: viewer page (published as an artifact). Needs foxcat.json/.png beside it (copies in project files, CritterKit/page).
 
-Stopped 2026-12-23, usage saving. Left to do: test and publish the page, dan's verdict on the Foxcat, compare fixes (eyes rounder than
-the sheet, ears narrow from the side, tail wraps to the other side when sitting), toe dips 0.26 in `death`, run touchdown slides 0.26.
-Then: FBX with bones for Roblox, a client clip player that replaces CreatureMotion for this style, then the other five creatures.
+State 2026-12-23: Foxcat waits for dan's verdict. Clips are cut the way the game's states run (Windup / Strike / Recover, lengths from
+Species.luau) and steps advance by distance (`STRIDE`), as in shared/Anim. Known: up to 0.19 stud slip at touchdown in `run`.
+Next: skinned FBX for Roblox; a clip source in CreatureAnimator beside CreatureRig (same attributes State/Attack/Move/PhaseSeconds);
+then the other five creatures.

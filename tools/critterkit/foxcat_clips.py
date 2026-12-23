@@ -90,7 +90,7 @@ def sit(t):
     f[HL] = ((-.80, -.42, TZ), 78, 0, 14)
     tap = 6 * sin(TAU * t / 2)
     p = P(root=(0, -.40, -.62 + .012 * b), rootrot=(47, 0, 0), Hips=(6, 0, 0), Spine=(-4 + .5 * b, 0, 0), Chest=(-8 + b, yaw * .1, 0), Neck=(-20 - b, yaw * .3, tilt * .4), Head=(-14 + .5 * b, yaw * .6, tilt * .6), feet=f, HThighR=(0, -16, 0), HThighL=(0, 16, 0),
-          aim=dict(zip(TAILS, [(.05, -.8, -.75), (.30, -.85, -.42), (.75, -.62, -.10), (1, -.05, -.02), (.75, .75, .03), (.10 - tap * .02, .95, .22 + .01 * tap)])), jaw=1., ears=(-2 * b, 0))
+          aim=dict(zip(TAILS, [(-.05, -.8, -.75), (-.45, -.8, -.42), (-.9, -.45, -.12), (-1, .02, .0), (-.85, .12, .45), (-.12 - tap * .02, .15, 1)])), jaw=1., ears=(-2 * b, 0))
     return lids(p, blink(t, 1.05, 2.75, 3.0))
 
 
@@ -116,7 +116,7 @@ def trot(t):
 
 def run(t):
     """rotary gallop: gathers, springs off the hind legs, stretches out; the spine does half the work"""
-    f = feet({HL: 0, HR: -.09, FR: -.46, FL: -.56}, .205, STRIDE['run'] * .205, .70, t, -60, -105, dy=(-.10, .10), narrow=.08)
+    f = feet({HL: 0, HR: -.09, FR: -.46, FL: -.56}, .205, STRIDE['run'] * .205, .70, t, -60, -105, dy=(-.26, .10), narrow=.08)
     a = TAU * t
     fl = sin(a + .55)            # +1 gathered (hind feet landing far forward), -1 stretched
     return P(root=(0, .12 * cos(a), -.30 + .17 * sin(a - 1.9) + .07 * sin(2 * a - .9)), rootrot=(8.5 * sin(a + 2.75), 0, 1.5 * sin(a)), Hips=(20 * fl, 0, 0), Spine=(-13 * fl, 0, 0), Chest=(-5 * fl, 0, 0),
@@ -153,7 +153,7 @@ def jump_air(t):
     K = lambda *v: key(t, *zip([0, .14, .45, .78, 1], v))
     fy, fz, ffp = K(.95, 1.25, 1.35, 1.25, 1.10), K(.9, 1.55, 1.65, .75, .20), K(-60, -75, 10, 30, 10)
     hy, hz, hfp = K(-1.5, -2.45, -2.35, -1.3, -.9), K(.20, .75, 1.25, 1.15, .7), K(-55, -95, -100, -70, -30)
-    tk = float(K(1, 1, .9, .45, .25))
+    tk = float(K(1, 1, .95, .8, .65))
     return P(root=(0, float(K(.35, .30, .1, .05, .0)), float(K(-.05, .16, .22, .05, -.12))), rootrot=(float(K(16, 24, 5, -17, -14)), 0, 0), Hips=(float(K(-6, -12, -6, 10, 14)), 0, 0), Spine=(float(K(3, 6, 0, -7, -8)), 0, 0), Neck=(float(K(-14, -20, -10, 6, 4)), 0, 0),
              Head=(float(K(5, 0, 4, 10, 8)), 0, 0), jaw=float(K(4, 8, 14, 26, 24)), ears=(float(K(-30, -46, -38, -24, -10)), 6),
              feet={FR: ((FX - .04, float(fy), TZ + float(fz)), float(ffp), float(ffp) * .7, 0), FL: ((-FX + .04, float(fy) - .16, TZ + float(fz) - .06), float(ffp), float(ffp) * .7, 0),
@@ -176,7 +176,7 @@ def flurry_wind(t):
     k = ease(t / .28)
     s = sin(TAU * 8 * t) * k
     return P(root=(.015 * s, -.42 * k, -.80 * k), rootrot=(-3 * k, 0, .8 * s), Hips=(4 * k, 0, 0), Chest=(4 * k, 0, 0), Neck=(-22 * k, 0, 0), Head=(21 * k + .6 * s, 0, 0), ears=(-52 * k, 12 * k), jaw=1 + 17 * k,
-             tail=[(-45 * k, 6 * s), (-55 * k, 5 * s), (-30 * k, 5 * s), (10 * k, 6 * s), (46 * k, 6 * s), (34 * k, 6 * s)], feet={FR: ((FX + .14 * k, FY + .22 * k, TZ), 0, 0, 0), FL: ((-FX - .14 * k, FY + .10 * k, TZ), 0, 0, 0), HR: ((HX + .08 * k, HY, TZ), 0, 0, 0), HL: ((-HX - .08 * k, HY + .15 * k, TZ), 0, 0, 0)})
+             tail=[(-34 * k, 6 * s), (-40 * k, 5 * s), (-20 * k, 5 * s), (14 * k, 6 * s), (40 * k, 6 * s), (34 * k, 6 * s)], feet={FR: ((FX + .14 * k, FY + .22 * k, TZ), 0, 0, 0), FL: ((-FX - .14 * k, FY + .10 * k, TZ), 0, 0, 0), HR: ((HX + .08 * k, HY, TZ), 0, 0, 0), HL: ((-HX - .08 * k, HY + .15 * k, TZ), 0, 0, 0)})
 
 
 def dash(side):
@@ -198,6 +198,8 @@ def flurry_rewind(t):
     p = flurry_wind(.35 + t)
     p['root'] = p['root'] + A(0, .34 * k, .10 * k)
     p['Chest'] = rot(4 - 8 * k, 14 * k, 0)
+    for n, a, b in zip(TAILS, (-24, -44, -8, 30, 48, 38), (-34, -40, -20, 14, 40, 34)):
+        p[n] = rot(a * k + b * (1 - k))
     return p
 
 
@@ -230,7 +232,7 @@ def death(t):
         fr, s = n[0] == 'F', 1 if n[1] == 'R' else -1
         b = A(s * (FX if fr else HX), FY if fr else HY, TZ)
         low = s > 0
-        e = A(x - (1.55 if low else 1.35), (1.15 if fr else -1.75) + (.0 if low else -.35), (.30 if low else 1.02))
+        e = A(x - (1.55 if low else 1.35), (1.15 if fr else -1.75) + (.0 if low else -.35), (.46 if low else 1.06))
         m = b * (1 - fold) + e * fold
         f[n] = (tuple(m), (-50 if fr else -60) * fold, (-60 if fr else -70) * fold, 0)
     for n in f:                                 # lying feet roll over with the body

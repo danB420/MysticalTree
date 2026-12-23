@@ -48,14 +48,15 @@ const st = makeStage($('c'), { keep: location.hash === '#film' });
 const ctl = new OrbitControls(st.cam, $('c'));
 Object.assign(ctl, { enableDamping: true, enablePan: false, minDistance: 5, maxDistance: 30, maxPolarAngle: 1.62, autoRotateSpeed: 2.2 });
 const near = { on: false };
+let rise = 0; // how far the camera has gone up with a jump
 function frame() {
   const w = $('stage').clientWidth, h = $('stage').clientHeight, a = w / h;
   st.r.setPixelRatio(Math.min(devicePixelRatio, 2)); st.r.setSize(w, h, false); st.cam.aspect = a; st.cam.updateProjectionMatrix();
 }
 function aim() {
-  const wide = $('stage').clientWidth / $('stage').clientHeight, d = near.on ? 8.5 : wide < .8 ? 25 : 18.5;
+  const wide = $('stage').clientWidth / $('stage').clientHeight, tall = wide < .8, d = near.on ? (tall ? 12 : 8.5) : tall ? 28 : 18.5;
   const dir = new THREE.Vector3(-.80, near.on ? .06 : .24, -.62).normalize();
-  ctl.target.set(0, near.on ? 4.4 : 2.25, near.on ? -.9 : .7); st.cam.position.copy(ctl.target).addScaledVector(dir, d);
+  rise = 0; ctl.target.set(0, near.on ? (tall ? 3.6 : 4.4) : tall ? .9 : 2.25, near.on ? -.9 : .7); st.cam.position.copy(ctl.target).addScaledVector(dir, d);
 }
 frame(); aim(); new ResizeObserver(frame).observe($('stage'));
 // ground bits that slide past, so planted feet can be judged
@@ -89,6 +90,7 @@ function tick(dt) {
     c.apply(cur, lastT, prev && k < 1 ? k * k * (3 - 2 * k) : 1);
   }
   c.mesh.position.y = lift;
+  const up = lift * .7 - rise; rise += up; ctl.target.y += up; st.cam.position.y += up; // the camera rises with a jump
   for (const r of rocks) { r.position.z += sp * dt; if (r.position.z > SPAN / 2) r.position.z -= SPAN; }
 }
 window.film = { play, tick, draw() { ctl.update(); st.r.render(st.s, st.cam); }, st, ctl };
