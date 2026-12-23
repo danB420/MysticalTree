@@ -1,4 +1,5 @@
 """Music for the Enchanted Forest and the tree hub: medieval and ancient, never a children's song (dan 2026-12-23).
+The hub is a safe place where adventure is waiting: a walking pulse and horn calls.
 What keeps it old: modes without a leading note (forest E dorian, hub A mixolydian), open fifths and drones instead of
 full chords, melodies in fourths and fifths, low registers, long lines, deep drums. No toy sounds (kalimba, marimba,
 glockenspiel, ocarina), no bouncing bass, no shakers. Strings only as a soft low bed: dan dislikes harsh string chords.
@@ -123,7 +124,7 @@ def forest():
         bar += len(chords)
     return s
 
-# ---------------------------------------------------------------- tree hub: A mixolydian, 72
+# ---------------------------------------------------------------- tree hub: A mixolydian, 90 (dan: safe, but adventure is waiting)
 def hub():
     scale = {9, 11, 1, 2, 4, 6, 7}
     T = [(69, 3), (71, 1), (73, 2), (76, 2), (74, 1.5), (73, .5), (71, 2), (69, 4), (66, 1), (69, 1), (74, 2), (73, 3), (69, 1), (71, 1.5), (69, .5), (67, 2), (69, 4)]
@@ -131,7 +132,7 @@ def hub():
     ct, cr = ["A", "A", "G", "D", "Bm", "A", "G", "A"], ["Fm", "D", "A", "Em", "D", "A", "G", "A"]
     form = [("in", ["A", "G", "D", "A"], 0), ("one", ct, 1), ("two", ct, 2), ("rise", cr, 2), ("lute", ["Fm", "D", "A", "Em", "Fm", "D", "G", "A"], 1),
             ("great", ct, 3), ("peak", cr, 3), ("out", ["G", "D", "A", "A"], 0)]
-    s = Song(72, sum(len(c) for _, c, _ in form), 4)
+    s = Song(90, sum(len(c) for _, c, _ in form), 4)
     bar = 0
     for name, chords, e in form:
         for i, c in enumerate(chords):
@@ -139,24 +140,31 @@ def hub():
             for n in (r, f) + ((o,) if e >= 2 else ()): s.add("strings", b, 0, n, 4.1, 58 + 6 * e)
             s.add("bass", b, 0, r - 12 if r - 12 >= 28 else r, 4, 58 + 6 * e)
             up = lambda n: n if n >= 45 else n + 12
-            for q, n in enumerate((r, f, o, third + 12 if third < 57 else third, hi, o, third, f) if i % 2 == 0 else (r, o, f, hi, third, o, f, o)):  # the lute never hurries
-                s.add("lute", b, q / 2, n if n >= 40 else n + 12, min(1.5, 4 - q), (76 if q == 0 else 62 if q == 4 else 52) + (8 if name == "lute" else 0), .016)
+            # the lute walks on: eighths with the weight on 1, 2+ and 4, like a road song heard from the hall
+            for q, n in enumerate((r, o, f, hi, o, f, o if name == "lute" else third, o)):
+                s.add("lute", b, q / 2, n if n >= 40 else n + 12, min(.9, 4 - q / 2), (82 if q in (0, 3, 6) else 54) + (6 if name == "lute" else 0), .01)
             if e >= 2 or name == "lute":
                 for q, n in ((0, up(o)), (1, up(hi)), (2, up(o) + 12)): s.add("harp", b, q, n, 2, 60)
-            if e >= 1 and i % 2 == 0: s.add("deep", b, 0, 38, 3, 52 + 8 * e)
-            if e >= 2: s.add("deep", b, 2.5, 38, 3, 44 + 8 * (e - 2)); s.add("dulcimer", b, 0, o, 2, 60); s.add("dulcimer", b, .06, hi, 2, 54)
+            # drums: they join halfway through the first verse and keep walking; full weight only at the end
+            pulse = 0 if name == "in" or name == "one" and i < 4 else 1 if e <= 1 else e
+            if pulse:
+                s.add("deep", b, 0, 38, 2, 52 + 8 * pulse); s.add("deep", b, 1.5, 38, 2, 40 + 8 * pulse)
+                for q, n, v in ((0, 45, 60), (1, 50, 34), (1.5, 45, 52), (2, 50, 36), (2.5, 50, 44), (3, 45, 56), (3.5, 50, 40)): s.add("drum", b, q, n, 1, v + 7 * pulse)
+                if i % 4 == 3:
+                    for k in range(4): s.add("drum", b, 3 + k / 4, 48, 1, 46 + 6 * k + 5 * pulse)
+            if e >= 2:
+                for q in (0, 1.5, 3): s.add("dulcimer", b, q, o, 1, 64 - 4 * q); s.add("dulcimer", b, q + .03, hi, 1, 58 - 4 * q)
             if e == 3:
-                for q, v in ((0, 64), (1.5, 46), (2, 56), (3.5, 48)): s.add("drum", b, q, 43, 1, v)
                 for n in (o, hi): s.add("choir", b, 0, n, 4.05, 72)
                 s.add("horns", b, 0, f, 3.9, 58)
-        if name == "in": s.add("bell", bar, 0, 57, 6, 56); s.line("horn", bar, [(0, 8), (57, 2), (62, 2), (64, 4)], 60)
+        if name == "in": s.add("bell", bar, 0, 57, 6, 56); s.line("horn", bar, [(0, 4), (57, 1), (64, 3), (0, 1), (62, 1), (69, 2), (71, 1), (69, 3)], 76)
         if name == "one": sung(s, "whistle", bar, T, 80); graces(s, "whistle", bar, T, 80, 0, scale)
-        if name == "two": sung(s, "horn", bar, T, 86, -12); s.line("reed", bar, [(0, 12), (69, 1), (71, 1), (74, 2), (0, 12), (64, 4)], 70)
+        if name == "two": sung(s, "horn", bar, T, 86, -12); s.line("whistle", bar, [(0, 12), (69, 1), (74, 1), (76, 2), (0, 8), (0, 1), (71, 1), (74, 1), (79, 1), (76, 4)], 74)
         if name == "rise": sung(s, "reed", bar, R, 86, -12); s.line("whistle", bar, [(0, 8), (0, 1), (76, 1), (78, 1), (81, 1), (79, 4), (0, 8), (0, 1), (71, 1), (74, 2), (73, 2), (76, 2)], 66)
         if name == "lute": s.line("lute", bar, [(73, 1.5), (71, .5), (69, 2), (74, 1), (73, .5), (71, .5), (69, 2), (76, 2), (73, 2), (71, 3), (0, 1), (73, 1.5), (76, .5), (78, 2), (74, 2), (69, 2), (71, 1), (69, .5), (67, .5), (62, 2), (64, 4)], 100)
         if name == "great": sung(s, "horn", bar, T, 98, -12, "horns", ct, scale); s.line("whistle", bar, T, 84); s.add("bell", bar, 0, 57, 6, 76)
         if name == "peak": sung(s, "horn", bar, R, 98, -12); s.line("whistle", bar, R, 90); s.line("recorder", bar, R, 78); s.line("reed", bar, R, 76, -12); s.add("bell", bar, 0, 57, 6, 76)
-        if name == "out": s.line("whistle", bar, [(71, 1.5), (69, .5), (67, 2), (66, 2), (62, 2), (64, 6), (0, 2)], 70); s.swell("strings", bar, 0, -1, -3, -6)
+        if name == "out": s.line("whistle", bar, [(71, 1.5), (69, .5), (67, 2), (66, 2), (62, 2), (64, 6), (0, 2)], 70); s.line("horn", bar, [(0, 9), (57, 1), (64, 6)], 66); s.swell("strings", bar, 0, -1, -3, -6)
         bar += len(chords)
     return s
 
