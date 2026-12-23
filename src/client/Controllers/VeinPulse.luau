@@ -4,15 +4,23 @@
 -- from the root tips; lighting them one after the other sends a slow, soft light from the roots up into the branches.
 -- The bark round it takes a breath of that light. Subtle at night, hardly there by day.
 -- Attribute Veins = strength (0.3 a trace .. 1 an ancient tree).
+-- Roblox draws equal parts together only while their surfaces are equal too, so trees out of range share a few steady
+-- strengths instead of one each, and the thin cores are not drawn at all where they are finer than a pixel or two.
 
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
+local Detail = require(ReplicatedStorage.Shared.Config.ForestDetail)
+local ForestDetail = require(script.Parent.ForestDetail)
 local ForestSky = require(script.Parent.ForestSky)
 
 local BANDS = 10
 local PERIOD = 10 -- seconds for the light to pass through the 45 studs that repeat
 local RATE = 1 / 12
-local RANGE = 200 -- studs from the camera; veins further away hold a steady glow
+local RANGE, FULL = 200, 140 -- studs from the camera: no travelling light beyond RANGE, all of it within FULL
+local HALF_RATE = 110 -- further away the light moves in half as many steps
+local STEADY = 0.3 -- the glow veins out of range hold
+local FAR_FORCE = 4 -- strengths per 1 that those are rounded to
 local RESCAN = 1 -- seconds between distance checks
 local STEPS = 24 -- brightness levels
 -- emissive strength of the core: at rest and lit
@@ -24,13 +32,17 @@ local LIGHT_COLOUR = Color3.fromRGB(96, 226, 172)
 
 local VeinPulse = {}
 
-type Band = { sa: any, at: number, last: number }
+type Band = { sa: any, part: BasePart, at: number, last: number }
 type Vein = {
 	bands: { Band },
 	pos: Vector3,
 	phase: number,
 	force: number,
 	near: boolean,
+	slow: boolean, -- moves at half rate
+	odd: boolean,
+	pull: number, -- 1 = full travelling light, 0 = steady
+	hidden: boolean?, -- cores not drawn; nil = not known yet
 	bark: { any },
 	glow: number,
 	reach: number,
@@ -48,8 +60,8 @@ local function track(m: Instance)
 	for _, p in m:GetChildren() do
 		local sa = p:FindFirstChildOfClass("SurfaceAppearance")
 		local v = tonumber(string.match(p.Name, "^Vein(%d+)$"))
-		if sa and v then
-			table.insert(bands, { sa = sa, at = (v - 0.5) / BANDS, last = -1 })
+		if sa and v and p:IsA("BasePart") then
+			table.insert(bands, { sa = sa, part = p, at = (v - 0.5) / BANDS, last = -1 })
 		elseif sa and (p.Name == "Trunk" or p.Name == "Ridge") then
 			table.insert(bark, sa)
 		end
@@ -64,7 +76,11 @@ local function track(m: Instance)
 		pos = pos,
 		phase = (pos.X * 0.0131 + pos.Z * 0.0173) % 1,
 		force = force,
-		near = true,
+		near = false, -- until the next distance check, which follows at once
+		slow = false,
+		odd = pos.X % 2 >= 1,
+		pull = 0,
+		hidden = nil,
 		bark = bark,
 		glow = -1,
 		reach = if trunk and trunk:IsA("BasePart") then math.min(trunk.Size.X, trunk.Size.Z) * 0.3 else 0,
@@ -115,7 +131,7 @@ function VeinPulse.start()
 				table.insert(list, v)
 			end
 		end
-		table.sort(list, function(a, b)
+		table.sort(list, function(a: Vein, b: Vein)
 			return (a.pos - eye).Magnitude < (b.pos - eye).Magnitude
 		end)
 		for i, v in list do
@@ -140,7 +156,7 @@ function VeinPulse.start()
 		end
 	end
 
-	local acc, scan = 0, RESCAN
+	local acc, scan, odd = 0, RESCAN, false
 	RunService.Heartbeat:Connect(function(dt)
 		acc += dt
 		scan += dt
@@ -163,28 +179,51 @@ function VeinPulse.start()
 		end
 		local rest = DAY_REST + (NIGHT_REST - DAY_REST) * level
 		local lit = DAY_LIT + (NIGHT_LIT - DAY_LIT) * level
+		odd = not odd
 		local eye = workspace.CurrentCamera.CFrame.Position
 		local t = os.clock() / PERIOD
 		for _, v in veins do
 			if sweep then
-				v.near = (v.pos - eye).Magnitude < RANGE
+				local d = (v.pos - eye).Magnitude
+				v.near = d < RANGE
+				v.slow = d > HALF_RATE
+				v.pull = math.clamp((RANGE - d) / (RANGE - FULL), 0, 1)
+				local reach = (if v.force > 0.7 then Detail.VeinCoreOld else Detail.VeinCore)
+					* ForestDetail.Scale
+				local hidden = d > (if v.hidden then reach / Detail.Hysteresis else reach)
+				if hidden ~= v.hidden then
+					v.hidden = hidden
+					for _, b in v.bands do
+						if hidden or b.part.LocalTransparencyModifier > 0 then
+							b.part.LocalTransparencyModifier = if hidden then 1 else 0
+						end
+					end
+				end
 				if not v.near and v.light then
 					(v.light.Parent :: Instance):Destroy()
 					v.light = nil
 				end
 			end
-			if v.near or sweep then
-				for _, b in v.bands do
-					local k = if v.near then shine(t + v.phase - b.at) else 0.3
-					local step = math.round(math.min(k, 1) * STEPS)
-					if sweep or step ~= b.last then
-						b.last = step
-						b.sa.EmissiveStrength = (rest + (lit - rest) * step / STEPS) * v.force
+			if sweep or (v.near and not (v.slow and v.odd == odd)) then
+				local pull = v.pull
+				local steady = math.max(math.round(v.force * FAR_FORCE), 1) / FAR_FORCE
+				local force = steady + (v.force - steady) * pull
+				if not v.hidden then
+					for _, b in v.bands do
+						local k = if pull > 0
+							then STEADY + (shine(t + v.phase - b.at) - STEADY) * pull
+							else STEADY
+						local step = math.round(k * STEPS)
+						local glow = math.round((rest + (lit - rest) * step / STEPS) * force * 50) / 50
+						if glow ~= b.last then
+							b.last = glow
+							b.sa.EmissiveStrength = glow
+						end
 					end
 				end
 				-- the bark breathes with the light as it passes the foot of the tree
-				local root = shine(t + v.phase - 0.35)
-				local glow = math.round((0.4 + 0.6 * root) * v.force * level * BARK_NIGHT * 20) / 20
+				local root = if pull > 0 then shine(t + v.phase - 0.35) * pull else 0
+				local glow = math.round((0.4 + 0.6 * root) * force * level * BARK_NIGHT * 20) / 20
 				if glow ~= v.glow then
 					v.glow = glow
 					for _, sa in v.bark do

@@ -1,6 +1,7 @@
 --!strict
 -- Day and night in the Enchanted Forest: blends Config/ForestSky between Day and Night from the shared clock.
 -- The two skies cannot be blended, so they are swapped at the middle of dusk and dawn while the mist is thickest.
+-- In an opening of the leaf roof the light is a little brighter (Controllers/LeafLight).
 -- Also drives fireflies, the fairy dust that follows the camera, and the glow level GlowPulse uses.
 
 local Lighting = game:GetService("Lighting")
@@ -16,8 +17,10 @@ local BIOME_IN, BIOME_OUT, BIOME_HALF = 300, 1090, 47 -- dust falls only inside 
 local ForestSky = {}
 ForestSky.Glow = 0.6 -- current strength of every glowing thing (GlowPulse)
 ForestSky.Ritual = 0 -- 0..1 while the fairies dance (Controllers/FairyDance sets it)
+ForestSky.Open = 0 -- 0 under the leaves .. 1 in a clearing (Controllers/LeafLight sets it)
+ForestSky.Dark = 0 -- 0 day .. 1 night, as shown on this screen
 
-local D, N = Moods.Day, Moods.Night
+local D, N, O = Moods.Day, Moods.Night, Moods.Opening
 
 local function num(a: number, b: number, t: number): number
 	return a + (b - a) * t
@@ -98,6 +101,7 @@ function ForestSky.start()
 
 	local shown = -1 -- darkness last applied
 	local shownRitual = -1
+	local shownOpen = -1
 	local nightSky: boolean? = nil
 	local eased: number? = nil
 	local last = os.clock()
@@ -109,9 +113,14 @@ function ForestSky.start()
 		local from = eased or target
 		local dark = from + math.clamp(target - from, -limit, limit)
 		eased = dark
-		local ritual = ForestSky.Ritual
-		if math.abs(dark - shown) > 0.002 or math.abs(ritual - shownRitual) > 0.01 then
-			shown, shownRitual = dark, ritual
+		local ritual, open = ForestSky.Ritual, ForestSky.Open
+		if
+			math.abs(dark - shown) > 0.002
+			or math.abs(ritual - shownRitual) > 0.01
+			or math.abs(open - shownOpen) > 0.01
+		then
+			shown, shownRitual, shownOpen = dark, ritual, open
+			ForestSky.Dark = dark
 			local t = dark * dark * (3 - 2 * dark)
 			local veil = math.clamp(1 - math.abs(dark - 0.5) * 6, 0, 1) -- thick mist around the sky swap
 			local night = dark >= 0.5
@@ -124,12 +133,14 @@ function ForestSky.start()
 				sky.CelestialBodiesShown = night
 				Lighting.ClockTime = m.Clock
 			end
-			Lighting.Brightness = num(D.Brightness, N.Brightness, t) * (1 - 0.75 * veil)
-			Lighting.ExposureCompensation = num(D.Exposure, N.Exposure, t)
+			Lighting.Brightness = (num(D.Brightness, N.Brightness, t) + O.Brightness * open)
+				* (1 - 0.75 * veil)
+			Lighting.ExposureCompensation = num(D.Exposure, N.Exposure, t) + O.Exposure * open
 			Lighting.Ambient = D.Ambient:Lerp(N.Ambient, t)
 			Lighting.OutdoorAmbient = D.Outdoor:Lerp(N.Outdoor, t)
 			Lighting.ColorShift_Top = D.Shift:Lerp(N.Shift, t)
-			air.Density = num(num(D.FogDensity, N.FogDensity, t), 0.5, veil)
+			air.Density = num(num(D.FogDensity, N.FogDensity, t), 0.56, veil)
+			air.StartDistance = (num(D.FogStart, N.FogStart, t) + O.FogStart * open) * (1 - veil)
 			air.Offset = num(D.FogOffset, N.FogOffset, t)
 			air.Haze = num(num(D.FogHaze, N.FogHaze, t), 9, veil)
 			air.Glare = num(D.FogGlare, N.FogGlare, t)
