@@ -4,25 +4,27 @@
 -- mushroom that streams in late shows the right thing. HazardFx.cloud is shared with the boss's spores.
 
 local CollectionService = game:GetService("CollectionService")
+local Debris = game:GetService("Debris")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 local Workspace = game:GetService("Workspace")
 
 local Config = require(ReplicatedStorage.Shared.Config.Hazards)
+local VfxArt = require(ReplicatedStorage.Shared.Config.VfxArt)
 local Fx = require(script.Parent.Fx)
 
 local TAG = "ToxicMushroom"
+local Tex = VfxArt.Tex
 local LIME = Color3.fromRGB(168, 236, 64)
 local DEEP = Color3.fromRGB(96, 168, 52)
 local SHOW_DISTANCE = 260
 local GROW_SECONDS = 2.5
 
 local HazardFx = {}
+local rng = Random.new()
 
 type Entry = { inst: Instance, scale: number, ground: Vector3, state: string, since: number, shown: number }
 local entries: { [Instance]: Entry } = {}
-local rng = Random.new()
 
 local function plain(size: Vector3, color: Color3, transparency: number, shape: Enum.PartType?): Part
 	local p = Instance.new("Part")
@@ -38,89 +40,81 @@ local function plain(size: Vector3, color: Color3, transparency: number, shape: 
 	return p
 end
 
--- A bank of poison: round puffs that swell and drift, a haze between them, and the danger area marked on the ground.
+-- A bank of poison: faceted puffs that swell and drift, spores rising out of it, and the danger area on the ground.
+-- `puffs` = how many hang in the air at once.
 function HazardFx.cloud(at: Vector3, radius: number, seconds: number, puffs: number?)
-	local folder = Instance.new("Folder")
-	folder.Name = "ToxicCloud"
-	local edge = plain(Vector3.new(0.12, radius * 2, radius * 2), DEEP, 0.62, Enum.PartType.Cylinder)
-	edge.CFrame = CFrame.new(at + Vector3.new(0, 0.14, 0)) * CFrame.Angles(0, 0, math.pi / 2)
-	edge.Parent = folder
-	local core = plain(Vector3.new(0.14, radius * 1.84, radius * 1.84), LIME, 0.72, Enum.PartType.Cylinder)
-	core.CFrame = CFrame.new(at + Vector3.new(0, 0.17, 0)) * CFrame.Angles(0, 0, math.pi / 2)
-	core.Parent = folder
+	local flat = CFrame.new(at + Vector3.new(0, 0.14, 0))
+	-- the edge of the ring is exactly where it hurts
+	for i, tex in { Tex.glow, Tex.ring } do
+		Fx.quad({
+			tex = tex,
+			cf = flat * CFrame.new(0, i * 0.04, 0),
+			size = radius,
+			to = radius * 2,
+			color = if i == 1 then DEEP else LIME,
+			life = seconds,
+			alpha = if i == 1 then 0.75 else 0.9,
+			hold = 0.8,
+			spin = if i == 2 then 0.12 else 0,
+			emission = 0.1,
+		})
+	end
+	local area = plain(Vector3.new(radius * 1.35, radius * 0.45, radius * 1.35), LIME, 1)
+	area.Name = "ToxicCloud"
+	area.CFrame = CFrame.new(at + Vector3.new(0, radius * 0.28, 0))
 	local light = Instance.new("PointLight")
 	light.Color = LIME
 	light.Range = radius * 1.7
-	light.Brightness = 0.9
+	light.Brightness = 0.6
 	light.Shadows = false
-	light.Parent = core
-	local haze = plain(Vector3.new(radius * 1.6, radius * 0.7, radius * 1.6), LIME, 1)
-	haze.CFrame = CFrame.new(at + Vector3.new(0, radius * 0.35, 0))
-	haze.Parent = folder
-	local e = Instance.new("ParticleEmitter")
-	e.Texture = "rbxasset://textures/particles/smoke_main.dds"
-	e.Shape = Enum.ParticleEmitterShape.Box
-	e.Color = ColorSequence.new(LIME, DEEP)
-	e.Size = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, radius * 0.25),
-		NumberSequenceKeypoint.new(1, radius * 0.7),
+	light.Parent = area
+	local count = math.ceil((puffs or 13) * (if Fx.reduced() then 0.6 else 1.4))
+	local bank = Instance.new("ParticleEmitter")
+	bank.Texture = Tex.puff
+	bank.Shape = Enum.ParticleEmitterShape.Box
+	bank.ShapeStyle = Enum.ParticleEmitterShapeStyle.Volume
+	bank.Color = ColorSequence.new(LIME, DEEP)
+	bank.Size = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, radius * 0.12),
+		NumberSequenceKeypoint.new(0.25, radius * 0.42, radius * 0.1),
+		NumberSequenceKeypoint.new(1, radius * 0.56, radius * 0.1),
 	})
-	e.Transparency = NumberSequence.new({
+	bank.Transparency = NumberSequence.new({
 		NumberSequenceKeypoint.new(0, 1),
-		NumberSequenceKeypoint.new(0.25, 0.62),
+		NumberSequenceKeypoint.new(0.15, 0.3),
+		NumberSequenceKeypoint.new(0.7, 0.45),
 		NumberSequenceKeypoint.new(1, 1),
 	})
-	e.Lifetime = NumberRange.new(1.2, 2)
-	e.Rate = 12
-	e.Speed = NumberRange.new(0.5, 2)
-	e.Rotation = NumberRange.new(0, 360)
-	e.RotSpeed = NumberRange.new(-25, 25)
-	e.LightInfluence = 0.4
-	e.Parent = haze
-	type Puff = { part: Part, at: Vector3, size: number, phase: number }
-	local list: { Puff } = {}
-	for i = 1, puffs or 13 do
-		local a, r = i * 2.4, radius * math.sqrt(i / (puffs or 13)) * 0.84
-		local size = radius * rng:NextNumber(0.34, 0.6)
-		local p = plain(Vector3.one * 0.2, if i % 3 == 0 then DEEP else LIME, 0.42, Enum.PartType.Ball)
-		p.Parent = folder
-		table.insert(list, {
-			part = p,
-			at = at + Vector3.new(math.cos(a) * r, size * rng:NextNumber(0.2, 0.75), math.sin(a) * r),
-			size = size,
-			phase = rng:NextNumber(0, 6),
-		})
-	end
-	folder.Parent = Workspace
-	local t0 = os.clock()
-	local conn: RBXScriptConnection
-	conn = RunService.Heartbeat:Connect(function()
-		local t = os.clock() - t0
-		if t >= seconds then
-			conn:Disconnect()
-			folder:Destroy()
-			return
-		end
-		local grow = 1 - (1 - math.clamp(t / 0.35, 0, 1)) ^ 3
-		local fade = math.clamp((seconds - t) / 0.9, 0, 1)
-		for _, p in list do
-			local s = p.size * grow * (0.94 + 0.08 * math.sin(t * 2 + p.phase)) * (0.6 + 0.4 * fade)
-			p.part.Size = Vector3.one * math.max(0.2, s)
-			p.part.CFrame = CFrame.new(
-				at:Lerp(p.at, grow)
-					+ Vector3.new(
-						math.sin(t * 0.7 + p.phase) * 0.6,
-						math.sin(t * 1.1 + p.phase) * 0.4 + t * 0.12,
-						0
-					)
-			)
-			p.part.Transparency = 1 - 0.56 * fade
-		end
-		edge.Transparency = 1 - 0.38 * fade
-		core.Transparency = 1 - 0.28 * fade
-		light.Brightness = 0.9 * fade
-		e.Enabled = fade >= 1
+	bank.Lifetime = NumberRange.new(1.3, 1.9)
+	bank.Rate = count / 1.6
+	bank.Speed = NumberRange.new(0.3, 1.2)
+	bank.SpreadAngle = Vector2.new(180, 180)
+	bank.Rotation = NumberRange.new(-30, 30)
+	bank.RotSpeed = NumberRange.new(-14, 14)
+	bank.LightInfluence = 0.55
+	bank.LightEmission = 0.05
+	bank.Parent = area
+	local spores = Instance.new("ParticleEmitter")
+	spores.Texture = Tex.spore
+	spores.Shape = Enum.ParticleEmitterShape.Box
+	spores.Color = ColorSequence.new(LIME:Lerp(Color3.new(1, 1, 1), 0.4), LIME)
+	spores.Size = NumberSequence.new(0.45, 0)
+	spores.Lifetime = NumberRange.new(1, 1.8)
+	spores.Rate = Fx.scaled(14)
+	spores.Speed = NumberRange.new(0.5, 2)
+	spores.Acceleration = Vector3.new(0, 1.4, 0)
+	spores.LightInfluence = 0.2
+	spores.LightEmission = 0.3
+	spores.Parent = area
+	area.Parent = Workspace
+	bank:Emit(count) -- it bursts out instead of fading in
+	spores:Emit(Fx.scaled(16))
+	task.delay(math.max(0, seconds - 1.2), function() -- the last puffs thin out as the area ends
+		bank.Enabled = false
+		spores.Enabled = false
+		TweenService:Create(light, TweenInfo.new(1), { Brightness = 0 }):Play()
 	end)
+	Debris:AddItem(area, seconds + 0.6)
 end
 
 -- Mushrooms ------------------------------------------------------------------------------------------------
@@ -174,16 +168,30 @@ local function apply(e: Entry, live: boolean)
 			Fx.clip("frog_bog_spit", at, 0.7, 0.55)
 			Fx.sound("telegraph", at)
 			-- the ground shows how far the burst will reach
-			local mark = plain(Vector3.new(0.12, 1, 1), LIME, 0.55, Enum.PartType.Cylinder)
-			mark.CFrame = CFrame.new(at + Vector3.new(0, 0.15, 0)) * CFrame.Angles(0, 0, math.pi / 2)
-			mark.Parent = Workspace
+			local flat = CFrame.new(at + Vector3.new(0, 0.15, 0))
 			local d = Config.CloudRadius * 2
-			TweenService:Create(mark, TweenInfo.new(Config.SwellSeconds, Enum.EasingStyle.Linear), {
-				Size = Vector3.new(0.12, d, d),
-			}):Play()
-			task.delay(Config.SwellSeconds + 0.1, function()
-				mark:Destroy()
-			end)
+			Fx.quad({
+				tex = Tex.ring,
+				cf = flat,
+				size = d,
+				color = LIME,
+				life = Config.SwellSeconds + 0.1,
+				alpha = 0.75,
+				hold = 0.95,
+				emission = 0.2,
+			})
+			Fx.quad({
+				tex = Tex.glow,
+				cf = flat,
+				size = 1,
+				to = d,
+				color = LIME,
+				life = Config.SwellSeconds + 0.1,
+				alpha = 0.6,
+				hold = 0.95,
+				linear = true,
+				emission = 0.2,
+			})
 		end
 	elseif state == "Cloud" then
 		setHidden(e, true)
