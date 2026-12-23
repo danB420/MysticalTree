@@ -15,6 +15,15 @@ export type RemoteName =
 	| "HomeAction"
 	| "DevCommand"
 	| "SaveSettings"
+	| "CreatureAction"
+	| "EconomyAction"
+	| "ForgeAction"
+	| "PlotAction"
+	| "QuestAction"
+	| "PartyAction"
+	| "BossAction"
+	| "WorldAction"
+	| "GameEvent"
 
 local RemoteNames: { RemoteName } = {
 	"RequestAttack",
@@ -30,6 +39,15 @@ local RemoteNames: { RemoteName } = {
 	"HomeAction",
 	"DevCommand",
 	"SaveSettings",
+	"CreatureAction",
+	"EconomyAction",
+	"ForgeAction",
+	"PlotAction",
+	"QuestAction",
+	"PartyAction",
+	"BossAction",
+	"WorldAction",
+	"GameEvent",
 }
 
 return table.freeze(RemoteNames)

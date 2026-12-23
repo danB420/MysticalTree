@@ -13,6 +13,7 @@ local WeaponDefs = require(Shared.Content.Weapons)
 local Curves = require(Shared.Logic.Curves)
 local Stats = require(Shared.Logic.Stats)
 local Net = require(Shared.Net.Net)
+local Bus = require(script.Parent.Bus)
 local Character = require(script.Parent.Character)
 local Creatures = require(script.Parent.Creatures)
 local PlayerData = require(script.Parent.PlayerData)
@@ -57,6 +58,7 @@ local function chooseClass(player: Player, className: string)
 		data.equippedWeaponId = def.starterWeapon
 	end
 	reequip(player)
+	Bus.fire("classChosen", player, className)
 	Sync.push(player)
 end
 
@@ -85,6 +87,7 @@ local function equip(player: Player, weaponId: string)
 	end
 	data.equippedWeaponId = weaponId
 	reequip(player)
+	Bus.fire("weaponEquipped", player, weaponId)
 	Sync.push(player)
 end
 
@@ -106,6 +109,7 @@ function Progression.addXp(player: Player, amount: number)
 		leveled = true
 	end
 	if leveled then
+		Bus.fire("levelUp", player, p.level)
 		local char = player.Character
 		if char then
 			Net.fireAll("CombatEvent", { t = "levelup", target = char, level = p.level })
@@ -224,6 +228,7 @@ function Progression.start()
 	end)
 	Creatures.Defeated:Connect(function(a, killer)
 		if killer then
+			Bus.fire("kill", killer, a.species.id, true)
 			local xp = a.species.hp * XP_PER_HP
 			Progression.addXp(killer, xp)
 			Net.fireClient("CombatEvent", killer, {

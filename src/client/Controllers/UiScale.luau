@@ -16,6 +16,12 @@ local SCALED = {
 	SettingsGui = true,
 	PickupFeed = true,
 	DevTime = true,
+	Windows = true,
+	QuestHud = true,
+	PartyHud = true,
+	BossHud = true,
+	TeamHud = true,
+	TutorialHud = true,
 }
 
 local player = Players.LocalPlayer :: Player

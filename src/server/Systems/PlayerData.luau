@@ -29,12 +29,21 @@ local TEMPLATE = {
 	hatchery = { slots = {} },
 	creatures = {},
 	team = { activeIds = {}, unlockedSlots = 1 },
-	plot = { stationedIds = {}, displayIds = {}, visitors = "open", cosmetics = {} },
+	plot = { stationedIds = {}, displayIds = {}, visitors = "open", cosmetics = {}, theme = "Grove" },
 	weapons = {},
 	equippedWeaponId = nil :: string?,
 	inventory = { food = {}, chests = {}, resources = {} },
 	income = { lastCollectedAt = 0, pending = 0 },
-	progress = { discovered = {}, unlockedBiomes = {}, quests = {}, tutorial = {}, claimedOnce = {} },
+	progress = {
+		discovered = {},
+		unlockedBiomes = {},
+		quests = {},
+		tutorial = {},
+		claimedOnce = {},
+		tracked = "", -- quest id shown on the HUD ("" = automatic)
+		daily = { day = 0, ids = {} },
+		stats = {}, -- lifetime counters (kills, hatches, ...)
+	},
 	ledger = { recent = {} },
 	settings = {
 		cameraSensitivity = 1,

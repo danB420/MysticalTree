@@ -5,6 +5,7 @@
 -- Display only: every button sends a request; the server decides and answers with a new snapshot.
 
 local Debris = game:GetService("Debris")
+local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -17,11 +18,13 @@ local Classes = require(Shared.Content.Classes)
 local SpeciesDefs = require(Shared.Content.Species)
 local WeaponDefs = require(Shared.Content.Weapons)
 local Stats = require(Shared.Logic.Stats)
+local HubConfig = require(Shared.Config.Hub)
 local Input = require(script.Parent.Input)
 local State = require(script.Parent.State)
 local CombatClient = require(script.Parent.CombatClient)
 local Fx = require(script.Parent.Fx)
 local Inventory = require(script.Parent.Inventory)
+local UiKit = require(script.Parent.UiKit)
 
 local player = Players.LocalPlayer :: Player
 
@@ -290,7 +293,10 @@ end
 
 -- True while a panel or the class picker needs the real mouse cursor (aim lock and crosshair step aside).
 function Menus.needsCursor(): boolean
-	return openPanel ~= nil or Inventory.isOpen() or (classFrame ~= nil and classFrame.Visible)
+	return openPanel ~= nil
+		or UiKit.anyOpen()
+		or Inventory.isOpen()
+		or (classFrame ~= nil and classFrame.Visible)
 end
 
 function Menus.rowWithButton(
@@ -317,6 +323,12 @@ end
 
 function Menus.fmtTime(sec: number): string
 	return fmtTime(sec)
+end
+
+-- A controller that owns a station's window registers it here; open(station) runs when the player interacts.
+local panelHandlers: { [string]: (BasePart) -> () } = {}
+function Menus.registerPanel(panelName: string, open: (BasePart) -> ())
+	panelHandlers[panelName] = open
 end
 
 -- Interact sources: fn(rootPosition) -> (text, action, distance, key "F"|"E") or nil.
@@ -658,11 +670,10 @@ end
 -- Interact hint: one "[F] ..." button for the nearest station or seed. Built here instead of
 -- ProximityPrompts, which never show in this place (playtest 2026-12-19).
 
-local STATION_REACH = 14
 local SEED_REACH = 12
 local hint: TextButton
 local hintAction: (() -> ())? = nil
-local openStation: string? = nil
+local openStation: BasePart? = nil
 
 local hintKey = "F"
 
@@ -682,19 +693,20 @@ local function nearestInteract(): (string?, (() -> ())?, string)
 			end
 		end
 	end
-	local world = workspace:FindFirstChild("World")
-	local hub = world and world:FindFirstChild("HomeTreeHub")
-	local folder = hub and hub:FindFirstChild("HomeStations")
-	if folder then
-		for _, st in folder:GetChildren() do
-			local panelName = st:GetAttribute("Panel")
-			if st:IsA("BasePart") and type(panelName) == "string" then
-				local d = (st.Position - root.Position).Magnitude
-				if d <= STATION_REACH and d < bestD then
-					bestText, bestD = `Open {st.Name}`, d
-					local stationName = st.Name
-					bestFn = function()
-						openStation = stationName
+	for _, st in CollectionService:GetTagged("Station") do
+		local panelName = st:GetAttribute("Panel")
+		if st:IsA("BasePart") and type(panelName) == "string" then
+			local d = (st.Position - root.Position) * Vector3.new(1, 0, 1)
+			local reach = tonumber(st:GetAttribute("Reach")) or HubConfig.StationReach
+			if d.Magnitude <= reach and d.Magnitude < bestD then
+				bestText, bestD = tostring(st:GetAttribute("Prompt") or `Open {st.Name}`), d.Magnitude
+				local part = st
+				bestFn = function()
+					openStation = part
+					local custom = panelHandlers[panelName]
+					if custom then
+						custom(part)
+					else
 						openPanel = panelName
 						Menus.refresh()
 					end
@@ -735,7 +747,7 @@ local function updateHint()
 	local text, fn, key = nearestInteract()
 	hintAction = fn
 	hintKey = key
-	hint.Visible = text ~= nil and openPanel == nil
+	hint.Visible = text ~= nil and openPanel == nil and not UiKit.anyOpen()
 	-- E doubles as the signature ability; while E means "interact", the ability waits.
 	CombatClient.blocked.Signature = text ~= nil and fn ~= nil and key == "E" and openPanel == nil
 	if text then
@@ -745,7 +757,11 @@ local function updateHint()
 	end
 	if openPanel == "vault" then
 		-- walked away from the station: close it
-		local stillNear = text == `Open {openStation}`
+		local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
+		local stillNear = openStation ~= nil
+			and root ~= nil
+			and ((openStation.Position - root.Position) * Vector3.new(1, 0, 1)).Magnitude
+				<= HubConfig.StationReach + 4
 		if not stillNear then
 			openPanel = nil
 			Menus.refresh()
@@ -851,7 +867,12 @@ function Menus.start()
 			Inventory.toggle()
 		elseif verb == "Stats" then
 			toggle("stats")
-		elseif (verb == "Interact" or verb == "Signature") and hintAction and openPanel == nil then
+		elseif
+			(verb == "Interact" or verb == "Signature")
+			and hintAction
+			and openPanel == nil
+			and not UiKit.anyOpen()
+		then
 			-- each hint names its own key (all F today; E stays possible for future sources)
 			if hintKey == (if verb == "Interact" then "F" else "E") then
 				hintAction()

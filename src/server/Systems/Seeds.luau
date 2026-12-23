@@ -21,12 +21,13 @@ local PlayerConfig = require(Shared.Config.Player)
 local SpeciesDefs = require(Shared.Content.Species)
 local Odds = require(Shared.Logic.Odds)
 local Net = require(Shared.Net.Net)
+local Bus = require(script.Parent.Bus)
 local Character = require(script.Parent.Character)
 local Creatures = require(script.Parent.Creatures)
 local PlayerData = require(script.Parent.PlayerData)
+local Stations = require(script.Parent.Stations)
 local Sync = require(script.Parent.Sync)
 
-local STATION_REACH = 22 -- studs from a Home Tree station to use it
 local CLAIM_ALLOWANCE = 4
 local MUTATIONS = { "Fire", "Ice", "Poison", "Electric" }
 local LEDGER_MAX = 200
@@ -39,7 +40,6 @@ local Seeds = {}
 local drops: { [string]: Drop } = {}
 local carried: { [Player]: { Seed } } = {}
 local reserved: { [Player]: Seed? } = {}
-local stations: { vault: BasePart? } = { vault = nil }
 local strandTips: { [number]: BasePart } = {}
 type Crack = { slot: number, needed: number, count: number, last: number }
 local cracking: { [Player]: Crack } = {}
@@ -62,11 +62,6 @@ local function carriedOf(player: Player): { Seed }
 		carried[player] = list
 	end
 	return list
-end
-
-local function near(player: Player, station: BasePart?): boolean
-	local _, _, root = Character.getAlive(player)
-	return station ~= nil and root ~= nil and (root.Position - station.Position).Magnitude <= STATION_REACH
 end
 
 local function ledger(data: any, entry: string): boolean
@@ -163,6 +158,7 @@ local function claim(player: Player, dropId: string)
 	end
 	drops[dropId] = nil
 	event(player, { t = "claimed", id = dropId })
+	Bus.fire("seedClaimed", player, d.speciesId)
 	Sync.push(player)
 end
 
@@ -191,7 +187,7 @@ local function rollRarity(speciesId: string): string
 end
 
 local function bank(player: Player, data: any)
-	if not near(player, stations.vault) then
+	if not Stations.near(player, "vault") then
 		return
 	end
 	local list = carriedOf(player)
@@ -202,15 +198,17 @@ local function bank(player: Player, data: any)
 		data.seeds.banked[s.id] =
 			{ id = s.id, speciesId = s.speciesId, source = "drop", createdAt = os.time() }
 	end
+	local count = #list
 	carried[player] = {}
 	promoteReserved(player)
 	event(player, { t = "banked" })
+	Bus.fire("seedBanked", player, count)
 end
 
 local function withdraw(player: Player, data: any, seedId: string)
 	local rec = data.seeds.banked[seedId]
 	local list = carriedOf(player)
-	if not rec or not near(player, stations.vault) or #list >= SeedConfig.CarryCapacity then
+	if not rec or not Stations.near(player, "vault") or #list >= SeedConfig.CarryCapacity then
 		return
 	end
 	data.seeds.banked[seedId] = nil
@@ -277,6 +275,7 @@ local function attach(player: Player, data: any, arg: string)
 		done = false,
 	}
 	event(player, { t = "attached", slot = index })
+	Bus.fire("seedAttached", player, speciesId)
 end
 
 local function finish(player: Player, data: any, index: number)
@@ -342,6 +341,7 @@ local function finish(player: Player, data: any, index: number)
 		range = range,
 		slot = index,
 	})
+	Bus.fire("hatched", player, slot.speciesId, tierName)
 	local announceFrom = table.find(RarityConfig.Tiers, RarityConfig.ServerAnnounceFrom) or 99
 	if slot.r >= announceFrom then
 		for _, p in Players:GetPlayers() do
@@ -462,59 +462,7 @@ local function tickHatchery(player: Player, data: any)
 	end
 end
 
--- Stations ---------------------------------------------------------------------------------------------
-
-local function station(name: string, pos: Vector3, color: Color3, prompt: string, panel: string): BasePart
-	local world = Workspace:FindFirstChild("World")
-	local hub = world and world:FindFirstChild("HomeTreeHub")
-	local folder = (hub or Workspace):FindFirstChild("HomeStations")
-	if not folder then
-		folder = Instance.new("Folder")
-		folder.Name = "HomeStations"
-		folder.Parent = hub or Workspace
-	end
-	local existing = folder:FindFirstChild(name)
-	if existing then
-		existing:Destroy() -- rebuilt each server start so prompts are always connected
-	end
-	local params = RaycastParams.new()
-	params.RespectCanCollide = true
-	local hit = Workspace:Raycast(pos + Vector3.new(0, 200, 0), Vector3.new(0, -400, 0), params)
-	local ground = if hit then hit.Position else pos
-	local p = Instance.new("Part")
-	p.Name = name
-	p.Anchored = true
-	p.Size = Vector3.new(5, 7, 7) -- cylinder: X is the height
-	p.Shape = Enum.PartType.Cylinder
-	p.CFrame = CFrame.new(ground + Vector3.new(0, 2.5, 0)) * CFrame.Angles(0, 0, math.rad(90))
-	p.Color = color
-	p.Material = Enum.Material.Rock
-	p:SetAttribute("PLACEHOLDER", true)
-	local glow = Instance.new("PointLight")
-	glow.Color = color
-	glow.Range = 14
-	glow.Brightness = 0.4 -- subtle: Rock under a close light washes out
-	glow.Parent = p
-	-- Opened by the client's interact hint (Menus.luau); every action is reach-checked here.
-	p:SetAttribute("Panel", panel)
-	p:SetAttribute("Prompt", prompt)
-	local label = Instance.new("BillboardGui")
-	label.Size = UDim2.fromOffset(160, 30)
-	label.StudsOffsetWorldSpace = Vector3.new(0, 5, 0)
-	label.MaxDistance = 80
-	local text = Instance.new("TextLabel")
-	text.BackgroundTransparency = 1
-	text.Size = UDim2.fromScale(1, 1)
-	text.Font = Enum.Font.GothamBold
-	text.TextScaled = true
-	text.TextColor3 = Color3.new(1, 1, 1)
-	text.TextStrokeTransparency = 0.4
-	text.Text = name
-	text.Parent = label
-	label.Parent = p
-	p.Parent = folder
-	return p
-end
+-- Soul Strands -----------------------------------------------------------------------------------------
 
 -- Five Soul Strands hanging from an overhead root arch. Shared world geometry; each player's own
 -- seeds are drawn on them client-side (Controllers/Hatchery.luau). PLACEHOLDER until the Mother Tree.
@@ -716,14 +664,11 @@ function Seeds.init()
 end
 
 function Seeds.start()
-	stations.vault =
-		station("Seed Vault", Vector3.new(160, 0, -24), Color3.fromRGB(120, 200, 255), "Open", "vault")
 	local world = Workspace:FindFirstChild("World")
 	local hub = world and world:FindFirstChild("HomeTreeHub")
 	local oldStations = hub and hub:FindFirstChild("HomeStations")
-	local oldHatchery = oldStations and oldStations:FindFirstChild("Hatchery")
-	if oldHatchery then
-		oldHatchery:Destroy() -- replaced by the Soul Strands
+	if oldStations then
+		oldStations:Destroy() -- stations are tagged parts now (Systems/Stations)
 	end
 	buildStrands(Vector3.new(172, 0, 34))
 	publishDisplays()
