@@ -1,6 +1,7 @@
 --!strict
 -- Which baked clip (Anim/Clips/<model>, made by tools/critterkit) a skinned creature plays for what the server says it does.
--- The keys of `moves` are the `move` of an attack in Content/Species, or its kind.
+-- The keys of `moves` are the `move` of an attack in Content/Species, or its kind. Companions (Content/Companions) use
+-- kinds their wild selves don't have: a basic attack is Melee or Projectile, and every dash ends as a Charge.
 
 export type Part = { any } -- clip name, from (s), to (s)
 export type Act = {
@@ -60,6 +61,8 @@ local sets: { [string]: Set } = {
 				strike = { { "dive" } },
 				recover = { { "dive_end" } },
 			},
+			Charge = { windup = { { "dive_wind" } }, strike = { { "dive" } }, recover = { { "dive_end" } } },
+			Melee = { windup = { { "dive_wind", 0.3, 0.9 } }, recover = { { "dive_end" } } },
 		},
 	},
 	WitchFrog = {
@@ -94,7 +97,9 @@ local sets: { [string]: Set } = {
 				recover = { { "dizzy" } },
 			},
 			Slam = { windup = { { "slam_wind" } }, recover = { { "slam_hit" } } },
+			Charge = { windup = { { "slam_wind" } }, strike = { { "spin" } }, recover = { { "slam_hit" } } },
 			Melee = { windup = { { "nip", 0, 0.45 } }, recover = { { "nip", 0.45 } } },
+			Projectile = { windup = { { "nip", 0, 0.45 } }, recover = { { "nip", 0.45 } } },
 		},
 	},
 	Foxcat = {
@@ -118,6 +123,11 @@ local sets: { [string]: Set } = {
 				strike = { { "dash_r" } },
 				other = { { "dash_l" } },
 			},
+			Flurry = { -- the companion's: five slashes on the spot
+				windup = { { "flurry_wind" } },
+				strike = { { "dash_r" }, { "dash_l" }, { "dash_r" }, { "dash_l" } },
+				recover = { { "swipe", 0.6 } },
+			},
 		},
 	},
 	GiganticRabbit = {
@@ -135,6 +145,11 @@ local sets: { [string]: Set } = {
 			},
 			Slam = { windup = { { "rear_wind" } }, recover = { { "rear_hit" } } },
 			Leap = {
+				windup = { { "jump_wind" } },
+				strike = { { "jump_air" } },
+				recover = { { "jump_land" } },
+			},
+			Charge = {
 				windup = { { "jump_wind" } },
 				strike = { { "jump_air" } },
 				recover = { { "jump_land" } },
