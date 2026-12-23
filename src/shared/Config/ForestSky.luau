@@ -2,7 +2,7 @@
 -- Day and night look of the Enchanted Forest (dan's approved references, 2026-12-22).
 -- Day: pink and lavender sunset sky. Night: navy sky, huge moon, light from the plants.
 -- 2026-12-23, closed leaf roof: Ambient is the light under the leaves, Outdoor and the sun the light in the openings;
--- the mist is a greyed lavender by day and moon blue by night, purple and pink come from the sky and the magic only.
+-- the mist is lavender by day like the references and moon blue by night, purple and pink come from the sky and the magic only.
 -- PROVISIONAL numbers; client Controllers/ForestSky blends between the two.
 
 local function id(n: string): string
@@ -48,13 +48,13 @@ ForestSky.Day = {
 	Ambient = rgb(174, 177, 150),
 	Outdoor = rgb(198, 194, 186),
 	Shift = rgb(50, 34, 12),
-	FogDensity = 0.42,
+	FogDensity = 0.37,
 	FogStart = 50,
 	FogOffset = 0.18,
-	FogHaze = 1.7,
+	FogHaze = 1.1,
 	FogGlare = 0.2,
-	FogColor = rgb(162, 162, 190),
-	FogDecay = rgb(114, 116, 156),
+	FogColor = rgb(150, 142, 208),
+	FogDecay = rgb(106, 102, 188),
 	Saturation = -0.1,
 	Contrast = 0.03,
 	Tint = rgb(255, 251, 244),
@@ -145,7 +145,7 @@ ForestSky.Shafts = {
 	Near = NumberRange.new(5, 20), -- fades out when the camera walks into it
 	Day = rgb(255, 236, 178),
 	Night = rgb(176, 200, 255),
-	DayStrength = 1, -- times the colour; over 1 is brighter
+	DayStrength = 0.75, -- times the colour; over 1 is brighter
 	NightStrength = 0.55,
 }
 

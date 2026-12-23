@@ -1,12 +1,13 @@
 --!strict
 -- Forest kit pass 5 (2026-12-23): leaves under the crowns (tools/forestkit/undercrown.py). From the ground the dark
--- core of every leaf clump lay bare; each tree gets a part Under that hangs below its Leaves with the same surface.
+-- core of every leaf clump lay bare; each tree gets a part Under that hangs below its Leaves.
 -- Run in Studio Edit mode after KitPass4, once its surfaces are published.
 
 local AssetService = game:GetService("AssetService")
 local ServerStorage = game:GetService("ServerStorage")
 
 local UNDER = 132044754244047
+local LEAVES = "rbxassetid://101356920561726" -- KitAtlas2 with the leaf tint baked in
 local CEDAR = 61.298 -- height in studs of Cedar_U: gives the scale of the file
 
 return function(): string
@@ -31,19 +32,23 @@ return function(): string
 			p.Size = src.Size / scale
 			p.PivotOffset = CFrame.identity
 			p.CFrame = m.WorldPivot * CFrame.new(src.Position / scale)
-			p.TextureID = leaves.TextureID
-			p.Color = leaves.Color
 			p.DoubleSided = true
 			p.Anchored = true
 			p.CanCollide, p.CanQuery, p.CanTouch, p.CastShadow = false, false, false, false
-			local sa = leaves:FindFirstChildOfClass("SurfaceAppearance")
-			if sa then
-				sa:Clone().Parent = p -- a copy keeps the published texture pack
-			end
 			p.Parent = m
 			n += 1
 		end
 	end
 	pack:Destroy()
+	-- Leaves of trees, logs and arches: a plain texture like the bark. The surface they had before shone white where a
+	-- leaf mirrored the sky, and its texture pack could fail to load.
+	for _, m in kit:GetChildren() do
+		for _, p in m:GetChildren() do
+			if p:IsA("MeshPart") and (p.Name == "Leaves" or p.Name == "Under") then
+				p.TextureID = LEAVES
+				p:ClearAllChildren()
+			end
+		end
+	end
 	return `under={n} scale={scale}`
 end

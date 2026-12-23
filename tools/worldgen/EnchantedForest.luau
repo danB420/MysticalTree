@@ -648,7 +648,7 @@ local KINDS: { [string]: Kind } = {
 	Oak = { foot = 17, perch = 56, w = 0.2, s0 = 0.65, s1 = 1.25, vein = 0.9, eco = edge },
 	Ash = { foot = 10, perch = 77, w = 0.6, s0 = 0.6, s1 = 1.2, vein = 0.18, eco = always },
 	Hawthorn = { foot = 7, perch = 24, w = 0.7, s0 = 0.7, s1 = 1.35, vein = 0.15, eco = edge },
-	Rowan = { foot = 6, perch = 37, w = 0.55, s0 = 0.65, s1 = 1.25, vein = 0.12, eco = edge },
+	Rowan = { foot = 6, perch = 37, w = 0.4, s0 = 0.65, s1 = 1.25, vein = 0.12, eco = edge },
 	Yew = { foot = 15, perch = 36, w = 0.12, s0 = 0.7, s1 = 1.15, vein = 0.8, eco = deep },
 	Cedar = { foot = 20, perch = 92, w = 0.09, s0 = 0.6, s1 = 1.1, vein = 0.8, eco = deep },
 	Hazel = { foot = 5, perch = 19, w = 0.5, s0 = 0.6, s1 = 1.3, vein = 0, eco = always },
@@ -1246,7 +1246,7 @@ local ROOF: { [string]: { crown: number, w: number, s0: number, s1: number } } =
 	Oak = { crown = 36, w = 0.4, s0 = 1.2, s1 = 1.7 },
 	AncientTree = { crown = 35, w = 0.12, s0 = 1.0, s1 = 1.4 },
 	Cedar = { crown = 26, w = 0.12, s0 = 1.0, s1 = 1.3 },
-	Rowan = { crown = 16.5, w = 0.45, s0 = 1.6, s1 = 2.3 }, -- lower than the rest: a second storey
+	Rowan = { crown = 16.5, w = 0.2, s0 = 1.6, s1 = 2.3 }, -- lower than the rest: a second storey
 }
 local CROWN: { [string]: number } = { -- the other kinds that already shade something
 	WillowA = 21,
@@ -1257,6 +1257,7 @@ local CROWN: { [string]: number } = { -- the other kinds that already shade some
 	Yew = 25,
 }
 local ROOF_MAX, HEDGE_MAX = 320, 110
+local HOLE = 0.3 -- share of new sky a tree must cover to be worth it when the last holes are closed
 local SKY = 8 -- grid cell
 local cover: { [number]: number } = {} -- crowns over each cell
 local function eachCell(x: number, z: number, r: number, visit: (number, number, number) -> ())
@@ -1272,7 +1273,7 @@ end
 local function shade(kind: string, x: number, z: number, s: number)
 	local c = if ROOF[kind] then ROOF[kind].crown else CROWN[kind]
 	if c then
-		eachCell(x, z, c * s, function(k)
+		eachCell(x, z, c * s * 0.94, function(k)
 			cover[k] = (cover[k] or 0) + 1
 		end)
 	end
@@ -1347,6 +1348,35 @@ local function canopy(): number
 				if kind and d > 0.4 and RNG:NextNumber() < 0.22 then -- a twin giant close by
 					local a, r = RNG:NextNumber(0, 6.283), RNG:NextNumber(24, 44)
 					grow(x + math.cos(a) * r, z + math.sin(a) * r, 0.25, 0, kind)
+				end
+			end
+		end
+	end
+	-- last round: look for the holes that are left, first over the paths, and grow the nearest tree that covers them
+	for _, near in { 40, 1e9 } do
+		for cx = R_IN // SKY + 4, R_OUT // SKY do
+			for cz = -cx, cx do
+				local px, pz = (cx + 0.5) * SKY, (cz + 0.5) * SKY
+				local function bare(dx: number, dz: number): boolean
+					return cover[(cx + dx) * 4096 + cz + dz] == nil
+				end
+				if
+					edgeIn(px, pz) > 20
+					and pathDist(px, pz) < near
+					and bare(0, 0)
+					and bare(1, 0)
+					and bare(-1, 0)
+					and bare(0, 1)
+					and bare(0, -1)
+					and roofWish(px, pz) > 0.7
+				then
+					for try = 1, 30 do
+						local a, r = RNG:NextNumber(0, 6.283), RNG:NextNumber(6, 14 + try)
+						local x, z = px + math.cos(a) * r, pz + math.sin(a) * r
+						if edgeIn(x, z) > 8 and cliffSite(x, z) and grow(x, z, HOLE, 1) then
+							break
+						end
+					end
 				end
 			end
 		end
@@ -1435,7 +1465,7 @@ function EF.trees(): string
 			local k = KINDS[name]
 			local v = k.w * k.eco(d, m) * math.exp(3.4 * math.noise(x / 105, z / 105, 40 + i * 7.31))
 			if shaded and k.foot >= 12 and string.sub(name, 1, 6) ~= "Willow" then -- under the roof mostly small trees
-				v *= 0.3
+				v *= 0.1
 			end
 			w[i] = v
 			total += v
@@ -1451,7 +1481,7 @@ function EF.trees(): string
 	end
 	local n = 0
 	for _ = 1, 24000 do
-		if n >= 300 then
+		if n >= 240 then
 			break
 		end
 		local x, z = randWedge()
@@ -1494,7 +1524,7 @@ function EF.trees(): string
 	-- root tangles creep out from some of the bigger trunks
 	local loops = 0
 	for _, t in trees do
-		if t[3] > 9 and RNG:NextNumber() < 0.2 then
+		if t[3] > 9 and RNG:NextNumber() < 0.12 then
 			local a = RNG:NextNumber(0, 6.283)
 			local s = RNG:NextNumber(0.5, 1.1)
 			local d = t[3] * 0.8 + 9 * s
