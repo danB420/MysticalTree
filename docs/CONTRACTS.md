@@ -68,3 +68,22 @@ Combat visuals stay on `CombatEvent`, seeds on `SeedEvent`.
 ## Ids
 Species: ef_star_deer, ef_gigantic_rabbit, ef_witch_frog, ef_golden_barn_owl, ef_foxcat, ef_mutated_tail_squirrel, ef_prancy, ef_rune_bear (elite). Boss: boss_ancient_guardian. Food: GoldenApple. Chests: chest_standard, chest_guardian (boss), chest_secret1. Weapons: w_<name>.
 Places (discovery): ef_lotus_lake, ef_willowmere, ef_guardians_grove (subregions), ef_hidden_cave, ef_waterfall, ef_bear_den. Events: x5_hatchery, wild_surge. NPC: guide.
+
+## Weapon roster (ids fixed; stats and signatures in Content/Weapons)
+| Class | Common | Uncommon | Rare | Epic | Legendary | Mythic | Secret |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Warrior | w_sword_starter | w_axe_mossbite | w_dagger_thornfang | w_greatsword_rootcleaver | w_mace_stagsong | w_sword_dawnheart | w_greatsword_worldbough |
+| Mage | w_wand_starter | w_staff_dewlight | w_wand_sporecaller | w_staff_moonwell | w_warstaff_emberroot | w_wand_starfall | w_staff_firstlight |
+| Ranger | w_bow_starter | w_crossbow_briar | w_bow_willowsong | w_greatbow_oakheart | w_crossbow_hornet | w_bow_moonthread | w_greatbow_skyroot |
+| Summoner | w_skull_starter | w_skull_mosscrown | w_skull_foxfire | w_skull_antlered | w_skull_owlking | w_skull_rootmother | w_skull_worldbeast |
+Weapon record: `data.weapons[id] = {w, stars 1..5, dupes, t}`. Duplicates needed: 1→2: 1, 2→3: 2, 3→4: 4, 4→5: 6 (then used up). `Weapons.grant(player, id)` adds a copy.
+
+## Cross-system APIs (owner implements exactly this)
+- Creatures (encounters): `Creatures.spawnCustom(def, position, {respawn: boolean?, allowed: ((Player) -> boolean)?, hpScale: number?}) -> Agent?`; `Creatures.despawn(agent)`; `Creatures.addAttackHook(fn(agent, atk, target: Player?, center: Vector3, radius: number))` fires when an enemy attack resolves (companions take their share there); `agent.contributors: {[Player]: number}` damage dealt; `Creatures.applyDamage(agent, amount, attacker, fromCompanion: boolean?)`; `Creatures.Defeated:Fire(agent, killer)`.
+- Combat: `Combat.getMark(player)`, `Combat.rallyBonus(player)`, `Combat.lastTarget(player) -> Agent?` (creature this player hit in the last 6 s); fires Bus "strike"(player, position, radius) for every attack area incl. projectile impact points.
+- Companions: `Companions.activeCount(player)`, `Companions.heal(player, fraction)`.
+- Party: `Party.membersOf(player) -> {Player}` (always includes the player), `Party.sameParty(a, b)`.
+- Seeds: `Seeds.setEventMultiplier(m)`, `Seeds.gift(player, speciesId, at)`.
+- Progression: `Progression.addXp(player, amount)`, `Progression.isDev()`.
+- Economy: `Economy.rollChest(chestId, class) -> weaponId` pure odds in Logic/ChestOdds.
+- Plots: `Plots.indexOf(player) -> number?`, `Plots.centreOf(player) -> Vector3?`.
