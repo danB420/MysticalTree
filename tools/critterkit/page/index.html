@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Foxcat test model</title>
+<meta name="claude:search" content="A 3D viewer for the Foxcat, a stylized low-poly game creature. Turn it, zoom in and play its animations: idle, sit, walk, trot, run, claw swipe, jump, dash attack, hit and faint. Below it, the model stands beside the reference sheet. Dark violet stage, like a creature prop sheet.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alegreya:wght@500;700&family=Alegreya+Sans:wght@400;500;700&display=swap">
+<style>
+:root{color-scheme:dark;--bg:#2f2a42;--deep:#231f33;--ink:#f3e9f0;--soft:#c3b6d2;--fox:#d0713f}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 "Alegreya Sans",system-ui,sans-serif;overflow-x:clip}
+#stage{position:relative;height:min(100svh,860px);min-height:560px}
+canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:pan-y;cursor:grab}
+h1{position:absolute;left:20px;top:14px;margin:0;font:700 40px/1.05 Alegreya,Georgia,serif;pointer-events:none}
+#load{position:absolute;left:20px;top:64px;margin:0;color:var(--soft)}
+#bar{position:absolute;left:0;right:0;bottom:0;padding:12px 16px 16px;display:grid;gap:8px;justify-items:center}
+.row{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
+button{min-height:44px;padding:0 16px;border:0;border-radius:8px;background:#463e60;color:var(--ink);font:500 16px "Alegreya Sans",system-ui,sans-serif;cursor:pointer}
+button:hover{background:#574d76}button[aria-pressed=true]{background:var(--fox);color:#22120a;font-weight:700}
+button:focus-visible{outline:3px solid #f0c67c;outline-offset:2px}
+.quiet button{background:transparent;box-shadow:inset 0 0 0 1px #6a608a}.quiet button[aria-pressed=true]{background:#6a608a;color:var(--ink)}
+section{background:var(--deep);padding:36px 16px 48px}
+section>*{max-width:1160px;margin-inline:auto}
+h2{font:700 30px/1.1 Alegreya,Georgia,serif;margin:0 auto 16px}
+img{display:block;width:100%;height:auto;border-radius:8px}
+figure{margin:0 auto 14px}figcaption{color:var(--soft);padding-top:6px}
+@media(max-width:600px){button{padding:0 12px}h1{font-size:34px}}
+</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js","three/examples/jsm/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+</head><body>
+<div id="stage"><canvas id="c" aria-label="Foxcat model, drag to turn"></canvas><h1>Foxcat</h1><p id="load">Loading the model…</p>
+<div id="bar"><div class="row" id="acts"></div><div class="row quiet"><button id="slow" aria-pressed="false">Slow motion</button><button id="spin" aria-pressed="false">Turntable</button><button id="face" aria-pressed="false">Face close-up</button></div></div></div>
+<section><h2>Beside your sheet</h2>
+<figure><img src="sheet.jpg" alt="Foxcat from the reference sheet: front, side and back"><figcaption>Your sheet</figcaption></figure>
+<figure><img src="model.jpg" alt="The new Foxcat model in the same three views"><figcaption>The new model in the same poses</figcaption></figure></section>
+<script type="module">
+import './viewer.js';
+const { makeCritter, makeStage, THREE, OrbitControls } = window.Critter;
+const $ = (i) => document.getElementById(i);
+// each action: steps of [clip, seconds, forward studs/s, jump height]; the last step of a one-shot falls back to idle
+const ACTS = {
+  Idle: { loop: 'idle' }, Sit: { loop: 'sit', fade: .4 }, Walk: { loop: 'walk', speed: 4.6 }, Trot: { loop: 'trot', speed: 8.5 }, Run: { loop: 'run', speed: 21 },
+  'Claw swipe': { steps: [['swipe', 1.05]] },
+  'Agile jump': { steps: [['jump_wind', .55], ['jump_air', .62, 24, 4.2], ['jump_land', .7]] },
+  'Foxfire flurry': { steps: [['flurry_wind', .75], ['dash_r', .33, 48], ['flurry_rewind', .42], ['dash_l', .33, 48], ['flurry_rewind', .42], ['dash_r', .33, 48], ['winded', 1.8]] },
+  Hit: { steps: [['hurt', .45]] }, Faint: { steps: [['death', 1.3], ['death_hold', 1.4]] },
+};
+const st = makeStage($('c'), { keep: location.hash === '#film' });
+const ctl = new OrbitControls(st.cam, $('c'));
+Object.assign(ctl, { enableDamping: true, enablePan: false, minDistance: 5, maxDistance: 30, maxPolarAngle: 1.62, autoRotateSpeed: 2.2 });
+const near = { on: false };
+function frame() {
+  const w = $('stage').clientWidth, h = $('stage').clientHeight, a = w / h;
+  st.r.setPixelRatio(Math.min(devicePixelRatio, 2)); st.r.setSize(w, h, false); st.cam.aspect = a; st.cam.updateProjectionMatrix();
+}
+function aim() {
+  const wide = $('stage').clientWidth / $('stage').clientHeight, d = near.on ? 8.5 : wide < .8 ? 25 : 18.5;
+  const dir = new THREE.Vector3(-.80, near.on ? .06 : .24, -.62).normalize();
+  ctl.target.set(0, near.on ? 4.4 : 2.25, near.on ? -.9 : .7); st.cam.position.copy(ctl.target).addScaledVector(dir, d);
+}
+frame(); aim(); new ResizeObserver(frame).observe($('stage'));
+// ground bits that slide past, so planted feet can be judged
+const rocks = [], R = (a, b) => a + Math.random() * (b - a), SPAN = 44;
+const rg = new THREE.IcosahedronGeometry(1, 0), mats = ['#4a4366', '#554b70', '#5f6b4a', '#6f7d52'].map((c) => new THREE.MeshStandardMaterial({ color: c, flatShading: true, roughness: 1 }));
+for (let i = 0; i < 90; i++) {
+  const m = new THREE.Mesh(rg, mats[i % 4]), s = R(.10, .30), x = R(-14, 14);
+  m.scale.set(s, i % 4 > 1 ? s * 1.5 : s * .45, s); m.position.set(Math.abs(x) < 1.6 ? x + 3 * Math.sign(x) : x, 0, R(-SPAN / 2, SPAN / 2)); m.rotation.y = R(0, 6); m.receiveShadow = m.castShadow = true; st.s.add(m); rocks.push(m);
+}
+let c, act = 'Idle', step = 0, t = 0, cur = 'idle', prev = null, pt = 0, k = 1, fade = .25, lift = 0, slow = 1;
+function clipTime(name, s, len) { const d = c.data.clips[name]; return d.stride ? s * (ACTS[act].speed / d.stride) * d.dur : name === 'jump_air' ? s / len : s; }
+function go(name, f) { prev = cur; pt = cur === name ? 0 : lastT; cur = name; k = 0; fade = f; t = 0; }
+let lastT = 0;
+function play(name) {
+  act = name; step = 0; const a = ACTS[name];
+  go(a.loop || a.steps[0][0], a.fade || (a.loop ? .28 : .10));
+  for (const b of $('acts').children) b.setAttribute('aria-pressed', b.textContent === name);
+}
+function tick(dt) {
+  t += dt; k = Math.min(1, k + dt / fade);
+  const a = ACTS[act]; let sp = a.speed || 0, s = null;
+  if (a.steps) {
+    s = a.steps[step];
+    if (t >= s[1]) { const over = t - s[1]; step++; if (step >= a.steps.length) { play('Idle'); s = null; } else { s = a.steps[step]; if (s[0] !== 'death_hold') go(s[0], s[0] === 'winded' ? .18 : .05); else cur = 'death_hold'; t = over; } }
+    if (s) { sp = s[2] || 0; lift = s[3] ? s[3] * 4 * (t / s[1]) * (1 - t / s[1]) : 0; } else lift = 0;
+  } else lift = 0;
+  if (cur === 'death_hold') c.apply('death', 9, 1);
+  else {
+    lastT = clipTime(cur, t, s ? s[1] : 1);
+    if (prev && k < 1) c.apply(prev === 'death_hold' ? 'death' : prev, prev === 'death_hold' ? 9 : pt, 1);
+    c.apply(cur, lastT, prev && k < 1 ? k * k * (3 - 2 * k) : 1);
+  }
+  c.mesh.position.y = lift;
+  for (const r of rocks) { r.position.z += sp * dt; if (r.position.z > SPAN / 2) r.position.z -= SPAN; }
+}
+window.film = { play, tick, draw() { ctl.update(); st.r.render(st.s, st.cam); }, st, ctl };
+$('acts').innerHTML = Object.keys(ACTS).map((n) => `<button aria-pressed="${n === 'Idle'}">${n}</button>`).join('');
+$('acts').onclick = (e) => { if (c && e.target.tagName === 'BUTTON') play(e.target.textContent); };
+const flip = (b) => { const v = b.getAttribute('aria-pressed') !== 'true'; b.setAttribute('aria-pressed', v); return v; };
+$('slow').onclick = (e) => { slow = flip(e.target) ? .25 : 1; };
+$('spin').onclick = (e) => { ctl.autoRotate = flip(e.target); };
+$('face').onclick = (e) => { near.on = flip(e.target); aim(); };
+try {
+  const [d, tx] = await Promise.all([fetch('foxcat.json').then((r) => r.json()), new THREE.TextureLoader().loadAsync('foxcat.png')]);
+  c = makeCritter(d, tx); st.s.add(c.mesh); $('load').remove(); window.ready = true;
+  let last = performance.now();
+  if (location.hash !== '#film') st.r.setAnimationLoop((n) => { tick(Math.min(.05, (n - last) / 1000) * slow); last = n; ctl.update(); st.r.render(st.s, st.cam); });
+} catch (e) { $('load').textContent = 'The model could not be loaded. Reload the page to try again.'; console.error(e); }
+</script></body></html>
