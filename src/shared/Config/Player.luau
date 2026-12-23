@@ -78,7 +78,7 @@ Player.SettingToggles = table.freeze({ "reducedEffects", "reducedShake" }) :: { 
 -- Player level at which active team slots 1..5 unlock.
 Player.ActiveSlotUnlockLevels = table.freeze({ 1, 5, 12, 22, 35 })
 
-Player.RespawnDelaySeconds = 5
+Player.RespawnDelaySeconds = 2.7 -- the roots take the body and the screen turns black (Controllers/DeathScreen)
 Player.CombatExitSeconds = 5 -- no damage dealt/taken for this long = out of combat
 Player.IdleKickSeconds = 1800 -- APPROVED: 30 minutes
 

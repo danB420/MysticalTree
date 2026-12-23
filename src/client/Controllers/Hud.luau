@@ -1,7 +1,7 @@
 --!strict
 -- The HUD. Top left: class, level, XP, gold and rubies. Top centre: carried Soul Seeds. Top right: round dock
 -- buttons. Bottom centre: health and the three ability slots (on touch the slots sit in an arc round the right
--- thumb). Also: reward cards, status chips, creature health bars, the trip summary and the fall notice.
+-- thumb). Also: reward cards, status chips, creature health bars and the trip summary.
 -- Kept free for others: quest tracker (top left, y 190 on), boss bar (under the seeds), group frames (top right,
 -- y 128 on), companion portraits (left of the ability slots).
 
@@ -659,22 +659,6 @@ local function buildHealth(gui: ScreenGui)
 	pulse.Transparency = 1
 	warn_.Parent = back
 
-	local notice = Instance.new("Frame")
-	notice.BackgroundTransparency = 1
-	notice.AnchorPoint = Vector2.new(0.5, 0.5)
-	notice.Position = UDim2.fromScale(0.5, 0.4)
-	notice.Size = UDim2.fromOffset(560, 90)
-	notice.Visible = false
-	local head = UiKit.text(notice, "You fell", { size = 46, title = true, align = CENTRE, wrap = false })
-	head.Size = UDim2.new(1, 0, 0, 52)
-	local sub = UiKit.text(notice, "The roots carry you home...", { size = 18, align = CENTRE, wrap = false })
-	sub.Position = UDim2.fromOffset(0, 54)
-	for _, l in { head, sub } do
-		l.TextStrokeColor3 = Color.ink
-		l.TextStrokeTransparency = 0.25
-	end
-	notice.Parent = gui
-
 	local low = false
 	RunService.Heartbeat:Connect(function()
 		if low then
@@ -686,7 +670,6 @@ local function buildHealth(gui: ScreenGui)
 		if not hum then
 			return
 		end
-		notice.Visible = false
 		local function update()
 			local f = math.clamp(hum.Health / math.max(1, hum.MaxHealth), 0, 1)
 			set(f, `{UiKit.number(math.ceil(hum.Health))} / {UiKit.number(hum.MaxHealth)}`)
@@ -697,9 +680,6 @@ local function buildHealth(gui: ScreenGui)
 		end
 		hum.HealthChanged:Connect(update)
 		hum:GetPropertyChangedSignal("MaxHealth"):Connect(update)
-		hum.Died:Connect(function()
-			notice.Visible = true
-		end)
 		update()
 	end
 	player.CharacterAdded:Connect(hook)
