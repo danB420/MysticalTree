@@ -1113,6 +1113,10 @@ local function nearestInteract(): (string?, (() -> ())?, string)
 					local custom = panelHandlers[panelName]
 					if custom then
 						custom(part)
+						local w = UiKit.openWindow()
+						if w then
+							anchorTo(w, part.Position, reach + 5)
+						end
 					elseif panelName == "vault" then
 						Menus.openVault()
 					end
