@@ -147,8 +147,13 @@ function Animator.update(a: Animator, input: PlayerMotion.Input, dt: number, fro
 	local breath = math.sin(m.clock * 1.7)
 	if set then
 		local still = (1 - m.moving) * (1 - m.air)
-		local going = math.max(m.moving, m.air)
+		local going = math.max(m.moving, m.air) * (1 - 0.6 * PlayerMotion.dashing(m))
+		local liftL, liftR = (base.LfY or 0) * m.shuffle, (base.RfY or 0) * m.shuffle
 		lay(base, set.idle, still, 1)
+		if still > 0.5 then -- small steps while turning on the spot
+			base.LfY = (base.LfY or 0) + liftL
+			base.RfY = (base.RfY or 0) + liftR
+		end
 		for k, v in set.run do
 			local b = base[k] or 0
 			if BODY[k] then

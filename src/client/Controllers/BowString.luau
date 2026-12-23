@@ -3,7 +3,7 @@
 -- trembles back to straight when let go; the arrow lies between the string and the bow until that moment. Drawn from
 -- where the hands really are, after the simulation, so nothing ever floats beside them. Local only.
 
-local ARROW = 2.9 -- studs from nock to point
+local ARROW = 3.5 -- studs from nock to point
 local STRING = 0.05
 
 export type Bow = {

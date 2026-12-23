@@ -26,10 +26,10 @@ for(let i=0;i<rows;i++){const sc=data.scenes[i]; const scene=new T.Scene(); scen
  const nodes={}; for(const p in sc.frames[0].parts){const k=p.replace(/^(Left|Right)/,'');const s=data.size[k];const m=new T.Mesh(new T.BoxGeometry(s[0]*(k==='Head'?1:.94),s[1],s[2]*.94),new T.MeshLambertMaterial({color:COL[p]}));m.matrixAutoUpdate=false;scene.add(m);nodes[p]=m;
   if(p==='Head'){for(const x of [-.25,.25]){const e=new T.Mesh(new T.BoxGeometry(.14,.22,.05),new T.MeshBasicMaterial({color:'#222'}));e.position.set(x,.08,-.61);m.add(e)}}}
  const w=await weapon(sc.kind); w.matrixAutoUpdate=false; scene.add(w); const str=[0,1].map(()=>{const l=new T.Mesh(new T.CylinderGeometry(.03,.03,1),new T.MeshBasicMaterial({color:'#fff'}));scene.add(l);l.visible=false;return l});
- const arrow=new T.Mesh(new T.CylinderGeometry(.05,.05,2.9),new T.MeshBasicMaterial({color:'#ffe08a'}));scene.add(arrow);
+ const arrow=new T.Mesh(new T.CylinderGeometry(.05,.05,3.5),new T.MeshBasicMaterial({color:'#ffe08a'}));scene.add(arrow);
  const cam=new T.PerspectiveCamera(30,1,.1,100); const E=view==='front'||view==='side'?(sc.rest?eye:eyeR):eye; cam.position.set(E[0]*1.15,E[1]*1.15,E[2]*1.15);cam.lookAt(0,-.4,0);
  for(let c=0;c<sc.frames.length;c++){const f=sc.frames[c]; for(const p in f.parts)nodes[p].matrix.copy(M(f.parts[p])); w.matrix.copy(M(f.weapon)); grid.position.z=((-f.x)%1+1)%1*-1; floor.position.y=-3.01-f.y;grid.position.y=-3-f.y;
-  arrow.visible=false; if(sc.rest!=null&&f.pose.Sg>.5){const wm=M(f.weapon);const n=new T.Vector3(0,0,f.pose.Sd).applyMatrix4(wm), h=new T.Vector3(0,0,f.pose.Sd-2.9).applyMatrix4(wm);arrow.visible=true;arrow.position.copy(n).add(h).multiplyScalar(.5);arrow.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),h.clone().sub(n).normalize());}
+  arrow.visible=false; if(sc.rest!=null&&f.pose.Sg>.5){const wm=M(f.weapon);const n=new T.Vector3(0,0,f.pose.Sd).applyMatrix4(wm), h=new T.Vector3(0,0,f.pose.Sd-3.5).applyMatrix4(wm);arrow.visible=true;arrow.position.copy(n).add(h).multiplyScalar(.5);arrow.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),h.clone().sub(n).normalize());}
   r.setViewport(c*S,(rows-1-i)*S,S,S);r.setScissor(c*S,(rows-1-i)*S,S,S);scene.updateMatrixWorld(true);r.render(scene,cam);
   const d=document.createElement('div');d.style.cssText='position:absolute;font:11px sans-serif;color:#fff;left:'+(c*S+4)+'px;top:'+(i*S+2)+'px';d.textContent=(c?'':sc.name+'  ')+f.t.toFixed(2);document.body.append(d)}}
 window.done=true;

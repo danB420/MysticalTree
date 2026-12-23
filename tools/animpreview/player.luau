@@ -154,7 +154,7 @@ for n = 2, #args do
 		table.insert(events, {
 			t = 0.05,
 			f = function()
-				Motion.dash(a.mind, tonumber(parts[3]) or 0, if parts[3] then 0 else 1)
+				Motion.dash(a.mind, tonumber(parts[3]) or 0, if tonumber(parts[3] or "") then 0 else 1)
 			end,
 		})
 	elseif what == "turn" then

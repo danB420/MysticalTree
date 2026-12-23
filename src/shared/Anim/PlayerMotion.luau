@@ -91,6 +91,11 @@ function PlayerMotion.dash(m: Mind, right: number, forward: number)
 	m.dashAt, m.dashRight, m.dashForward = 0, right / len, forward / len
 end
 
+-- 0..1: how much of a dash shows right now.
+function PlayerMotion.dashing(m: Mind): number
+	return smooth(m.dashAt, 0, 0.045) * (1 - smooth(m.dashAt, 0.17, 0.3))
+end
+
 local function footPitch(p: number, duty: number): number
 	if p < duty then
 		local s = p / duty

@@ -33,7 +33,7 @@ export type PoolSpec = {
 	magnitude: number,
 }
 
--- Animation hint for the client (shared/Anim/CreatureMotion.special).
+-- Animation hint for the client (shared/Anim/CreatureAttacks).
 export type Move =
 	"starcall"
 	| "burrow"

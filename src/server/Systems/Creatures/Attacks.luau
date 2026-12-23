@@ -95,6 +95,7 @@ function Attacks.cancel(a: Agent)
 	a.body.free = false
 	a.model:SetAttribute("Telegraph", false)
 	a.model:SetAttribute("Move", nil)
+	a.model:SetAttribute("Attack", nil) -- a Recover without it is a stagger or a stun
 end
 
 -- Tells everyone who asked (companions) that an attack landed on an area.
@@ -186,11 +187,13 @@ local function ringAt(pos: Vector3, radius: number): { [string]: any }
 	return { shape = "ring", pos = pos, radius = radius }
 end
 
-local function setState(a: Agent, s: Types.State)
+-- `seconds` = how long this part of an attack lasts: the client fits its animation to it.
+local function setState(a: Agent, s: Types.State, seconds: number?)
 	if a.state ~= s then
 		a.stateAt = os.clock()
 	end
 	a.state = s
+	a.model:SetAttribute("PhaseSeconds", seconds)
 	a.model:SetAttribute("State", s)
 end
 Attacks.setState = setState
@@ -262,6 +265,7 @@ function Attacks.start(a: Agent, atk: AttackDef, troot: BasePart, now: number)
 	a.ready[atk.id] = now + atk.cooldown * cdMult
 	a.nextAttack = now + windup + atk.recover + ATTACK_GAP + rng:NextNumber(0, 0.5)
 	a.model:SetAttribute("Move", atk.move)
+	a.model:SetAttribute("Attack", atk.kind)
 	if a.species.locomotion == "Fly" then
 		-- hover over the marked spot while winding up
 		Mover.moveTo(a.body, tpos + Vector3.new(0, HOVER_HEIGHT, 0) - dir * 6, a.species.runSpeed)
@@ -289,14 +293,16 @@ function Attacks.start(a: Agent, atk: AttackDef, troot: BasePart, now: number)
 	else
 		telegraph(a, atk, windup)
 	end
-	setState(a, "Windup")
+	setState(a, "Windup", windup)
 end
 
 local function finish(a: Agent, now: number)
 	local atk = a.atk
 	local move = a.model:GetAttribute("Move")
 	Attacks.cancel(a)
-	a.model:SetAttribute("Move", move) -- the client plays the follow-through until the creature moves on
+	-- the client plays the follow-through until the creature moves on
+	a.model:SetAttribute("Move", move)
+	a.model:SetAttribute("Attack", if atk then atk.kind else nil)
 	a.phaseEnd = now + (if atk then atk.recover else 0.3)
 	a.nextAttack = math.max(a.nextAttack, a.phaseEnd + ATTACK_GAP * 0.5)
 	if a.species.locomotion == "Fly" then
@@ -304,7 +310,7 @@ local function finish(a: Agent, now: number)
 	else
 		Mover.stop(a.body)
 	end
-	setState(a, "Recover")
+	setState(a, "Recover", a.phaseEnd - now)
 end
 
 local function volley(a: Agent, atk: AttackDef)
@@ -456,7 +462,7 @@ function Attacks.resolve(a: Agent, now: number)
 		a.phaseEnd = now + len / speed + 0.2
 		-- the body's slow must not leave it short of the lane that was drawn
 		Mover.moveTo(a.body, pos + a.lockDir * len, speed / math.max(0.3, a.body.speedMult))
-		setState(a, "Strike")
+		setState(a, "Strike", a.phaseEnd - now)
 	elseif kind == "Leap" then
 		local to = flat(a.lockPos - pos)
 		if to.Magnitude > 5 then
@@ -475,23 +481,23 @@ function Attacks.resolve(a: Agent, now: number)
 		end
 		a.root.AssemblyLinearVelocity = horiz + Vector3.new(0, Workspace.Gravity * t / 2, 0)
 		a.phaseEnd = now + t + 0.05
-		setState(a, "Strike")
+		setState(a, "Strike", a.phaseEnd - now)
 	elseif kind == "Swoop" then
 		a.lastPos = pos
 		local target = a.lockPos + Vector3.new(0, 2.5, 0)
 		a.phaseEnd = now + (target - pos).Magnitude / (atk.speed or 50) + 0.25
 		Mover.moveTo(a.body, target, atk.speed or 50)
-		setState(a, "Strike")
+		setState(a, "Strike", a.phaseEnd - now)
 	elseif kind == "Burrow" then
 		local seconds = atk.seconds or 1
 		a.phaseEnd = now + seconds
 		a.nextPulse = now
 		Mover.moveTo(a.body, a.lockPos, math.max(6, flatDist(a.lockPos, pos) / seconds * 1.1))
-		setState(a, "Strike")
+		setState(a, "Strike", a.phaseEnd - now)
 	elseif kind == "Spin" then
 		a.phaseEnd = now + (atk.seconds or 1.5)
 		a.nextPulse = now
-		setState(a, "Strike")
+		setState(a, "Strike", a.phaseEnd - now)
 	else
 		finish(a, now)
 	end
@@ -513,7 +519,7 @@ local function nextDash(a: Agent, atk: AttackDef, now: number): boolean
 	telegraph(a, atk, windup, laneOf(a, atk, len))
 	a.phaseEnd = now + windup
 	a.nextAttack = math.max(a.nextAttack, a.phaseEnd + atk.recover)
-	setState(a, "Windup")
+	setState(a, "Windup", windup)
 	return true
 end
 

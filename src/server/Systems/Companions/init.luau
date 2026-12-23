@@ -150,12 +150,29 @@ local function hostile(a: Agent, victim: Agent?): boolean
 	return a == victim or a.target ~= nil
 end
 
-local function setState(c: Companion, s: string)
+-- `attack` (an AttackKind of Content/Species) and `seconds` tell the client which movement to play and how long.
+local function setState(c: Companion, s: string, attack: string?, seconds: number?)
 	if c.state ~= s then
 		c.state = s
+		if attack then
+			c.model:SetAttribute("Attack", attack)
+		end
+		c.model:SetAttribute("PhaseSeconds", seconds)
 		c.model:SetAttribute("State", s)
 	end
 end
+
+-- The movement that goes with a signature.
+local SIGNATURE_MOVE: { [string]: string } = {
+	Charge = "Charge",
+	Dive = "Swoop",
+	Slam = "Slam",
+	Flurry = "Melee",
+	Heal = "Nova",
+	Shield = "Nova",
+	Bolt = "Projectile",
+	Poison = "Projectile",
+}
 
 -- Attack visuals go to players close enough to see them.
 local function tell(at: Vector3, ev: { [string]: any })
@@ -673,7 +690,7 @@ local function recover(c: Companion, now: number, seconds: number)
 	c.phaseEnd = now + seconds
 	c.signature = false
 	standStill(c, now)
-	setState(c, "Recover")
+	setState(c, "Recover", nil, seconds)
 end
 
 local function beginBasic(c: Companion, a: Agent, now: number)
@@ -686,7 +703,7 @@ local function beginBasic(c: Companion, a: Agent, now: number)
 	c.victim = a
 	standStill(c, now)
 	Body.face(c.body, a.root.Position)
-	setState(c, "Windup")
+	setState(c, "Windup", if c.def.ranged then "Projectile" else "Melee", c.phaseEnd - now)
 end
 
 local function resolveBasic(c: Companion, now: number)
@@ -732,7 +749,7 @@ local function beginSignature(c: Companion, a: Agent?, now: number)
 	if a then
 		Body.face(c.body, a.root.Position)
 	end
-	setState(c, "Windup")
+	setState(c, "Windup", SIGNATURE_MOVE[sig.kind] or "Melee", Config.SignatureWindup)
 	tell(c.root.Position, {
 		t = "companionSignature",
 		model = c.model,
@@ -751,7 +768,7 @@ local function beginDash(c: Companion, dir: Vector3, distance: number, now: numb
 	c.dashDir = dir
 	c.dashSpeed = Config.DashSpeed
 	c.phaseEnd = now + Body.freeDistance(c.body, dir, distance) / Config.DashSpeed -- stops at walls
-	setState(c, "Strike")
+	setState(c, "Strike", "Charge", c.phaseEnd - now)
 end
 
 local function healTeam(c: Companion)
