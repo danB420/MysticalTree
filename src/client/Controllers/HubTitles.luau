@@ -21,8 +21,11 @@ local STATIONS: { [string]: { up: number, sub: string } } = {
 	shop = { up = 12, sub = "Chests, food and weapons" },
 	travel = { up = 14, sub = "Fast travel" },
 }
-local GROVE_UP = 13
+local GROVE_UP = 10
 local STRANDS_UP = 7 -- over the ends of the strands
+
+local STRANDS_OUT = 5 -- in front of the strands, seen from the plaza
+local NAME = Color3.fromRGB(255, 218, 138) -- the title gold, lifted to read against bark
 
 local HubTitles = {}
 
@@ -42,7 +45,7 @@ local function make(key: string): Title
 	spot.Size = Vector3.one * 0.2
 	local gui = Instance.new("BillboardGui")
 	gui.Name = "HubTitle"
-	gui.Size = UDim2.fromOffset(320, 56)
+	gui.Size = UDim2.fromOffset(360, 62)
 	gui.MaxDistance = FAR
 	gui.LightInfluence = 0
 	gui.Adornee = spot
@@ -56,13 +59,13 @@ local function make(key: string): Title
 		})
 		l.Position = UDim2.fromOffset(0, y)
 		l.TextStrokeColor3 = UiKit.Color.ink
-		l.TextStrokeTransparency = 0.2
+		l.TextStrokeTransparency = 0
 		return l
 	end
 	local t = {
 		spot = spot,
-		name = line(26, 0, true, UiKit.Color.gold),
-		sub = line(14, 33, false, UiKit.Color.parchment),
+		name = line(30, 0, true, NAME),
+		sub = line(15, 37, false, UiKit.Color.parchment),
 		seen = true,
 	}
 	gui.Parent = spot
@@ -76,7 +79,7 @@ local function set(key: string, at: Vector3, name: string, sub: string, color: C
 	t.seen = true
 	t.spot.Position = at
 	t.name.Text, t.sub.Text = name, sub
-	t.name.TextColor3 = color or UiKit.Color.gold
+	t.name.TextColor3 = color or NAME
 end
 
 local function groves(): { Instance }
@@ -107,6 +110,7 @@ local function sweep()
 	end
 	if n > 0 then
 		local mid = sum / n
+		mid += Vector3.new(mid.X, 0, mid.Z).Unit * STRANDS_OUT -- the Home Tree stands at the origin
 		set(
 			"strands",
 			Vector3.new(mid.X, low + STRANDS_UP, mid.Z),
@@ -147,8 +151,7 @@ local function fade()
 	for _, t in titles do
 		local a = math.clamp(((t.spot.Position - eye).Magnitude - (FAR - FADE)) / FADE, 0, 1)
 		t.name.TextTransparency, t.sub.TextTransparency = a, a
-		local stroke = 0.2 + 0.8 * a
-		t.name.TextStrokeTransparency, t.sub.TextStrokeTransparency = stroke, stroke
+		t.name.TextStrokeTransparency, t.sub.TextStrokeTransparency = a, a
 	end
 end
 
