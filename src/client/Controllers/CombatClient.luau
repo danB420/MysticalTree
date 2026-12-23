@@ -372,7 +372,7 @@ local SHOTS: { [string]: ShotLook } = {
 	bow = { size = Vector3.new(0.14, 0.14, 2.2), shape = BLOCK, trail = 0.22, life = 0.16, halo = 0 },
 	greatbow = { size = Vector3.new(0.24, 0.24, 3.6), shape = BLOCK, trail = 0.3, life = 0.24, halo = 1.8 },
 	crossbow = { size = Vector3.new(0.16, 0.16, 1.4), shape = BLOCK, trail = 0.2, life = 0.11, halo = 0 },
-	note = { size = Vector3.new(0.6, 0.6, 0.6), shape = BALL, trail = 0.35, life = 0.35, halo = 2.2 },
+	note = { size = Vector3.new(0.6, 0.6, 0.6), shape = BALL, trail = 0.3, life = 0.35, halo = 1 },
 	blade = { size = Vector3.new(0.12, 0.4, 2), shape = BLOCK, trail = 0.3, life = 0.16, halo = 0 },
 	hornet = { size = Vector3.new(0.35, 0.35, 0.7), shape = BLOCK, trail = 0.18, life = 0.2, halo = 0.8 },
 	star = { size = Vector3.new(1, 1, 1), shape = BLOCK, trail = 0.5, life = 0.22, halo = 3.4 },
@@ -938,6 +938,7 @@ local function zoneFx(
 			hold = 0.88,
 			spin = if i == 1 then (if def.inward then -1.4 else 0.35) else 0,
 			emission = 0.3,
+			still = true,
 			follow = function()
 				return if over then nil else CFrame.new(at)
 			end,
@@ -1915,7 +1916,7 @@ WEAPON_EVENTS.rally = function(ev: any, char: Model?, w: WeaponDef)
 		Vfx.bits(root.Position, style, w.fxColor, 18, 22)
 		local tip = Vfx.tipOf(char)
 		if tip then
-			Vfx.flash(tip, VfxArt.Tex.impact, w.fxColor:Lerp(style.accent, 0.5), 7, 0.25)
+			Vfx.flash(tip, VfxArt.Tex.impact, w.fxColor:Lerp(style.accent, 0.35), 3.6, 0.22, 0.3)
 		end
 		-- earthy skulls answer with a deep horn-like bell, spirit skulls with the airy swell
 		Fx.sound(

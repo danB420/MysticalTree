@@ -238,7 +238,7 @@ end
 
 -- A shot or spell leaving the weapon.
 function Vfx.muzzle(pos: Vector3, dir: Vector3, style: Style, color: Color3, size: number)
-	Vfx.flash(pos, Tex.flare, color:Lerp(style.accent, 0.5), size, 0.14)
+	Vfx.flash(pos, Tex.flare, color:Lerp(style.accent, 0.25), size * 0.8, 0.14, 0.4)
 	Fx.sparks(pos, color, math.ceil(size * 1.6), 16, dir)
 	if size >= 3 and not Fx.reduced() then
 		Vfx.bits(pos, style, color, 3, 10, dir)
@@ -367,7 +367,7 @@ end
 function Vfx.ready(char: Instance?, style: Style, color: Color3)
 	local tip = Vfx.tipOf(char)
 	if tip then
-		Vfx.flash(tip, Tex.flare, color:Lerp(style.accent, 0.6), 4, 0.22, 0.75)
+		Vfx.flash(tip, Tex.flare, color:Lerp(style.accent, 0.4), 2, 0.2, 0.5)
 		Vfx.bits(tip, style, color, 3, 7)
 	end
 end

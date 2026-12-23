@@ -237,6 +237,7 @@ local function lendWeapon(player: Player, data: any, index: number)
 	data.player.class = WeaponDefs[id].class
 	data.equippedWeaponId = id
 	reequip(player)
+	Bus.fire("weaponLent", player)
 end
 
 local function devCommand(player: Player, cmd: string, arg: any)

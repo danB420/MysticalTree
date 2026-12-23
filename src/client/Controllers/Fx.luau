@@ -540,11 +540,42 @@ export type QuadSpec = {
 	spin: number?, -- radians per second
 	linear: boolean?, -- even growth instead of a burst
 	emission: number?,
+	still: boolean?, -- `follow` only says how long it lasts: it stays where it is
 	influence: number?, -- 1 = lit by the world (cracks), 0 = shines
 	follow: (() -> CFrame?)?, -- keeps it under something that moves
 }
 
 -- A textured square lying in the world: any size, unlike a particle.
+-- How the ground lies under a flat picture: turned with the slope and lifted so that bumps don't swallow it.
+local function lieOn(cf: CFrame, reach: number): CFrame
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	local ignore: { Instance } = {}
+	for _, p in Players:GetPlayers() do
+		if p.Character then
+			table.insert(ignore, p.Character)
+		end
+	end
+	local world = workspace:FindFirstChild("World")
+	local creatures = world and world:FindFirstChild("Creatures")
+	if creatures then
+		table.insert(ignore, creatures)
+	end
+	params.FilterDescendantsInstances = ignore
+	local at = cf.Position
+	local function height(dx: number, dz: number): number
+		local hit = workspace:Raycast(at + Vector3.new(dx, 4, dz), Vector3.new(0, -9, 0), params)
+		-- trunks, rocks and drops don't count
+		return if hit and hit.Normal.Y > 0.6 then hit.Position.Y - at.Y else 0
+	end
+	local d = reach * 0.6
+	local east, west, south, north = height(d, 0), height(-d, 0), height(0, d), height(0, -d)
+	local up = Vector3.new(west - east, 2 * d, north - south).Unit
+	local lift = math.max(0, (east + west + south + north) / 4)
+	local turn = CFrame.fromMatrix(Vector3.zero, up:Cross(cf.ZVector).Unit, up)
+	return CFrame.new(at + Vector3.new(0, lift, 0)) * turn
+end
+
 function Fx.quad(q: QuadSpec)
 	local r = Fx.ribbon(q.tex, q.emission or 0.35)
 	if not r then
@@ -552,8 +583,13 @@ function Fx.quad(q: QuadSpec)
 	end
 	r.beam.Color = ColorSequence.new(q.color)
 	r.beam.LightInfluence = q.influence or 0
-	r.beam.ZOffset = 0.6 -- drawn over small bumps in the ground
 	local alpha, hold, to = q.alpha or 1, q.hold or 0, q.to or q.size
+	local widest = math.max(q.size, to)
+	r.beam.ZOffset = math.min(0.6 + widest * 0.05, 2) -- drawn over small bumps in the ground
+	local lying: CFrame? = nil
+	if widest >= 5 and q.cf.UpVector.Y > 0.98 and (not q.follow or q.still) then
+		lying = lieOn(q.cf, widest / 2)
+	end
 	Fx.run(q.life, function(a)
 		local cf = q.cf
 		if q.follow then
@@ -563,6 +599,7 @@ function Fx.quad(q: QuadSpec)
 			end
 			cf = now
 		end
+		cf = lying or cf
 		local e = if q.linear then a else 1 - (1 - a) ^ 3
 		local half = (q.size + (to - q.size) * e) / 2
 		cf *= CFrame.Angles(0, (q.spin or 0) * a * q.life, 0)
