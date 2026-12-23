@@ -175,26 +175,31 @@ local function laneMarker(
 		right = right.Unit
 		table.insert(joints, CFrame.fromMatrix(spot(0, i * step), right:Cross(origin.LookVector).Unit, right))
 	end
-	local area, fill = areaColor or TELL_COLOR, fillColor or TELL_FILL
+	-- thin bright edges show the lane at once; a faint fill runs down it and arrives with the blow
+	local edge = width / 2 - 0.1
+	local strips = {
+		{ off = -edge, width = 0.2, color = areaColor or TELL_COLOR, clear = 0.3, runs = false },
+		{ off = edge, width = 0.2, color = areaColor or TELL_COLOR, clear = 0.3, runs = false },
+		{ off = 0, width = width - 0.4, color = fillColor or TELL_FILL, clear = 0.8, runs = true },
+	}
 	for i = 1, pieces do
-		local a, b = joints[i], joints[i + 1]
-		for layer, color in { area, fill } do
+		for _, strip in strips do
 			local r = Fx.ribbon("", 0.1)
 			if not r then
 				break
 			end
-			r.beam.Color = ColorSequence.new(color)
-			r.beam.Width0 = width
-			r.beam.Width1 = width
-			r.beam.ZOffset = 1.2 + layer * 0.1 -- drawn over small bumps
+			-- a joint's Y axis points across the lane
+			local a, b = joints[i] * CFrame.new(0, strip.off, 0), joints[i + 1] * CFrame.new(0, strip.off, 0)
+			r.beam.Color = ColorSequence.new(strip.color)
+			r.beam.Width0 = strip.width
+			r.beam.Width1 = strip.width
+			r.beam.ZOffset = 1.2 -- drawn over small bumps
 			r.a0.WorldCFrame = a
 			Fx.run(duration + 0.1, function(alpha)
-				-- the fill runs down the lane and reaches the end when the blow lands
 				local t = alpha * (duration + 0.1) / duration
-				local share = if layer == 1 then 1 else math.clamp(t * pieces - (i - 1), 0, 1)
+				local share = if strip.runs then math.clamp(t * pieces - (i - 1), 0, 1) else 1
 				r.a1.WorldCFrame = a:Lerp(b, math.max(share, 0.01))
-				r.beam.Transparency =
-					NumberSequence.new(if share <= 0 then 1 elseif layer == 1 then 0.62 else 0.4)
+				r.beam.Transparency = NumberSequence.new(if share <= 0 then 1 else strip.clear)
 				return true
 			end, function()
 				Fx.endRibbon(r)
