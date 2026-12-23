@@ -51,8 +51,8 @@ local SPECS: { [string]: Spec } = {
 		y = 1.6,
 	},
 	WitchFrog = {
-		mesh = 0,
-		texture = 0,
+		mesh = 111091564912333,
+		texture = 82514745329428,
 		motion = "frog",
 		root = Vector3.new(2.2, 2, 2.4),
 		y = 1.5,

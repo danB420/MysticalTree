@@ -375,7 +375,7 @@ local function locomotion(rig: Rig, input: Input, dt: number, out: Pose)
 		else
 			rig.phase = (rig.phase + dt / clip.seconds) % 1
 		end
-		rig.air += ((if input.hopping then 1 else 0) - rig.air) * follow(14, dt)
+		rig.air += ((if input.hopping then 1 else 0) - rig.air) * follow(24, dt)
 		if rig.air > 0.01 then
 			sample(clip, rig.phase, rig.a)
 			mix(out, rig.a, rig.air, out)
