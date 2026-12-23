@@ -162,41 +162,44 @@ local function laneMarker(
 	local step = length / pieces
 	local function spot(x: number, z: number): Vector3
 		local p = (origin * CFrame.new(x, 0, -z)).Position
-		return Vector3.new(p.X, groundY(p) + 0.12, p.Z)
+		return Vector3.new(p.X, groundY(p) + 0.15, p.Z)
 	end
-	local near, side = spot(0, 0), width * 0.35
-	for i = 1, pieces do
-		local far = spot(0, i * step)
-		local mid = (i - 0.5) * step
-		local right = spot(side, mid) - spot(-side, mid)
+	-- how the ground lies across the lane at each joint; neighbours share it, so the pieces meet
+	local joints: { CFrame } = {}
+	for i = 0, pieces do
+		local side = width * 0.35
+		local right = spot(side, i * step) - spot(-side, i * step)
 		if math.abs(right.Y) > side * 1.6 then
 			right = origin.RightVector -- a trunk or a drop, not a slope
 		end
-		local ahead = far - near
-		local cf = CFrame.fromMatrix(near:Lerp(far, 0.5), right.Unit, right:Cross(ahead).Unit)
-		local long = ahead.Magnitude
-		Fx.part({
-			color = areaColor or TELL_COLOR,
-			transparency = 0.55,
-			size = Vector3.new(width, 0.1, long),
-			cf = cf,
-			life = duration + 0.1,
-		})
-		local from = cf * CFrame.new(0, 0.01, long / 2)
-		task.delay(duration * (i - 1) / pieces, function()
-			local fill = Fx.part({
-				color = fillColor or TELL_FILL,
-				transparency = 0.3,
-				size = Vector3.new(width, 0.12, 0.05),
-				cf = from,
-				life = duration * (1 - (i - 1) / pieces) + 0.1,
-			})
-			Fx.tween(fill, duration / pieces, {
-				Size = Vector3.new(width, 0.12, long),
-				CFrame = from * CFrame.new(0, 0, -long / 2),
-			}, Enum.EasingStyle.Linear)
-		end)
-		near = far
+		right = right.Unit
+		table.insert(joints, CFrame.fromMatrix(spot(0, i * step), right:Cross(origin.LookVector).Unit, right))
+	end
+	local area, fill = areaColor or TELL_COLOR, fillColor or TELL_FILL
+	for i = 1, pieces do
+		local a, b = joints[i], joints[i + 1]
+		for layer, color in { area, fill } do
+			local r = Fx.ribbon("", 0.1)
+			if not r then
+				break
+			end
+			r.beam.Color = ColorSequence.new(color)
+			r.beam.Width0 = width
+			r.beam.Width1 = width
+			r.beam.ZOffset = 1.2 + layer * 0.1 -- drawn over small bumps
+			r.a0.WorldCFrame = a
+			Fx.run(duration + 0.1, function(alpha)
+				-- the fill runs down the lane and reaches the end when the blow lands
+				local t = alpha * (duration + 0.1) / duration
+				local share = if layer == 1 then 1 else math.clamp(t * pieces - (i - 1), 0, 1)
+				r.a1.WorldCFrame = a:Lerp(b, math.max(share, 0.01))
+				r.beam.Transparency =
+					NumberSequence.new(if share <= 0 then 1 elseif layer == 1 then 0.62 else 0.4)
+				return true
+			end, function()
+				Fx.endRibbon(r)
+			end)
+		end
 	end
 end
 

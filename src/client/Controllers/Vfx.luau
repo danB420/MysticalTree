@@ -31,6 +31,11 @@ function Vfx.flash(pos: Vector3, tex: string, color: Color3, size: number, life:
 	if not e then
 		return
 	end
+	-- a creature right in front of the camera must not white out the screen
+	local camera = workspace.CurrentCamera
+	if camera then
+		size *= math.clamp((camera.CFrame.Position - pos).Magnitude / 12, 0.15, 1)
+	end
 	e.Texture = tex
 	e.Color = ColorSequence.new(color:Lerp(WHITE, 0.6), color)
 	e.LightEmission = emission or 0.6

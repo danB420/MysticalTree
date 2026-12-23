@@ -545,10 +545,10 @@ end
 -- flat: with `* Fx.Flat` the attachment's old Y axis is the flat side's normal and -Z the image's left edge.
 Fx.Flat = CFrame.Angles(-math.pi / 2, 0, 0)
 
--- A pooled Beam between two attachments. Nil when too many are showing. Give it back with Fx.endRibbon.
+-- A pooled Beam between two attachments (tex "" = plain colour). Nil when too many are showing. Give it back with Fx.endRibbon.
 function Fx.ribbon(tex: string, emission: number): Ribbon?
 	local limit = if Fx.reduced() then FxConfig.MaxRibbons // 2 else FxConfig.MaxRibbons
-	if ribbons >= limit or not fetched[tex] then
+	if ribbons >= limit or (tex ~= "" and not fetched[tex]) then
 		return nil
 	end
 	ribbons += 1

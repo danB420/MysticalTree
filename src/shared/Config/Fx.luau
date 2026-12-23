@@ -49,7 +49,7 @@ Fx.ShakeHurt = 0.5
 Fx.MaxParts = 160
 Fx.MaxTrails = 48
 Fx.MaxNumbers = 28
-Fx.MaxRibbons = 40 -- crescents, ground rings, cast circles
+Fx.MaxRibbons = 64 -- crescents, ground rings, cast circles
 Fx.MaxEmitters = 90 -- one-off particle bursts
 
 -- Swing look per weapon type: seconds the crescent takes, how far it reaches inwards (share of the weapon's
