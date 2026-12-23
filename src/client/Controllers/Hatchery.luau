@@ -758,6 +758,17 @@ local function bindStrands(folder: Instance)
 	end
 end
 
+-- The hanging strands: model -> the end where the seed hangs (Controllers/Interactables, Controllers/HubTitles).
+function Hatchery.strandTips(): { [Model]: BasePart }
+	local out: { [Model]: BasePart } = {}
+	for _, st in strands do
+		if st.model.Parent and st.tip.Parent then
+			out[st.model] = st.tip
+		end
+	end
+	return out
+end
+
 function Hatchery.start()
 	gui = Instance.new("ScreenGui")
 	gui.Name = "Hatchery"

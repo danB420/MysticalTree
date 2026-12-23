@@ -101,6 +101,62 @@ return function(Harness)
 			expect.equal(Harness.count(p:data().creatures), 1)
 			noWarnings(expect, rt)
 		end,
+		["everything in the hub has a title, and your own grove is named as yours"] = function(expect)
+			local rt, p = connected()
+			p:act("ChooseClass", "Warrior")
+			rt:advance(4)
+			local seen: { [string]: boolean } = {}
+			for _, d in rt.workspace:FindFirstChild("HubTitles"):GetDescendants() do
+				if d:IsA("TextLabel") then
+					seen[d.Text] = true
+				end
+			end
+			for _, name in
+				{
+					"Mossy Market",
+					"Rootfire Forge",
+					"Seed Vault",
+					"Return Stone",
+					"Elder Rowan",
+					"Soul Strands",
+					"Your Grove",
+				}
+			do
+				expect.truthy(seen[name], `no title "{name}"`)
+			end
+			noWarnings(expect, rt)
+		end,
+		["what you can use gets an outline near you, and loses it when you leave"] = function(expect)
+			local rt, p = connected()
+			p:act("ChooseClass", "Warrior")
+			local function outlined(): { [string]: boolean }
+				local out: { [string]: boolean } = {}
+				for _, h in rt.workspace:FindFirstChild("InteractableOutlines"):GetChildren() do
+					if h.Enabled then
+						expect.truthy(h.Adornee, "an outline without a target")
+						out[h.Adornee.Name] = true
+					end
+				end
+				return out
+			end
+			for _, panel in STATIONS do
+				Harness.goStation(p, panel)
+				rt:advance(1.5)
+				local spot = Harness.station(rt, panel)
+				local hit = false
+				for _, h in rt.workspace:FindFirstChild("InteractableOutlines"):GetChildren() do
+					local a = h.Enabled and h.Adornee
+					if a and (a == spot or spot:IsDescendantOf(a)) then
+						hit = true
+					end
+				end
+				expect.truthy(hit, `{panel} has no outline`)
+			end
+			p:moveTo(Vector3.new(0, 900, 0))
+			rt:advance(3)
+			expect.equal(next(outlined()), nil, "outlines stay on far away")
+			noWarnings(expect, rt)
+		end,
 		["F at every station opens its window, and Close closes it"] = function(expect)
 			local rt, p = connected()
 			p:act("ChooseClass", "Summoner")

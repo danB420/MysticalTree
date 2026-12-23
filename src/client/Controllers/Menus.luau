@@ -1040,6 +1040,11 @@ local function spawnDrop(ev: any)
 	end)
 end
 
+-- Seeds lying on the ground for this player (Controllers/Interactables).
+function Menus.seedDrops(): { [any]: BasePart }
+	return drops
+end
+
 local function removeDrop(id: any)
 	local p = drops[id]
 	if p then
