@@ -9,9 +9,9 @@ local function image(id: number): string
 end
 
 VfxArt.Tex = table.freeze({
-	slash = image(135408469334404), -- crescent body; u = along the swing, v = 0 is the outer edge
-	slashEdge = image(116269723961399), -- its bright rim
-	ribbon = image(83162265069093), -- tail of anything that flies
+	slash = image(72130652814725), -- crescent body; top to bottom = along the swing, left = the outer edge
+	slashEdge = image(98099210694394), -- its bright rim
+	ribbon = image(79799435309846), -- tail of anything that flies
 	glow = image(96675088065693),
 	ring = image(118551759602351), -- shockwave
 	impact = image(131574536752512), -- angular flash

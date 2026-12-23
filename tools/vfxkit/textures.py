@@ -20,6 +20,11 @@ def save(name, alpha, light=None):
     Image.fromarray(np.dstack([g, g, g, (a * 255).astype(np.uint8)]), "RGBA").save(f"{OUT}/{name}.png")
 
 
+def lengthwise(name, alpha):
+    """Beams and trails run along the image's height (top = start) and lie across its width, so these are turned."""
+    save(name, alpha.T)
+
+
 def canvas(w, h):
     return Image.new("L", (w * SS, h * SS), 0)
 
@@ -47,7 +52,7 @@ def noise1(n, cells, seed, wrap=False):
     return np.interp(np.arange(n) / n * cells, np.arange(cells + 1), k)
 
 
-# Slashes: u runs along the swing (start left, tip right), v = 0 is the outer edge, 1 the inner side --------
+# Slashes, drawn lying down: u along the swing (start to tip), v = 0 the outer edge, 1 the inner side --------
 W, H = 1024, 256
 u = (np.arange(W) + 0.5) / W
 v = ((np.arange(H) + 0.5) / H)[:, None]
@@ -56,14 +61,14 @@ depth = 0.06 + 0.82 * belly
 fingers = noise1(H, 26, 3)[:, None] * 0.6 + noise1(H, 60, 4)[:, None] * 0.4
 inner = depth * (0.72 + 0.28 * noise1(W, 18, 5))
 t = np.clip((v - 0.04) / inner[None, :], 0, 9)
-body = step(v, 0.0, 0.035) * (1 - step(t, 0.35, 1.0))
+body = step(v, 0.012, 0.045) * (1 - step(t, 0.5, 1.0))
 grain = np.clip(fingers * 1.5 - 0.15 - 0.55 * t, 0, 1)
-body = body * (0.5 + 0.5 * grain)
+body = body * (0.62 + 0.38 * grain)
 ends = step(u, 0.0, 0.10) * (1 - step(u, 0.955, 1.0))
-save("slash", body * ends)
+lengthwise("slash", body * ends)
 thick = 0.022 + 0.13 * belly
-core = step(v, 0.0, 0.03) * (1 - step(v, 0.035 + thick * 0.45, 0.05 + thick))
-save("slash_edge", core * ends)
+core = step(v, 0.012, 0.04) * (1 - step(v, 0.035 + thick * 0.45, 0.05 + thick))
+lengthwise("slash_edge", core * ends)
 
 # Ribbon for flying things: bright core, feathered sides, thinning towards the tail (u = 0 is the head)
 W, H = 512, 64
@@ -71,7 +76,7 @@ u = ((np.arange(W) + 0.5) / W)[None, :]
 v = np.abs((np.arange(H) + 0.5) / H * 2 - 1)[:, None]
 half = 0.95 * (1 - u) ** 0.7
 rib = 0.45 * np.clip(1 - v / np.maximum(half, 1e-3), 0, 1) + 0.75 * (1 - step(v, half * 0.22, half * 0.45 + 0.02))
-save("ribbon", rib * (1 - step(u, 0.7, 1.0)))
+lengthwise("ribbon", rib * (1 - step(u, 0.7, 1.0)))
 
 # Soft light and rings ----------------------------------------------------------------------------------------
 r, a = polar(256)

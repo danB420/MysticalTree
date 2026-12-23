@@ -168,8 +168,8 @@ function Vfx.slash(at: () -> CFrame, s: Slash)
 			local cf = at() * tilt * over * CFrame.new(0, lift, 0)
 			-- Bezier handles that make the ribbon follow the circle
 			local handle = 4 / 3 * math.tan(half / 2) * mid
-			r.a0.WorldCFrame = cf * CFrame.Angles(0, half, 0) * CFrame.new(0, 0, -mid)
-			r.a1.WorldCFrame = cf * CFrame.Angles(0, -half, 0) * CFrame.new(0, 0, -mid)
+			r.a0.WorldCFrame = cf * CFrame.Angles(0, half, 0) * CFrame.new(0, 0, -mid) * Fx.Flat
+			r.a1.WorldCFrame = cf * CFrame.Angles(0, -half, 0) * CFrame.new(0, 0, -mid) * Fx.Flat
 			r.beam.CurveSize0 = handle
 			r.beam.CurveSize1 = handle
 			r.beam.Width0 = width
@@ -180,7 +180,7 @@ function Vfx.slash(at: () -> CFrame, s: Slash)
 			Fx.endRibbon(r)
 		end)
 	end
-	layer(Tex.slash, s.color, s.color:Lerp(Color3.new(), 0.25), 0.2, if s.bold then 0.05 else 0.15, 0)
+	layer(Tex.slash, s.color, s.color:Lerp(Color3.new(), 0.2), 0.05, if s.bold then 0.05 else 0.15, 0)
 	layer(Tex.slashEdge, s.accent, s.color:Lerp(s.accent, 0.5), 0.55, 0, 0.03)
 	if s.bold and not Fx.reduced() then
 		layer(Tex.slashEdge, WHITE, s.accent, 0.8, 0.25, -0.03)

@@ -453,8 +453,11 @@ export type Ribbon = { a0: Attachment, a1: Attachment, beam: Beam }
 local freeRibbons: { Ribbon } = {}
 local ribbons = 0
 
--- A pooled Beam lying flat between two attachments (their Y axis is the flat side's normal). Nil when too many
--- are showing. Give it back with Fx.endRibbon.
+-- A beam lies across its attachments' Y axis and its images run lengthwise from top to bottom. This turn lays it
+-- flat: with `* Fx.Flat` the attachment's old Y axis is the flat side's normal and -Z the image's left edge.
+Fx.Flat = CFrame.Angles(-math.pi / 2, 0, 0)
+
+-- A pooled Beam between two attachments. Nil when too many are showing. Give it back with Fx.endRibbon.
 function Fx.ribbon(tex: string, emission: number): Ribbon?
 	local limit = if Fx.reduced() then FxConfig.MaxRibbons // 2 else FxConfig.MaxRibbons
 	if ribbons >= limit then
@@ -537,8 +540,8 @@ function Fx.quad(q: QuadSpec)
 		local e = if q.linear then a else 1 - (1 - a) ^ 3
 		local half = (q.size + (to - q.size) * e) / 2
 		cf *= CFrame.Angles(0, (q.spin or 0) * a * q.life, 0)
-		r.a0.WorldCFrame = cf * CFrame.new(-half, 0, 0)
-		r.a1.WorldCFrame = cf * CFrame.new(half, 0, 0)
+		r.a0.WorldCFrame = cf * CFrame.new(-half, 0, 0) * Fx.Flat
+		r.a1.WorldCFrame = cf * CFrame.new(half, 0, 0) * Fx.Flat
 		r.beam.Width0 = half * 2
 		r.beam.Width1 = half * 2
 		local fade = if a <= hold then 1 else 1 - ((a - hold) / math.max(1 - hold, 1e-3)) ^ 1.5
