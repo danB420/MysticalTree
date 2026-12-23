@@ -4,6 +4,10 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Anim = ReplicatedStorage:WaitForChild("Shared").Anim
 local CreatureMotion = require(Anim.CreatureMotion)
 
+local PlayerRig = require(Anim.PlayerRig)
+local Pose = require(Anim.Pose)
+local WeaponSets = require(Anim.WeaponSets)
+
 local LEGS = {
 	{ name = "LegFL", front = true, side = -1 },
 	{ name = "LegFR", front = true, side = 1 },
@@ -36,6 +40,26 @@ local function input(forward: number, state: string): any
 end
 
 return {
+	["a bow is drawn beside the body, never through it"] = function(expect)
+		local sets: any = WeaponSets
+		local d = PlayerRig.Standard
+		for _, kind in { "bow", "greatbow" } do
+			local hold = (sets.Sets or sets)[kind].hold
+			for i = 0, 10 do
+				local pose, out = {}, {}
+				Pose.mix(hold.from, hold.to, i / 10, pose)
+				PlayerRig.solve(d, pose, out)
+				local pelvis = CFrame.new(d.rootJoint) * out.Root * CFrame.new(-d.ltRoot)
+				local chest = pelvis * CFrame.new(d.ltWaist) * out.Waist * CFrame.new(-d.utWaist)
+				local arm = chest * CFrame.new(d.shoulder[2]) * out.RightShoulder * CFrame.new(d.upperArm[2])
+				local wrist = arm * out.RightElbow * CFrame.new(d.foreArm[2])
+				local hand = wrist * out.RightWrist * d.handGrip[2]
+				-- the head is 0.6 to either side
+				expect.truthy(hand.X > 0.7, `{kind} {i}: string hand at {hand.X}`)
+				expect.truthy(arm.X > 0.7, `{kind} {i}: elbow at {arm.X}`)
+			end
+		end
+	end,
 	["creature feet do not slide while they stand"] = function(expect)
 		for _, style in QUADRUPEDS do
 			for _, speed in { 5, 9, 16, 24 } do

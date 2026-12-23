@@ -1739,28 +1739,49 @@ local STAFF: Set = {
 	},
 }
 
--- Bows: the body turns side-on, the bow arm stays out, the string hand comes back to the cheek. --------------
+-- Bows: the body turns side-on, the bow arm stays out, the string hand comes back along the right side of the face.
+-- Bow, arrow and hand lie in one line on that side (BOW_LINE), clear of chest and head. -----------------------
 -- Sg = 1 keeps the right hand on the string, Sd says how far behind the bow's grip that is.
 
 local BOW_FEET = feet(0.62, -0.55, 0.12)
 -- `cant` tips the bow over like a hunter's, `drawn` = studs from grip to string
 local function bowPose(drawn: number, cant: number, lean: number, low: number): Pose
+	-- the chest opens as he draws: that keeps the right shoulder beside the head when the hand is still far ahead
+	local open = math.clamp((drawn - 0.7) / 1.4, 0, 1)
+	local function by(ready: number, full: number): number
+		return ready + (full - ready) * open
+	end
 	return join(
-		L(-34, 5, 1.76, 0, 90, -cant),
-		{ Lk = 0.55 },
-		{ Rx = -0.5, Ry = 0.1, Rz = 1.42, RW = 38, RP = 78, RR = 0, Rk = 1.15, Sg = 1, Sd = drawn },
-		{ cYaw = -58, cP = lean, nYaw = -6, nP = 0, cR = 0, hipYaw = -40, hipP = 0, hipY = low, hipZ = -0.04 },
+		{ Lx = by(1.85, 1.32), Ly = 0.02, Lz = by(0.66, 0.92), LW = 0, LP = 90, LR = 0, Lc = cant, Lk = 0.3 },
+		{ Rx = 0.7, Ry = 0.04, Rz = 1.44, RW = 24, RP = 84, RR = 0, Rk = by(0.45, 1), Sg = 1, Sd = drawn },
+		{
+			cYaw = by(-53, -78),
+			cP = 0,
+			nYaw = 4,
+			nP = 0,
+			cR = -lean,
+			hipYaw = by(-40, -52),
+			hipP = 0,
+			hipY = low,
+			hipZ = -0.04,
+		},
 		BOW_FEET,
 		{ LfYaw = -12, RfYaw = -74 }
 	)
 end
 local function bowOut(back: number, cant: number, lean: number, low: number): Pose
-	local p = bowPose(0.7, cant, lean, low)
+	local p = bowPose(2.4, cant, lean, low)
 	-- the hand flies back past the ear, the bow arm gives a little
-	return join(
-		p,
-		{ Sg = 0, Rx = -0.1, Ry = 0.2, Rz = 1.42 - back * 1.1, RW = 60, RP = 96, Lr = 1.8, Le = 8 }
-	)
+	return join(p, {
+		Sg = 0,
+		Rx = 0.76 + back * 0.3,
+		Ry = 0.1,
+		Rz = 1.44 - back * 1.25,
+		RW = 40,
+		RP = 92,
+		Ly = 0.08,
+		Lz = 1,
+	})
 end
 local function bowSet(rest: number, draw: number, cant: number, slow: number): Set
 	local idleL = L(14, -72, 1.72, 6, 22, 12)
@@ -1775,7 +1796,7 @@ local function bowSet(rest: number, draw: number, cant: number, slow: number): S
 		combo = {
 			-- released at 0: string and arrow go, the hand follows through, then the bow comes down
 			action(0.52 * slow, 0, 0.24 * slow, {
-				key(0, "linear", join(full, { Sg = 0, Rx = -0.48, Ry = 0.12, Rz = 1.35 })),
+				key(0, "linear", join(full, { Sg = 0, Rx = 0.7, Ry = 0.05, Rz = 1.4 })),
 				key(0.07, "out", bowOut(0.55, cant, lean + 3, low)),
 				key(0.24 * slow, "linear", bowOut(0.62, cant - 6, lean + 2, low)),
 				key(
@@ -1788,7 +1809,7 @@ local function bowSet(rest: number, draw: number, cant: number, slow: number): S
 			action(0.68 * slow, 0.05, 0.24 * slow, {
 				key(0, "inout", ready),
 				key(0.13, "out", full),
-				key(0.17, "linear", join(full, { Sg = 0, Rx = -0.48, Ry = 0.12, Rz = 1.35 })),
+				key(0.17, "linear", join(full, { Sg = 0, Rx = 0.7, Ry = 0.05, Rz = 1.4 })),
 				key(0.25, "out", bowOut(0.55, cant, lean + 3, low)),
 				key(0.42 * slow, "linear", bowOut(0.62, cant - 6, lean + 2, low)),
 				key(

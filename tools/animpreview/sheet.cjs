@@ -19,7 +19,7 @@ async function weapon(kind){ if(!weapons){weapons=await fbx('Weapons.fbx');weapo
  let m;weapons.traverse(o=>{if(o.isMesh&&o.name===FACE[kind])m=o}); const g=m.geometry.clone().applyMatrix4(m.matrixWorld); const ref={};weapons.traverse(o=>{if(/^Ref/.test(o.name))ref[o.name]=new T.Vector3().setFromMatrixPosition(o.matrixWorld)}); window.ref=ref;
  g.scale(.01,.01,.01); g.computeBoundingBox(); window.bb=(window.bb||{});window.bb[kind]=g.boundingBox; const off=ref; return new T.Mesh(g,new T.MeshLambertMaterial({map:atlas,side:2}))}
 const COL={Head:'#e8b98f',UpperTorso:'#3f6fb0',LowerTorso:'#35507a',RightUpperArm:'#d0693f',RightLowerArm:'#e08a5c',RightHand:'#ffcf9f',LeftUpperArm:'#3e9d6d',LeftLowerArm:'#60bd8c',LeftHand:'#ffcf9f',RightUpperLeg:'#8a4030',RightLowerLeg:'#a85a46',RightFoot:'#4a2a22',LeftUpperLeg:'#2c6b4c',LeftLowerLeg:'#43895f',LeftFoot:'#1d4030'};
-const eye={front:[-7,2.5,-10],side:[-13,1.5,0],back:[6,4,10],left:[13,1.5,0],top:[-1,13,-4]}[view];
+const eye={front:[-7,2.5,-10],side:[-13,1.5,0],back:[6,4,10],left:[13,1.5,0],top:[0.01,14,-0.5]}[view];
 const eyeR={front:[7,2.5,-10],side:[13,1.5,0]}[view]||eye;
 for(let i=0;i<rows;i++){const sc=data.scenes[i]; const scene=new T.Scene(); scene.background=new T.Color(i%2?'#98a0ad':'#8b93a0'); scene.add(new T.HemisphereLight('#fff','#667',2.2)); const L=new T.DirectionalLight('#fff',2);L.position.set(-3,8,-6);scene.add(L);
  const floor=new T.Mesh(new T.PlaneGeometry(9,9),new T.MeshLambertMaterial({color:'#707a6a'}));floor.rotation.x=-Math.PI/2;floor.position.y=-3.01;scene.add(floor); const grid=new T.GridHelper(80,80,'#4a5245','#5d6757');grid.position.y=-3;scene.add(grid);

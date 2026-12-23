@@ -11,6 +11,7 @@
 --   Lf / Rf + X Y Z P Yaw             feet: offset from standing, toe pitch, turn
 --   R / L + x y z                     grip point of a hand, relative to where the arm hangs from
 --   R / L + W P R                     hand: yaw and pitch of what it holds (blade, shaft), roll + turns the edge left
+--   Lc                                cant: tips a bow over to the right, round the arrow
 --   Rk Lk                             elbow lift: 0 hangs down, 1 points out to the side, > 1 up
 --   Lg Lgd Lge                        weight of the left hand holding the right hand's weapon, how far along the
 --                                     shaft (Lgd) and towards the edge (Lge, along a crossbow's barrel)
@@ -45,7 +46,7 @@ export type Dims = {
 
 export type Transforms = { [string]: CFrame }
 
-local rad = math.rad
+local rad, lerp = math.rad, Pose.lerp
 local v3 = Vector3.new
 
 local PlayerRig = {}
@@ -208,7 +209,7 @@ function PlayerRig.solve(d: Dims, p: Pose, out: Transforms): Transforms
 		local i = if pull > 0 then n else 3 - n
 		local side = ARM[i]
 		local shoulder = torso * d.shoulder[i]
-		local hand = aim * handFrame(p, side)
+		local hand = aim * CFrame.Angles(0, 0, -rad(p[side .. "c"] or 0)) * handFrame(p, side)
 		-- measured from the middle of the arm, which hangs beside the shoulder joint
 		local from = shoulder + chest * v3(d.upperArm[i].X, 0, 0)
 		local grip = from
@@ -225,7 +226,9 @@ function PlayerRig.solve(d: Dims, p: Pose, out: Transforms): Transforms
 		end
 		local wrist = grip - hand * d.handGrip[i]
 		local lift = p[side .. "k"] or 0
-		local pole = chest * v3((if i == 1 then -1 else 1) * (0.35 + lift), -1 + lift, 0.7)
+		-- an elbow that draws a string goes round the front of the chest, not through it
+		local behind = if i == 2 then lerp(0.7, -0.7, pull) else 0.7
+		local pole = chest * v3((if i == 1 then -1 else 1) * (0.35 + lift), -1 + lift, behind)
 		local upper, lower = reach(shoulder, wrist, d.upperArm[i], d.foreArm[i], pole, 1)
 		out[LONG[i] .. "Shoulder"] = chest:Inverse() * upper
 		out[LONG[i] .. "Elbow"] = upper:Inverse() * lower
