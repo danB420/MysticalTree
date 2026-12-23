@@ -44,7 +44,7 @@ local function addStartOver(box: GuiObject, order: number): () -> ()
 	ask.Name = "ConfirmStartOver"
 	ask.BackgroundTransparency = 1
 	ask.LayoutOrder = order
-	ask.Size = UDim2.new(1, 0, 0, 0)
+	ask.Size = UDim2.fromScale(1, 0)
 	ask.AutomaticSize = Enum.AutomaticSize.Y
 	ask.Visible = false
 	UiKit.list(ask, 8)
