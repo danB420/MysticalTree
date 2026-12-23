@@ -15,7 +15,7 @@ local HubProps = require(script.Parent.HubPropsData)
 local Config = require(game:GetService("ReplicatedStorage").Shared.Config.Hub)
 
 -- uploads of 2026-12-23
-local TREE_FBX, PROPS_FBX = 136283052537564, 96547110772913
+local TREE_FBX, PROPS_FBX = 91073589470582, 96547110772913
 local MOSS, PROPS_ATLAS = "rbxassetid://103016782008614", "rbxassetid://137829135933406"
 local BARK, LEAVES = "rbxassetid://74376771935799", "rbxassetid://111032253011996"
 
@@ -232,11 +232,11 @@ function Hub.kit(): string
 		local vein = tonumber(string.match(name, "^Vein(%d+)$"))
 		if vein then
 			local c = Data.veinColors[vein]
-			local color = Color3.fromRGB(c[1], c[2], c[3])
+			local color = Color3.fromRGB(c[1], c[2], c[3]):Lerp(Color3.new(1, 1, 1), 0.2) -- soft, not neon
 			p.TextureID = ""
 			p.Material = M.Neon
 			p:SetAttribute("VeinColor", color)
-			p.Color = Color3.new(color.R * 0.5, color.G * 0.5, color.B * 0.5)
+			p.Color = Color3.new(color.R * 0.65, color.G * 0.65, color.B * 0.65)
 			p.CastShadow = false
 		elseif string.find(name, "^Moss") then
 			p.TextureID = MOSS
@@ -668,6 +668,7 @@ local function undergrowth(log: (string) -> ())
 		local size = (if big then 9 else 5) * s
 		if
 			clear(x, z, size, size + 8)
+			and not (big and math.abs(angleOf(x, z)) < 38) -- the view from the spawn to the tree stays open
 			and (flat(FOOT_A) - Vector3.new(x, 0, z)).Magnitude > 22
 			and (flat(FOOT_B) - Vector3.new(x, 0, z)).Magnitude > 22
 		then
@@ -733,7 +734,7 @@ local function undergrowth(log: (string) -> ())
 			break
 		end
 		local x, z = anywhere(112, 236)
-		if clear(x, z, 3, 9) then
+		if clear(x, z, 3, 9) and math.abs(angleOf(x, z)) > 14 then
 			families += 1
 			local hue, shape = HUES[RNG:NextInteger(1, #HUES)], SHAPES[RNG:NextInteger(1, 4)]
 			for i = 1, RNG:NextInteger(2, 4) do

@@ -3,7 +3,8 @@
 local ServerStorage = game:GetService("ServerStorage")
 
 return function(id: number): string
-	local got = game:GetService("AssetService"):LoadAssetAsync(id)
+	local InsertService = game:GetService("InsertService")
+	local got = InsertService:LoadAssetVersion(InsertService:GetLatestAssetVersionAsync(id))
 	local pack = got:FindFirstChild("Shared", true)
 		and (got:FindFirstChild("Shared", true) :: Instance).Parent :: Instance
 	local old = ServerStorage:FindFirstChild("_CodeBackup")

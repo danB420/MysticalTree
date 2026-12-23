@@ -42,7 +42,7 @@ end
 local function pulse(level: number, t: number)
 	for _, b in bands do
 		local lit = shine(t - b.at)
-		local v = (0.34 + 0.22 * level) + (0.16 + 0.24 * level) * lit
+		local v = (0.56 + 0.12 * level) + (0.16 + 0.16 * level) * lit
 		local step = math.floor(v * 40 + 0.5) / 40
 		if step ~= b.last then
 			b.last = step
