@@ -30,7 +30,8 @@ local VEIN = {
 	Color3.fromRGB(174, 156, 255),
 }
 local WORM = Color3.fromRGB(126, 236, 222)
-local SKY = Color3.fromRGB(190, 240, 240) -- daylight that came down through the lake
+local PALE = Color3.new(1, 1, 1)
+local SKY = Color3.fromRGB(226, 244, 236) -- daylight that came down through the lake
 local GLOW: { [string]: Color3 } = {
 	Teal = Color3.fromRGB(70, 220, 190),
 	Cyan = Color3.fromRGB(90, 190, 255),
@@ -39,7 +40,7 @@ local GLOW: { [string]: Color3 } = {
 }
 local ROCKS = { MossRockA = true, MossRockB = true, MossMound = true, BoulderBig = true, RockSlabs = true }
 local WATER_LEVEL = -0.8
-local BED = 8.5 -- radius of the hole in the lake bed
+local BED = 10.5 -- radius of the hole in the lake bed
 
 local CaveKit = {}
 
@@ -187,8 +188,8 @@ local function shaft(m: Model, top: Vector3, foot: Vector3)
 		beam.LightEmission, beam.LightInfluence = 0.6, 0
 		beam.Color = ColorSequence.new(SKY)
 		beam.Transparency = NumberSequence.new({
-			NumberSequenceKeypoint.new(0, 0.86),
-			NumberSequenceKeypoint.new(0.55, 0.925),
+			NumberSequenceKeypoint.new(0, 0.7),
+			NumberSequenceKeypoint.new(0.6, 0.84),
 			NumberSequenceKeypoint.new(1, 1),
 		})
 		beam.Parent = holder
@@ -196,7 +197,7 @@ local function shaft(m: Model, top: Vector3, foot: Vector3)
 	local spot = Instance.new("SpotLight")
 	local lamp = ghost(m, "WellLamp", Vector3.one, CFrame.lookAt(top, foot, Vector3.xAxis))
 	spot.Face = Enum.NormalId.Front
-	spot.Color, spot.Range, spot.Angle, spot.Brightness = SKY, 60, 62, 9
+	spot.Color, spot.Range, spot.Angle, spot.Brightness = SKY, 60, 62, 3
 	spot.Shadows = true
 	spot.Parent = lamp
 	local dust = Instance.new("ParticleEmitter")
@@ -311,13 +312,13 @@ function CaveKit.cave(): string
 				end
 				if far then
 					table.insert(lit, at)
-					light(m, at, color, 23, 1.8)
+					light(m, at, color:Lerp(PALE, 0.5), 23, 0.9)
 				end
 			end
 		end
 	end
 	for _, l in Data.veinLights do
-		light(m, Vector3.new(l[1], l[2], l[3]), VEIN[4], 32, 1.7)
+		light(m, Vector3.new(l[1], l[2], l[3]), VEIN[4]:Lerp(PALE, 0.5), 32, 0.8)
 	end
 
 	shaft(m, Vector3.new(0, 57, -37), Vector3.new(0, 0, -38))
@@ -353,7 +354,9 @@ end
 local function hollow(at: Vector3)
 	local Terrain = Workspace.Terrain
 	Terrain:FillCylinder(CFrame.new(at - Vector3.new(0, 8, 0)), 18, BED, Enum.Material.Air)
-	local region = Region3.new(at - Vector3.new(12, 17, 12), at + Vector3.new(12, 4, 12)):ExpandToGrid(4)
+	-- wider under the bed, where the rock ring hides the ragged edge
+	Terrain:FillCylinder(CFrame.new(at - Vector3.new(0, 10.5, 0)), 13, BED + 3, Enum.Material.Air)
+	local region = Region3.new(at - Vector3.new(16, 17, 16), at + Vector3.new(16, 4, 16)):ExpandToGrid(4)
 	local channels =
 		Terrain:ReadVoxelChannels(region, 4, { "SolidMaterial", "SolidOccupancy", "LiquidOccupancy" }) :: any
 	channels.Size = nil
@@ -381,7 +384,7 @@ local function hollow(at: Vector3)
 			for i = -1.5, 1.5 do
 				for k = -1.5, 1.5 do
 					local move = Vector3.new(i, 0, k) * d.Size.X / 4
-					if (off + move).Magnitude > 11 then
+					if (off + move).Magnitude > 9.5 then
 						local small = d:Clone()
 						small.Size = Vector3.new(d.Size.X / 4, d.Size.Y, d.Size.Z / 4)
 						small.Position += move
@@ -420,15 +423,15 @@ function CaveKit.entrance(): string
 		m,
 		"Below",
 		Vector3.new(0.4, 13, 13),
-		CFrame.new(0, -14.5, 0) * CFrame.Angles(0, 0, math.pi / 2),
+		CFrame.new(0, -12.6, 0) * CFrame.Angles(0, 0, math.pi / 2),
 		true
 	)
 	glow.Shape = Enum.PartType.Cylinder
 	glow.Transparency = 0
 	glow.Material = Enum.Material.Neon
 	glow.Color = Color3.fromRGB(96, 210, 206)
-	light(m, Vector3.new(0, -9, 0), VEIN[2], 26, 2.2)
-	light(m, Vector3.new(0, 3, 0), VEIN[3], 22, 1.1)
+	light(m, Vector3.new(0, -9, 0), VEIN[2], 24, 1.3)
+	light(m, Vector3.new(0, 4, 0), VEIN[3], 28, 1.6) -- the glow that is seen from above the lake
 	local spark = Instance.new("ParticleEmitter") -- bubbles and motes that rise out of the well
 	spark.Color = ColorSequence.new(VEIN[2], VEIN[5])
 	spark.LightEmission, spark.LightInfluence = 0.8, 0
@@ -442,7 +445,13 @@ function CaveKit.entrance(): string
 	spark.Rate = 10
 	spark.Speed = NumberRange.new(2.4, 3.6)
 	spark.EmissionDirection = Enum.NormalId.Top
-	spark.Parent = ghost(m, "Motes", Vector3.new(9, 1, 9), CFrame.new(0, -12, 0))
+	spark.Parent = ghost(m, "Motes", Vector3.new(9, 1, 9), CFrame.new(0, -11.5, 0))
+	local shimmer = spark:Clone() -- on the water above, for whoever looks for it
+	shimmer.Size = NumberSequence.new(0.2, 0)
+	shimmer.Lifetime = NumberRange.new(1.5, 2.5)
+	shimmer.Rate = 7
+	shimmer.Speed = NumberRange.new(0.6, 1.4)
+	shimmer.Parent = ghost(m, "Shimmer", Vector3.new(13, 0.2, 13), CFrame.new(0, 0.2 - at.Y, 0))
 	local way = ghost(m, "CaveEntrance", Vector3.new(12, 10, 12), CFrame.new(0, -4, 0))
 	replace("CaveEntrance", m, CFrame.new(at))
 	CollectionService:AddTag(way, "CaveEntrance")

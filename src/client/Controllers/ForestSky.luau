@@ -137,6 +137,9 @@ function ForestSky.start()
 				for prop, value in CAVE.Grade do
 					(grade :: any)[prop] = value
 				end
+				for prop, value in CAVE.Bloom do
+					(bloom :: any)[prop] = value
+				end
 				ForestSky.Glow = CAVE.Glow
 				ForestSky.Dark = 1 -- veins glow as at night
 				workspace.Terrain.WaterColor = CAVE.Water

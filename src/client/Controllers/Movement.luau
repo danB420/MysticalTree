@@ -5,6 +5,8 @@
 --   Dash:   Ctrl (B). A short burst along the move direction (or facing when standing still), with
 --           afterimages, a dust ring and a whoosh. The server checks the cooldown and gives a short dodge
 --           window (creature hits in it miss); other players see the same effects ("dashfx").
+--   Swim:   the engine's character sinks like a stone and cannot rise in deep water. Holding jump lifts it,
+--           otherwise it sinks slowly.
 -- We own our character (Workspace.AuthorityMode Automatic), so both happen instantly on this client.
 
 local Debris = game:GetService("Debris")
@@ -12,6 +14,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
 
 local Shared = ReplicatedStorage.Shared
 local Net = require(Shared.Net.Net)
@@ -205,6 +208,36 @@ local function lookAhead(char: Model)
 		CFrame.lookAt(head - root.CFrame.LookVector * 12 + Vector3.new(0, 1.5, 0), head)
 end
 
+-- Swimming ---------------------------------------------------------------------------------------------------------------
+
+local RISE, SINK = 15, -5 -- studs per second
+local JUMP_HELD = 0.2 -- seconds a jump request counts as held (it repeats while the button is down)
+local askedUp = -math.huge
+local water: { root: BasePart?, sensor: BuoyancySensor? } = {}
+
+local function swim()
+	local char = player.Character
+	local root = char and char:FindFirstChild("HumanoidRootPart")
+	if not root or not root:IsA("BasePart") or root.Anchored then
+		return
+	end
+	if water.root ~= root or not water.sensor then
+		water.root = root
+		water.sensor = root:FindFirstChildWhichIsA("BuoyancySensor")
+	end
+	if not water.sensor or not water.sensor.FullySubmerged then
+		return
+	end
+	local up = os.clock() - askedUp < JUMP_HELD
+		or UserInputService:IsKeyDown(Enum.KeyCode.Space) and UserInputService:GetFocusedTextBox() == nil
+		or UserInputService:IsGamepadButtonDown(Enum.UserInputType.Gamepad1, Enum.KeyCode.ButtonA)
+	local v = root.AssemblyLinearVelocity
+	local y = if up then math.max(v.Y, RISE) else math.max(v.Y, SINK)
+	if y ~= v.Y then
+		root.AssemblyLinearVelocity = Vector3.new(v.X, y, v.Z)
+	end
+end
+
 function Movement.start()
 	local playerGui = player:WaitForChild("PlayerGui")
 	playerGui.ChildAdded:Connect(hideCclBar)
@@ -229,6 +262,10 @@ function Movement.start()
 		end
 	end)
 	RunService.RenderStepped:Connect(update)
+	UserInputService.JumpRequest:Connect(function()
+		askedUp = os.clock()
+	end)
+	RunService.Heartbeat:Connect(swim)
 	player.CharacterAdded:Connect(lookAhead)
 	if player.Character then
 		task.spawn(lookAhead, player.Character)

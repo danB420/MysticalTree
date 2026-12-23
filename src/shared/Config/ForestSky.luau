@@ -131,12 +131,12 @@ ForestSky.Opening = {
 ForestSky.Cave = {
 	Lighting = {
 		Brightness = 0,
-		ExposureCompensation = 0.55,
+		ExposureCompensation = 0,
 		EnvironmentDiffuseScale = 0, -- the pink daylight of the sky stays outside
 		EnvironmentSpecularScale = 0.3,
 		ColorShift_Top = rgb(0, 0, 0),
-		Ambient = rgb(150, 162, 164),
-		OutdoorAmbient = rgb(120, 136, 140),
+		Ambient = rgb(100, 102, 102),
+		OutdoorAmbient = rgb(80, 84, 86),
 	} :: { [string]: any },
 	Air = {
 		Density = 0.4,
@@ -147,8 +147,9 @@ ForestSky.Cave = {
 		Decay = rgb(20, 34, 40),
 	} :: { [string]: any },
 	Grade = { Saturation = 0.02, Contrast = 0.06, TintColor = rgb(246, 252, 252) } :: { [string]: any },
-	Glow = 1.1,
-	Water = rgb(22, 96, 98),
+	Bloom = { Intensity = 0.25, Threshold = 1.8 } :: { [string]: any },
+	Glow = 0.8,
+	Water = rgb(12, 48, 54),
 	WaterShine = 0.18,
 }
 
