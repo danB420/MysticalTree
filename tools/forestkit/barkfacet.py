@@ -1,32 +1,41 @@
-"""The forest's bark tile, painted as low poly planes (dan 2026-12-23, References/Trees/BarkBySpecies.png + TreeMaterialBoard.png):
-long angular plates with flat chamfers, dark faceted crevices, no photographic grain. Neutral and tileable; every species gets its
-own brown, moss and shade from the corner colours (barkuv.py). Mean brightness is kept at TILE.   barkfacet.py <out.png> [size]"""
-import sys, numpy as np, cv2
-from scipy.spatial import cKDTree
-OUT = sys.argv[1]; S = int(sys.argv[2]) if len(sys.argv) > 2 else 2048; TILE = .543; Q = 2 * S      # drawn at twice the size
-rng = np.random.default_rng(12)
-def cells(C, R, jx, jy, seed):
-    r = np.random.default_rng(seed); return np.array([((i + .5 + jx * r.uniform(-1, 1)) / C, (j + .5 * (i % 2) + jy * r.uniform(-1, 1) + .25) / R) for i in range(C) for j in range(R)])
-def noise(sx, sy, seed, n=512):
-    f = np.fft.fftfreq(n)[:, None], np.fft.fftfreq(n)[None]; g = np.exp(-2 * np.pi ** 2 * ((f[0] * sy) ** 2 + (f[1] * sx) ** 2)); v = np.fft.ifft2(np.fft.fft2(np.random.default_rng(seed).standard_normal((n, n))) * g).real; return v / v.std()
-def at(n, x, y): return cv2.remap(np.pad(n.astype(np.float32), 1, mode='wrap'), ((x % 1) * n.shape[1] + .5).astype(np.float32), ((y % 1) * n.shape[0] + .5).astype(np.float32), cv2.INTER_LINEAR)
-def tiled(P, K):
-    o = np.array([(a, b) for a in (-1, 0, 1) for b in (-1, 0, 1)]); return (P[None] + o[:, None]).reshape(-1, 2) * (1, K), np.tile(np.arange(len(P)), 9)
-def tilt(n, amt, seed): r = np.random.default_rng(seed); v = np.c_[r.normal(0, amt, n), r.normal(0, amt * .7, n), np.ones(n)]; return v / np.linalg.norm(v, axis=1)[:, None]
-L = np.array([-.52, -.42, .74]); L /= np.linalg.norm(L)
-KP, KF = .17, .30
-Pp, Ip = tiled(cells(7, 3, .30, .34, 5), KP); Pf, If = tiled(cells(24, 11, .42, .42, 8), KF); Pg, Ig = tiled(cells(15, 6, .4, .4, 31), KF)
-Tp, Tf = cKDTree(Pp), cKDTree(Pf); Tg = cKDTree(Pg); np_ = 21; tone = rng.uniform(-1, 1, np_); Np = tilt(np_, .16, 3); Nf = tilt(264, .20, 4); Ng = tilt(90, .24, 6); H = rng.uniform(0, 1, (np_, np_)); H = (H + H.T) / 2; wn = [noise(34, 60, s) for s in (1, 2)]; fine = noise(3.5, 15, 7); wide = noise(50, 90, 9)
-def band(y0, y1):
-    y, x = np.mgrid[y0:y1, 0:Q] / Q; wx = x + .013 * at(wn[0], x, y); wy = y + .02 * at(wn[1], x, y); q = np.c_[wx.ravel(), wy.ravel() * KP]
-    d, k = Tp.query(q, 5); own = Ip[k[:, 0]]; e = np.full(len(q), 9.); n = np.zeros((len(q), 2)); g = np.zeros(len(q))
-    for j in range(1, 5):                        # exact distance to the straight edges of the plate, less half the crevice
-        v = Pp[k[:, j]] - Pp[k[:, 0]]; ln = np.linalg.norm(v, axis=1); gap = .0015 + .026 * np.clip((H[own, Ip[k[:, j]]] - .28) / .5, 0, 1) ** 1.3; b = (d[:, j] ** 2 - d[:, 0] ** 2) / (2 * ln) - gap; m = b < e; e[m] = b[m]; n[m] = (v / ln[:, None])[m]
-    f = If[Tf.query(np.c_[x.ravel(), y.ravel() * KF])[1]]; h = Ig[Tg.query(np.c_[wx.ravel(), wy.ravel() * KF])[1]]
-    top = e > .017; chamfer = (e > 0) & ~top; N = Np[own] + (Nf[f] - (0, 0, 1)) * .55 + (Ng[h] - (0, 0, 1)) * .75
-    N[chamfer, 0] += n[chamfer, 0] * .62; N[chamfer, 1] += n[chamfer, 1] * .50; N /= np.linalg.norm(N, axis=1)[:, None]; v = .60 + .62 * (N @ L - L[2]) + .05 * tone[own]
-    pit = e <= 0; v = np.where(pit, .315 + .30 * (N @ L - L[2]) + .03 * tone[h % np_], v); rim = (e > 0) & (e < .0035); v = v + rim * np.clip(-(n @ L[:2]), -.4, 1) * -.0 + rim * np.clip(n @ L[:2], 0, 1) * .07
-    v = v.reshape(x.shape); v = v * (1 + .022 * at(fine, x, y) + .045 * at(wide, x, y)); return v.astype(np.float32), pit.reshape(x.shape)
-R = [band(a, min(a + 512, Q)) for a in range(0, Q, 512)]; v = cv2.resize(np.vstack([r[0] for r in R]), (S, S), interpolation=cv2.INTER_AREA); pit = cv2.resize(np.vstack([r[1] for r in R]).astype(np.float32), (S, S), interpolation=cv2.INTER_AREA)
-v = v * TILE / v.mean() * 1.0; m = at(noise(70, 90, 10), *np.meshgrid(np.arange(S) / S, np.arange(S) / S)); c = v[..., None] * (1 + .022 * m[..., None] * np.array([-1.2, -.1, 1.])) * (1 + pit[..., None] * np.array([.06, -.02, -.05]))
-cv2.imwrite(OUT, (np.clip(c, 0, 1) * 255).round().astype(np.uint8)); print('mean', c.mean((0, 1))[::-1], 'max', v.max())
+"""tileable faceted bark after dan's material board (2026-12-23): long angular shards that lie over each other in three
+depths, each with a crooked ridge, a lit and a shaded plane and a few flat cuts; soft dark gaps between. Matt, low
+contrast, no grain. Neutral colour: the corner colours of each trunk (barkuv.py) tint it per species. Mean .543.
+barkfacet.py <out.png>   (needs opencv)"""
+import numpy as np, cv2, sys
+S=2048; rng=np.random.default_rng(31); img=np.zeros((S,S,3),np.float32)
+SH,HI=np.array([1.02,.90,1.0]),np.array([.93,.985,1.0])               # b,g,r: gaps go wine-brown, lit planes stay warm
+def tone(v): t=np.clip((v-.34)/.34,0,1); return v*(SH*(1-t)+HI*t)
+PH=rng.uniform(0,6.28,6)
+def flow(x,y): return .042*np.sin(6.283*y+PH[0]+1.6*np.sin(6.283*x+PH[1]))+.013*np.sin(12.566*y+PH[2]+6.283*x)      # all shards bend together
+def shard(cx,cy,w,h,lean,v,r,soft):
+    n=max(4,int(h/.14)); t=np.linspace(0,1,n+1)+np.r_[0,r.uniform(-.25,.25,n-1),0]/n; prof=np.interp(t,[0,.16,.38,.7,.88,1],[.10,.55,.95,1,.60,.06])
+    bow=np.cumsum(r.normal(0,.10,n+1))*w; bow-=np.linspace(bow[0],bow[-1],n+1); mid=np.c_[cx+(t-.5)*h*lean+bow,cy+(t-.5)*h]
+    a=mid-np.c_[prof*w*.5*r.uniform(.72,1.22,n+1),np.zeros(n+1)]; b=mid+np.c_[prof*w*.5*r.uniform(.72,1.22,n+1),r.uniform(-.045,.045,n+1)*np.r_[0,np.ones(n-1),0]]; a[:,1]+=r.uniform(-.045,.045,n+1)*np.r_[0,np.ones(n-1),0]
+    k=np.clip(.60+np.cumsum(r.normal(0,.10,n+1)),.34,.80)[:,None]; m=a*(1-k)+b*k; m[1:-1,1]+=r.uniform(-.055,.055,n-1)
+    for q in (a,b,m): q[:,0]+=flow(q[:,0],q[:,1])
+    #                                   # ridge, right of the middle: broad lit side
+    pad=int(.05*S); lo=np.floor(np.minimum(a.min(0),b.min(0))*S).astype(int)-pad; hi=np.ceil(np.maximum(a.max(0),b.max(0))*S).astype(int)+pad; W,H=hi-lo
+    Q=lambda p:((np.asarray(p)*S-lo)*2*16).round().astype(np.int32); col=np.zeros((H*2,W*2,3),np.float32); al=np.zeros((H*2,W*2),np.uint8); out=np.vstack([a,b[::-1]]); cv2.fillPoly(al,[Q(out)],255,cv2.LINE_AA,4); col[:]=tone(v)
+    for i in range(n):
+        lt,rt=v*(1.04+r.normal(0,.018)),v*(.85+r.normal(0,.022)); g=t[i]; lt*=1.05-.12*g; rt*=1.04-.10*g
+        cv2.fillPoly(col,[Q([a[i],m[i],m[i+1],a[i+1]])],tone(lt).tolist(),cv2.LINE_AA,4); cv2.fillPoly(col,[Q([m[i],b[i],b[i+1],m[i+1]])],tone(rt).tolist(),cv2.LINE_AA,4)
+        if r.random()<.4:                                             # a flat cut across one plane
+            p=[a[i],m[i],a[i+1]] if r.random()<.5 else [m[i],m[i+1],a[i+1]]; cv2.fillPoly(col,[Q(p)],tone(lt*r.uniform(.94,1.05)).tolist(),cv2.LINE_AA,4)
+        if r.random()<.4: cv2.fillPoly(col,[Q([m[i],b[i+1],m[i+1]])],tone(rt*r.uniform(.90,1.07)).tolist(),cv2.LINE_AA,4)
+    cv2.polylines(col,[Q(a)],False,tone(v*1.13).tolist(),5,cv2.LINE_AA,4); cv2.polylines(col,[Q(m)],False,tone(v*1.06).tolist(),2,cv2.LINE_AA,4)
+    col=cv2.resize(col,(int(W),int(H)),interpolation=cv2.INTER_AREA); A=cv2.resize(al,(int(W),int(H)),interpolation=cv2.INTER_AREA).astype(np.float32)/255
+    d=int(.007*S); s=cv2.GaussianBlur(np.roll(A,(d,d),(0,1)),(0,0),.0085*S)*soft; ix=np.ix_(np.arange(lo[1],hi[1])%S,np.arange(lo[0],hi[0])%S)
+    bg=img[ix]; bg=bg*(1-s[...,None]*(1-np.array([.80,.72,.78]))*1.0); img[ix]=bg*(1-A[...,None])+col*A[...,None]
+def layer(C,R,w,h,v,dv,jit,soft,lean=.10,keep=1.):
+    L=[((i+.5+rng.uniform(-jit,jit))/C,(j+.5*(i%2)+rng.uniform(-.3,.3))/R) for i in range(C) for j in range(R)]; rng.shuffle(L)
+    for x,y in L:
+        if rng.random()<keep: shard(x,y,w/C*rng.uniform(.75,1.3),h/R*rng.uniform(.8,1.25),rng.normal(0,lean),v+rng.uniform(-dv,dv),rng,soft)
+img[:]=tone(.33)
+layer(8,2,1.35,1.5,.43,.035,.3,.55,.05)
+layer(7,2,1.0,1.3,.54,.045,.25,.6,.05)
+layer(6,2,.74,1.12,.71,.045,.12,.65,.03)
+layer(6,2,.34,.55,.62,.05,.3,.5,.05,.4)
+f=np.fft.fftfreq(S); g=np.exp(-2*np.pi**2*((f[:,None]*30)**2+(f[None]*9)**2)); w=np.fft.ifft2(np.fft.fft2(rng.standard_normal((S,S)))*g).real; im=img*(1+.016*np.clip(w/w.std(),-2,2)[...,None].astype(np.float32))
+im=cv2.copyMakeBorder(im.astype(np.float32),16,16,16,16,cv2.BORDER_WRAP); im=cv2.GaussianBlur(im,(0,0),1.3)[16:-16,16:-16]
+im=np.clip(im*.543/im.mean(),0,1); cv2.imwrite(sys.argv[1],(im*255).round().astype(np.uint8)); L=im.mean(-1); print('mean',im.reshape(-1,3).mean(0)[::-1].round(3),'pct',np.percentile(L,[10,50,88]).round(3),'max',L.max().round(2))

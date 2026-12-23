@@ -1,6 +1,6 @@
 --!strict
 -- Life travelling through the trees (dan 2026-12-22): veined trees, arches and logs carry ridges of swollen bark with a
--- teal-green core sunk into them (tools/worldgen/KitPass4). The core comes in bands, Vein01..Vein10, by the distance
+-- glowing core (turquoise at the roots, cyan, a little lavender high up) sunk into them (tools/worldgen/KitPass4). The core comes in bands, Vein01..Vein10, by the distance
 -- from the root tips; lighting them one after the other sends a slow, soft light from the roots up into the branches.
 -- The bark round it takes a breath of that light. Subtle at night, hardly there by day.
 -- Attribute Veins = strength (0.3 a trace .. 1 an ancient tree).
@@ -23,16 +23,17 @@ local STEADY = 0.3 -- the glow veins out of range hold
 local FAR_FORCE = 4 -- strengths per 1 that those are rounded to
 local RESCAN = 1 -- seconds between distance checks
 local STEPS = 24 -- brightness levels
--- emissive strength of the core: at rest and lit
-local DAY_REST, DAY_LIT = 0.6, 3
-local NIGHT_REST, NIGHT_LIT = 4, 14
+-- the unlit core goes from DULL, sleeping wood, to its VeinColor: how far at rest and lit
+local DULL = Color3.fromRGB(62, 58, 66)
+local DAY_REST, DAY_LIT = 0.22, 0.6
+local NIGHT_REST, NIGHT_LIT = 0.5, 1
 local BARK_NIGHT = 5 -- strength of the light in the bark
 local LIGHTS, LIGHT_RANGE, LIGHT_BRIGHT = 6, 24, 0.9
-local LIGHT_COLOUR = Color3.fromRGB(96, 226, 172)
+local LIGHT_COLOUR = Color3.fromRGB(104, 208, 232)
 
 local VeinPulse = {}
 
-type Band = { sa: any, part: BasePart, at: number, last: number }
+type Band = { color: Color3, part: BasePart, at: number, last: number }
 type Vein = {
 	bands: { Band },
 	pos: Vector3,
@@ -60,8 +61,9 @@ local function track(m: Instance)
 	for _, p in m:GetChildren() do
 		local sa = p:FindFirstChildOfClass("SurfaceAppearance")
 		local v = tonumber(string.match(p.Name, "^Vein(%d+)$"))
-		if sa and v and p:IsA("BasePart") then
-			table.insert(bands, { sa = sa, part = p, at = (v - 0.5) / BANDS, last = -1 })
+		local color = p:GetAttribute("VeinColor")
+		if v and typeof(color) == "Color3" and p:IsA("BasePart") then
+			table.insert(bands, { color = color, part = p, at = (v - 0.5) / BANDS, last = -1 })
 		elseif sa and (p.Name == "Trunk" or p.Name == "Ridge") then
 			table.insert(bark, sa)
 		end
@@ -214,10 +216,12 @@ function VeinPulse.start()
 							then STEADY + (shine(t + v.phase - b.at) - STEADY) * pull
 							else STEADY
 						local step = math.round(k * STEPS)
-						local glow = math.round((rest + (lit - rest) * step / STEPS) * force * 50) / 50
+						local glow = math.round(
+							(rest + (lit - rest) * step / STEPS) * (0.6 + 0.4 * force) * 50
+						) / 50
 						if glow ~= b.last then
 							b.last = glow
-							b.sa.EmissiveStrength = glow
+							b.part.Color = DULL:Lerp(b.color, math.min(glow, 1))
 						end
 					end
 				end

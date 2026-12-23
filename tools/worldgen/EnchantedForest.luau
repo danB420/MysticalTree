@@ -537,7 +537,9 @@ local function prepareKit()
 				-- under a SurfaceAppearance the material only sets the gloss: Fabric is matt, plastic shone in grey facets
 				p.Material = if m.Name == "WaterSheet"
 					then Enum.Material.SmoothPlastic
-					elseif colour then Enum.Material.Neon -- textured, unlit: glows without a bloom blob
+					elseif
+						colour or vein
+					then Enum.Material.Neon -- textured, unlit: glows without a bloom blob
 					else Enum.Material.Fabric
 				local sa: any = p:FindFirstChildOfClass("SurfaceAppearance")
 				if sa and vein then
@@ -546,9 +548,9 @@ local function prepareKit()
 				elseif sa and p.Name == "Ridge" then
 					local t = (p:GetAttribute("Tint") or Vector3.one) :: Vector3
 					sa.Color = Color3.fromRGB(
-						math.min(178 * t.X, 255),
-						math.min(206 * t.Y, 255),
-						math.min(214 * t.Z, 255)
+						math.min(215 * t.X, 255),
+						math.min(225 * t.Y, 255),
+						math.min(225 * t.Z, 255)
 					)
 					sa.EmissiveStrength = 0
 				elseif sa and colour then
