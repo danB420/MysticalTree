@@ -189,6 +189,20 @@ local function hideCclBar(gui: Instance)
 	end
 end
 
+-- After a spawn the camera stands behind the character, so the first thing a new player sees is the Home Tree.
+local function lookAhead(char: Model)
+	local root = char:WaitForChild("HumanoidRootPart", 10)
+	if not root or not root:IsA("BasePart") then
+		return
+	end
+	for _ = 1, 3 do -- the default camera settles over the first frames
+		RunService.RenderStepped:Wait()
+	end
+	local head = root.Position + Vector3.new(0, 2, 0)
+	workspace.CurrentCamera.CFrame =
+		CFrame.lookAt(head - root.CFrame.LookVector * 12 + Vector3.new(0, 1.5, 0), head)
+end
+
 function Movement.start()
 	local playerGui = player:WaitForChild("PlayerGui")
 	playerGui.ChildAdded:Connect(hideCclBar)
@@ -211,6 +225,10 @@ function Movement.start()
 		end
 	end)
 	RunService.RenderStepped:Connect(update)
+	player.CharacterAdded:Connect(lookAhead)
+	if player.Character then
+		task.spawn(lookAhead, player.Character)
+	end
 end
 
 return Movement

@@ -767,10 +767,15 @@ function UiKit.window(name: string, title: string, size: Vector2, onOpen: (() ->
 			return open
 		end,
 	}
-	local x = UiKit.button(root, "✕", function()
+	local x = UiKit.button(root, "×", function()
 		w.close()
 	end, "danger")
 	x.Name = "Close"
+	local cross = x:FindFirstChild("Caption")
+	if cross and cross:IsA("TextLabel") then -- the title font has no cross
+		cross.Font = UiKit.Font.body
+		cross.TextSize = 30
+	end
 	x:SetAttribute("Sfx", "none") -- closing has its own sound
 	x.AnchorPoint = Vector2.new(1, 0)
 	x.Position = UDim2.new(1, -16, 0, 14)

@@ -351,7 +351,7 @@ local function build()
 	speech.Position = UDim2.fromOffset(20, 14)
 	speech.Size = UDim2.new(1, -40, 1, -26)
 	speech.LineHeight = 1.1
-	turn = UiKit.text(page, "❧", { size = 18, color = UiKit.Color.gold, wrap = false })
+	turn = UiKit.text(page, "▼", { size = 18, color = UiKit.Color.gold, wrap = false })
 	turn.AnchorPoint = Vector2.new(1, 1)
 	turn.Position = UDim2.new(1, -10, 1, -6)
 	turn.Size = UDim2.fromOffset(20, 20)

@@ -431,7 +431,7 @@ function MapUi.init()
 	drawMist()
 	drawCompass()
 	drawPlaces()
-	surgePin = mark("✦", Vector2.zero, 24, Color3.fromRGB(142, 84, 176), 11)
+	surgePin = mark("◆", Vector2.zero, 24, Color3.fromRGB(142, 84, 176), 11)
 	surgePin.Visible = false
 	me = mark("▲", ORIGIN, 22, UiKit.Color.danger, 12)
 	me.Size = UDim2.fromOffset(28, 28)
