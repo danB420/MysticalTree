@@ -85,11 +85,13 @@ function SwimMotion.new(seed: number?): Swim
 	return { weight = 0, go = 0, under = 0, phase = 0, clock = (seed or 0) % 100 }
 end
 
+local RIDE = 0.85 -- how much higher the crawl lies than the engine floats the body, or the water hides all of it
+
 local ARMS, FEET = { "L", "R" }, { "Lf", "Rf" }
 
 local function crawl(p: number, out: Pose)
 	local roll = cos((p - 0.04) * TAU) -- + = the right arm is ahead, its shoulder rolls down
-	out.hipX, out.hipY, out.hipZ = 0, 0, 0
+	out.hipX, out.hipY, out.hipZ = 0, 0, -RIDE
 	out.hipP, out.hipYaw, out.hipR = 2, 10 * roll, 0
 	out.cP, out.cYaw, out.cR = 5, 24 * roll, 3 * sin(p * TAU)
 	out.nP, out.nYaw, out.nR = 36, 8 * roll, 0
@@ -106,7 +108,7 @@ local function crawl(p: number, out: Pose)
 		local swing = sin(kick * TAU)
 		out[f .. "X"] = -o * 0.1
 		out[f .. "Y"] = 0.02 + 0.13 * math.max(0, sin((kick + 0.12) * TAU + math.pi))
-		out[f .. "Z"] = -0.05 + 0.36 * swing
+		out[f .. "Z"] = -0.05 - RIDE + 0.36 * swing
 		out[f .. "P"] = -66 + 10 * cos(kick * TAU)
 		out[f .. "Yaw"] = o * 6
 	end
