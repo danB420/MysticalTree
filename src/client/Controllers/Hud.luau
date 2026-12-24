@@ -730,13 +730,13 @@ local function buildAbilities(gui: ScreenGui): (any) -> ()
 			end
 			put(a.slot, a.size, x, y)
 		end
-		-- sprint: right of the jump button, or above dash where there is no room
+		-- sprint: right of the jump button, or above dash where there is no room (16 = its label hangs below)
 		local size = 70
 		local d = radius + size / 2 + 16
 		local x, y = math.cos(math.rad(24)) * d, math.sin(math.rad(24)) * d
 		if x > right - size / 2 then
 			x = math.min(right - size / 2, dashX + 14)
-			y = dashY + math.sqrt(((size + 68) / 2 + GAP) ^ 2 - (x - dashX) ^ 2)
+			y = dashY + math.sqrt(((size + 68) / 2 + 16) ^ 2 - (x - dashX) ^ 2)
 		end
 		put(sprint, size, x, y)
 		sprint.key.Size = UDim2.fromOffset(54, 26)
