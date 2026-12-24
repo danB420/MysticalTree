@@ -691,15 +691,31 @@ local function buildAbilities(gui: ScreenGui): (any) -> ()
 			px, jumpX, jumpY = jump.AbsoluteSize.X, view.X - centre.X, view.Y - centre.Y
 		end
 		local radius = px / 2 / k
+		-- from the right edge counterclockwise round the jump button; angle = where it stands when there is room
 		local arc = {
-			{ name = "basic", size = 96, angle = 184 },
-			{ name = "signature", size = 80, angle = 128 },
-			{ name = "dash", size = 68, angle = 76 },
 			{ name = "sprint", size = 70, angle = 24 },
+			{ name = "dash", size = 68, angle = 76 },
+			{ name = "signature", size = 80, angle = 128 },
+			{ name = "basic", size = 96, angle = 184 },
 		}
+		-- Phones differ in how close the jump button is to the edge, and what crosses the edge is cut off (dan
+		-- 2026-12-24: half of the sprint button). So the first one turns up until it fits, and pushes the rest on.
+		local EDGE, GAP = 10, 6
+		local roomRight, roomBelow = jumpX / k - EDGE, jumpY / k - EDGE
+		local before: { size: number, angle: number, d: number }? = nil
 		for _, a in arc do
 			local d = radius + a.size / 2 + 16
-			local dx, dy = math.cos(math.rad(a.angle)) * d, math.sin(math.rad(a.angle)) * d
+			local angle = a.angle
+			local fits = math.clamp((roomRight - a.size / 2) / d, -1, 1)
+			angle = math.max(angle, math.deg(math.acos(fits)))
+			if before then
+				local apart = (before.size + a.size) / 2 + GAP
+				local cos = (before.d ^ 2 + d ^ 2 - apart ^ 2) / (2 * before.d * d)
+				angle = math.max(angle, before.angle + math.deg(math.acos(math.clamp(cos, -1, 1))))
+			end
+			before = { size = a.size, angle = angle, d = d }
+			local dx, dy = math.cos(math.rad(angle)) * d, math.sin(math.rad(angle)) * d
+			dy = math.max(dy, a.size / 2 - roomBelow)
 			local s = slots[a.name] or sprint
 			s.frame.Size = UDim2.fromOffset(a.size, a.size)
 			s.frame.Position = UDim2.new(1, -jumpX / k + dx, 1, -jumpY / k - dy)
