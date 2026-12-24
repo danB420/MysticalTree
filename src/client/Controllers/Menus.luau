@@ -13,6 +13,7 @@ local UserInputService = game:GetService("UserInputService")
 
 local Shared = ReplicatedStorage.Shared
 local Net = require(Shared.Net.Net)
+local SeedConfig = require(Shared.Config.SoulSeeds)
 local Classes = require(Shared.Content.Classes)
 local SpeciesDefs = require(Shared.Content.Species)
 local WeaponDefs = require(Shared.Content.Weapons)
@@ -22,6 +23,7 @@ local HubConfig = require(Shared.Config.Hub)
 local PlayerConfig = require(Shared.Config.Player)
 local UiArt = require(Shared.Config.UiArt)
 local Input = require(script.Parent.Input)
+local SeedPointer = require(script.Parent.SeedPointer)
 local State = require(script.Parent.State)
 local CombatClient = require(script.Parent.CombatClient)
 local Fx = require(script.Parent.Fx)
@@ -985,13 +987,13 @@ local function spawnDrop(ev: any)
 	if typeof(ev.pos) ~= "Vector3" or type(ev.id) ~= "string" then
 		return
 	end
-	local p = Menus.makeSeedPod(2.2)
+	local p = Menus.makeSeedPod(SeedConfig.DropHeight)
 	p.Name = "SoulSeed"
 	p.CFrame = CFrame.new(ev.pos + Vector3.new(0, 1.4, 0))
 	local light = Instance.new("PointLight")
 	light.Color = Color3.fromRGB(220, 90, 255)
-	light.Range = 8
-	light.Brightness = 0.6
+	light.Range = 11
+	light.Brightness = 0.7
 	light.Parent = p
 	local id: string = ev.id
 	p:SetAttribute("Label", `{ev.name or "Soul"} Seed`)
@@ -1024,7 +1026,7 @@ local function spawnDrop(ev: any)
 		beam.Shape = Enum.PartType.Cylinder
 		beam.Color = Color3.fromRGB(200, 110, 255)
 		beam.Transparency = 0.75
-		beam.Size = Vector3.new(14, 0.6, 0.6)
+		beam.Size = Vector3.new(16, 0.9, 0.9)
 		beam.CFrame = CFrame.new(rest.Position + Vector3.new(0, 6, 0)) * CFrame.Angles(0, 0, math.pi / 2)
 		beam.Parent = p
 		TweenService
@@ -1303,6 +1305,21 @@ function Menus.start()
 		end
 	end)
 	Net.listen("SeedEvent", onSeedEvent)
+	SeedPointer.add(function()
+		local at = rootPosition()
+		local out = {}
+		for id, p in if at then drops else {} do
+			if (p.Position - at :: Vector3).Magnitude <= SEED_REACH then
+				table.insert(out, {
+					part = p,
+					act = function()
+						Net.fire("ClaimSeed", id)
+					end,
+				})
+			end
+		end
+		return out
+	end)
 	RunService.Heartbeat:Connect(function()
 		autoClaim()
 		updateHint()
