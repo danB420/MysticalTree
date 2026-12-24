@@ -707,11 +707,20 @@ local function buildAbilities(gui: ScreenGui): (any) -> ()
 	end
 	placed(gui, place)
 	task.spawn(function() -- Roblox makes its touch buttons late, and anew when the way of moving changes
-		local at, size = Vector2.zero, Vector2.zero
+		local at, size, view, scale = Vector2.zero, Vector2.zero, Vector2.zero, 0
 		while true do
 			local jump = if onTouch() then jumpButton() else nil
-			if jump and (jump.AbsolutePosition ~= at or jump.AbsoluteSize ~= size) then
-				at, size = jump.AbsolutePosition, jump.AbsoluteSize
+			if
+				jump
+				and (
+					jump.AbsolutePosition ~= at
+					or jump.AbsoluteSize ~= size
+					or gui.AbsoluteSize ~= view
+					or UiScale.get() ~= scale
+				)
+			then
+				at, size, view, scale =
+					jump.AbsolutePosition, jump.AbsoluteSize, gui.AbsoluteSize, UiScale.get()
 				place()
 			end
 			task.wait(0.5)

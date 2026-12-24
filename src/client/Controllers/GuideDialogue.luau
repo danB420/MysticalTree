@@ -18,6 +18,7 @@ local Menus = require(script.Parent.Menus)
 local State = require(script.Parent.State)
 local TutorialHud = require(script.Parent.TutorialHud)
 local UiKit = require(script.Parent.UiKit)
+local UiScale = require(script.Parent.UiScale)
 
 local player = Players.LocalPlayer :: Player
 
@@ -321,7 +322,8 @@ end
 
 local function build()
 	window = UiKit.window("GuideDialogue", Dialogue.GuideName, Vector2.new(720, 420), begin)
-	window.root.Position = UDim2.fromScale(0.5, 0.64) -- low, so the elder stays in view
+	-- Low, so the elder stays in view; a phone has no room for that.
+	window.root.Position = UDim2.fromScale(0.5, if UiScale.compact() then 0.5 else 0.64)
 	local body = window.body
 	local under = UiKit.text(body, Dialogue.GuideTitle, {
 		size = 14,

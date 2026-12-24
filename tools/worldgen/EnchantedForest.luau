@@ -1795,7 +1795,9 @@ function EF.giants(mushrooms: Instance): string
 					)
 					shapes[p.MeshId] = shape
 				end
-				p:ApplyMesh(shape)
+				local texture = p.TextureID
+				p:ApplyMesh(shape) -- takes the bare shape's empty texture with it: without the next line the caps are white
+				p.TextureID = texture
 				p.CanCollide, p.CanQuery = true, true
 				n += 1
 			end
