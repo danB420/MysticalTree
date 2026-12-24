@@ -1333,8 +1333,13 @@ local function buildTripSummary(gui: ScreenGui)
 	end
 	local function showSummary()
 		close()
-		local lines: { Entry } = { { icon = "Attack", text = `{UiKit.number(tally.kills)} defeated` } }
-		table.insert(lines, { icon = "xp", text = `{UiKit.number(tally.xp)} XP`, color = Color.xp })
+		local lines: { Entry } = {}
+		if tally.kills > 0 then
+			table.insert(lines, { icon = "Attack", text = `{UiKit.number(tally.kills)} defeated` })
+		end
+		if tally.xp > 0 then
+			table.insert(lines, { icon = "xp", text = `{UiKit.number(tally.xp)} XP`, color = Color.xp })
+		end
 		if tripGold > 0 then
 			table.insert(lines, { icon = "gold", text = `{UiKit.number(tripGold)} gold` })
 		end

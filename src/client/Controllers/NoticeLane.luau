@@ -61,7 +61,7 @@ local function arrange(dt: number)
 		local item = items[i]
 		if not item.gui.Parent then
 			table.remove(items, i)
-		elseif item.order == NoticeLane.Card then
+		elseif item.order == NoticeLane.Card or item.order == NoticeLane.Trip then
 			announcing = true
 		end
 	end
