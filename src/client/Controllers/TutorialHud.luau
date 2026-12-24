@@ -168,6 +168,18 @@ end
 
 function TutorialHud.start()
 	build()
+	if COMPACT then
+		-- on a phone the boss's health takes the same row
+		task.spawn(function()
+			local bossGui = player:WaitForChild("PlayerGui"):WaitForChild("BossHud")
+			local function yield()
+				gui.Enabled = not bossGui:FindFirstChild("Boss")
+			end
+			bossGui.ChildAdded:Connect(yield)
+			bossGui.ChildRemoved:Connect(yield)
+			yield()
+		end)
+	end
 	local function fromState(snap: any)
 		local quests = snap and snap.quests
 		if quests then

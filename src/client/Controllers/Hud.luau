@@ -1246,7 +1246,7 @@ local function buildRewards(gui: ScreenGui)
 	local function place()
 		-- touch: stay above the thumb buttons
 		rewardColumn.Position = if UiScale.compact()
-			then UDim2.new(1, -8, 0.47, 0)
+			then UDim2.new(1, -8, 0.4, 0)
 			elseif onTouch() then UDim2.new(1, -12, 0.58, 0)
 			else UDim2.new(1, -12, 1, -70)
 	end
