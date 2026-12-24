@@ -18,6 +18,7 @@ export type Item = {
 
 local GAP = 6
 local TOP, TOP_PHONE = 70, 8 -- under the seed cups; phones: under Roblox's own buttons, beside the player's level
+local LOWEST, LOWEST_PHONE = 340, 170 -- the character begins below: what doesn't fit waits out of sight
 local TOP_COVERED = 8 -- over an open window: its title row, not its contents
 
 local NoticeLane = {
@@ -26,8 +27,8 @@ local NoticeLane = {
 	Guide = 1, -- the tutorial's line, or a boss's health
 	Farewell = 2,
 	Trip = 3,
-	Status = 4,
-	Toast = 5,
+	Toast = 4,
+	Status = 5,
 	Feed = 6,
 }
 
@@ -65,6 +66,7 @@ local function arrange(dt: number)
 		end
 	end
 	local covered = NoticeLane.covered()
+	local lowest = if UiScale.compact() then LOWEST_PHONE else LOWEST
 	local y = top()
 	for _, item in items do
 		if item.aside then
@@ -76,6 +78,11 @@ local function arrange(dt: number)
 		local h = if shown(item.gui) then item.height() else 0
 		if h <= 0 then
 			item.y = nil
+			continue
+		end
+		if y + h > lowest and item.order > NoticeLane.Toast then
+			item.y = nil
+			item.gui.Position = UDim2.new(0.5, 0, 0, -2000)
 			continue
 		end
 		local from = item.y

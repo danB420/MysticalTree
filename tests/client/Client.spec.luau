@@ -769,11 +769,20 @@ return function(Harness)
 				expect.truthy(card and toasts and feed, "all three show")
 				local bottom = card.Position.Y.Offset + card.Size.Y.Offset
 				expect.truthy(toasts.Position.Y.Offset >= bottom, "toasts stand under the card")
-				expect.truthy(feed.Position.Y.Offset > toasts.Position.Y.Offset, "pickups under the toasts")
+				expect.truthy(
+					feed.Position.Y.Offset < 0,
+					"no room for pickup lines above the character: they wait"
+				)
 				for _, o in { card, toasts, feed } do
 					expect.equal(o.Position.Y.Scale, 0, "measured from the top")
 				end
 				expect.truthy(bottom <= (if phone then 110 else 260), `the card ends at {bottom}`)
+				rt:advance(4)
+				rt:inClient(p, function()
+					rt:controller(p, "Fx").feed("xp", "XP", Color3.new(1, 1, 1), 5)
+				end)
+				rt:advance(3)
+				expect.truthy(feed.Position.Y.Offset > 0, "then there is room")
 				noWarnings(expect, rt)
 			end
 		end,
