@@ -7,6 +7,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage.Shared
 local Net = require(Shared.Net.Net)
+local Blessings = require(script.Parent.Blessings)
 local PlayerData = require(script.Parent.PlayerData)
 local Progression = require(script.Parent.Progression)
 local Sync = require(script.Parent.Sync)
@@ -36,6 +37,13 @@ function Rewards.give(player: Player, reward: Reward, reason: string, onceKey: s
 			return false
 		end
 		data.progress.claimedOnce[onceKey] = true
+	end
+	-- a blessing of the Heart raises what is paid, and the client is told the raised numbers
+	local gold, xp = Blessings.multiplier(player, "gold"), Blessings.multiplier(player, "xp")
+	if (reward.gold and gold > 1) or (reward.xp and xp > 1) then
+		reward = table.clone(reward)
+		reward.gold = if reward.gold then math.floor(reward.gold * gold + 0.5) else nil
+		reward.xp = if reward.xp then math.floor(reward.xp * xp + 0.5) else nil
 	end
 	if reward.gold then
 		Wallet.add(player, "gold", reward.gold)

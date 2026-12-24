@@ -16,6 +16,7 @@ local WeaponDefs = require(Shared.Content.Weapons)
 local Curves = require(Shared.Logic.Curves)
 local Stats = require(Shared.Logic.Stats)
 local Net = require(Shared.Net.Net)
+local Blessings = require(script.Parent.Blessings)
 local Bus = require(script.Parent.Bus)
 local Character = require(script.Parent.Character)
 local Creatures = require(script.Parent.Creatures)
@@ -382,7 +383,8 @@ function Progression.start()
 		local full = a.species.hp * cfg.PerHp * (a.rewardScale or 1) -- the scale goes with the creature's level
 		full = if a.species.id:sub(1, 5) == "boss_" then 0 else math.min(full, cfg.Max)
 		local maxHp = tonumber(a.model:GetAttribute("MaxHP")) or a.species.hp
-		local function pay(player: Player, xp: number, final: boolean)
+		local function pay(player: Player, share: number, final: boolean)
+			local xp = share * Blessings.multiplier(player, "xp")
 			Progression.addXp(player, xp)
 			Bus.fire("kill", player, a.species.id, final)
 			if xp <= 0 then

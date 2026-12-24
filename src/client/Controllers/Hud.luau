@@ -16,6 +16,7 @@ local UserInputService = game:GetService("UserInputService")
 
 local Shared = ReplicatedStorage.Shared
 local FxConfig = require(Shared.Config.Fx)
+local HeartConfig = require(Shared.Config.Heart)
 local PlayerConfig = require(Shared.Config.Player)
 local UiArt = require(Shared.Config.UiArt)
 local Zones = require(Shared.Config.Zones)
@@ -156,6 +157,62 @@ local function buildIdentity(gui: ScreenGui): (any) -> ()
 					:Play()
 			end
 		end
+	end
+end
+
+-- The Heart's blessing under the purse, with the time it has left.
+local function buildBlessing(gui: ScreenGui): (any) -> ()
+	local chip = Instance.new("Frame")
+	chip.Name = "Blessing"
+	chip.BackgroundColor3 = Color.ink
+	chip.BackgroundTransparency = 0.25
+	chip.BorderSizePixel = 0
+	chip.AutomaticSize = Enum.AutomaticSize.X
+	chip.Position = UDim2.fromOffset(94, 120)
+	chip.Size = UDim2.fromOffset(0, 30)
+	chip.Visible = false
+	UiKit.corner(chip, 8)
+	local pad = Instance.new("UIPadding")
+	pad.PaddingLeft, pad.PaddingRight = UDim.new(0, 8), UDim.new(0, 12)
+	pad.Parent = chip
+	UiKit.list(chip, 14, true)
+	chip.Parent = gui
+	local shown = ""
+	local label: TextLabel? = nil
+	local endsAt = 0
+	task.spawn(function()
+		while true do
+			local b = HeartConfig.Blessings[shown]
+			local left = endsAt - os.clock()
+			chip.Visible = b ~= nil and left > 0
+			if b and label and left > 0 then
+				label.Text = `{b.short}  {Menus.fmtTime(left)}`
+			end
+			task.wait(1)
+		end
+	end)
+	return function(snap: any)
+		local h = snap.heart
+		local kind = if type(h) == "table" then h.kind or "" else ""
+		if kind ~= "" then
+			endsAt = os.clock() + (tonumber(h.left) or 0) - State.age()
+		end
+		if kind == shown then
+			return
+		end
+		shown = kind
+		for _, d in chip:GetChildren() do
+			if d:IsA("GuiObject") then
+				d:Destroy()
+			end
+		end
+		label = nil
+		local b = HeartConfig.Blessings[kind]
+		if b then
+			local _, text = UiKit.iconText(chip, b.icon, b.short, 14, b.color)
+			label = text
+		end
+		chip.Visible = b ~= nil
 	end
 end
 
@@ -1249,7 +1306,8 @@ function Hud.start()
 	gui.IgnoreGuiInset = false
 	gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 	gui.Parent = player:WaitForChild("PlayerGui")
-	local updates = { buildIdentity(gui), buildSeeds(gui), buildDock(gui), buildAbilities(gui) }
+	local updates =
+		{ buildIdentity(gui), buildSeeds(gui), buildDock(gui), buildAbilities(gui), buildBlessing(gui) }
 	buildHealth(gui)
 	buildStatusChips(gui)
 	buildRewards(gui)

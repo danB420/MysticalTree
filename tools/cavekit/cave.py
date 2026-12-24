@@ -208,7 +208,7 @@ def bake():
     for n,(v,f,uv,_) in MESH.items():
         V=np.vstack(v); F=np.vstack(f)
         if ('Vein' in n or n[:4]=='Worm'): out[n]=np.ones((len(F),3,3)); continue
-        T=V[F]; C=T.mean(1); N=unit(np.cross(T[:,1]-T[:,0],T[:,2]-T[:,0])); rock='Roots' not in n and n!='Twigs'
+        T=V[F]; C=T.mean(1); N=unit(np.cross(T[:,1]-T[:,0],T[:,2]-T[:,0])); rock='Roots' not in n and n[:5]!='Twigs'
         if not rock:                                                  # occlusion per root facet, per corner on rock
             pts=C[:,None]; k=1
         else: pts=T*.86+C[:,None]*.14; k=3

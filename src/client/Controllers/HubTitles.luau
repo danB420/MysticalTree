@@ -7,7 +7,9 @@ local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
+local HeartConfig = require(game:GetService("ReplicatedStorage").Shared.Config.Heart)
 local Hatchery = require(script.Parent.Hatchery)
+local Heart = require(script.Parent.Heart)
 local UiKit = require(script.Parent.UiKit)
 
 local FAR, FADE = 150, 40 -- studs from the camera: gone at FAR, fading over the last FADE
@@ -22,6 +24,7 @@ local STATIONS: { [string]: { up: number, sub: string } } = {
 	travel = { up = 14, sub = "Fast travel" },
 }
 local GROVE_UP = 10
+local HEART_UP = 14
 local STRANDS_UP = 7 -- over the ends of the strands
 
 local STRANDS_OUT = 5 -- in front of the strands, seen from the plaza
@@ -101,6 +104,14 @@ local function sweep()
 			local name = if type(label) == "string" then label else s.Name
 			set(`{panel} {name}`, s.Position + Vector3.new(0, def.up, 0), name, def.sub)
 		end
+	end
+	if #CollectionService:GetTagged("TreeHeart") > 0 then
+		set(
+			"heart",
+			HeartConfig.At + Vector3.new(0, HEART_UP, 0),
+			"Heart of the Home Tree",
+			if Heart.state() then "Touch it once a day for a blessing" else "Resting until tomorrow"
+		)
 	end
 	local sum, n, low = Vector3.zero, 0, math.huge
 	for _, tip in Hatchery.strandTips() do

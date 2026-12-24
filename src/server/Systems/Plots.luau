@@ -20,6 +20,7 @@ local PlotThemes = require(Shared.Content.PlotThemes)
 local SpeciesDefs = require(Shared.Content.Species)
 local CreatureStats = require(Shared.Logic.CreatureStats)
 local Net = require(Shared.Net.Net)
+local Blessings = require(script.Parent.Blessings)
 local Bus = require(script.Parent.Bus)
 local Character = require(script.Parent.Character)
 local PlayerData = require(script.Parent.PlayerData)
@@ -953,6 +954,7 @@ local function collect(player: Player, data: any)
 	end
 	-- one step: out of the bowl, into the purse
 	data.income.pending -= gold
+	gold = math.floor(gold * Blessings.multiplier(player, "gold") + 0.5)
 	Wallet.add(player, "gold", gold)
 	Net.fireClient("GameEvent", player, { t = "income", gold = gold })
 	Bus.fire("incomeCollected", player, gold)

@@ -34,6 +34,12 @@
 			"CaveData": {
 				"$path": "../worldgen/CaveData.luau"
 			},
+			"HeartData": {
+				"$path": "../worldgen/HeartData.luau"
+			},
+			"HeartKit": {
+				"$path": "../worldgen/HeartKit.luau"
+			},
 			"CaveKit": {
 				"$path": "../worldgen/CaveKit.luau"
 			},

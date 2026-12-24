@@ -17,6 +17,14 @@ local LOOK_MAX = math.rad(38)
 
 local HomeTreePulse = {}
 
+local WAVE = 2.8 -- seconds a wave of the Heart takes to the highest boughs
+local waveAt = -100
+
+-- A bright wave from the Heart through every conduit of the tree (Controllers/Heart).
+function HomeTreePulse.wave()
+	waveAt = os.clock()
+end
+
 type Band = { part: BasePart, color: Color3, at: number, last: number }
 type Lamp = { light: PointLight, base: number }
 
@@ -40,9 +48,14 @@ local function shine(d: number): number
 end
 
 local function pulse(level: number, t: number)
+	local run = (os.clock() - waveAt) / WAVE
 	for _, b in bands do
 		local lit = shine(t - b.at)
 		local v = (0.38 + 0.22 * level) + (0.14 + 0.2 * level) * lit
+		if run < 1.6 then
+			local d = run - b.at
+			v = math.min(1, v + 0.75 * math.exp(-(d / (if d < 0 then 0.08 else 0.3)) ^ 2))
+		end
 		local step = math.floor(v * 40 + 0.5) / 40
 		if step ~= b.last then
 			b.last = step

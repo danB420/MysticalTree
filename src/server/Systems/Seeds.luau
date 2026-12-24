@@ -24,6 +24,7 @@ local SpeciesDefs = require(Shared.Content.Species)
 local CreatureStats = require(Shared.Logic.CreatureStats)
 local Odds = require(Shared.Logic.Odds)
 local Net = require(Shared.Net.Net)
+local Blessings = require(script.Parent.Blessings)
 local Bus = require(script.Parent.Bus)
 local Character = require(script.Parent.Character)
 local CreatureCare = require(script.Parent.CreatureCare)
@@ -184,10 +185,15 @@ end
 
 -- Home Tree actions -------------------------------------------------------------------------------------
 
-local function rollRarity(speciesId: string): string
+-- The odds of one biome for this player, a blessing of the Heart included.
+local function oddsFor(player: Player, biome: string): Odds.Weights
+	local odds = RarityConfig.BiomeHatchOdds[biome] or RarityConfig.BiomeHatchOdds.EnchantedForest
+	return Odds.favour(odds, RarityConfig.Tiers[1], Blessings.multiplier(player, "luck"))
+end
+
+local function rollRarity(player: Player, speciesId: string): string
 	local def = SpeciesDefs[speciesId]
-	local odds = RarityConfig.BiomeHatchOdds[def and def.biome or "EnchantedForest"]
-		or RarityConfig.BiomeHatchOdds.EnchantedForest
+	local odds = oddsFor(player, def and def.biome or "EnchantedForest")
 	return Odds.roll(odds, RarityConfig.Tiers :: any, rng)
 end
 
@@ -303,7 +309,7 @@ local function finish(player: Player, data: any, index: number)
 		return
 	end
 	if not slot.r then
-		slot.r = table.find(RarityConfig.Tiers, rollRarity(slot.speciesId)) or 1
+		slot.r = table.find(RarityConfig.Tiers, rollRarity(player, slot.speciesId)) or 1
 	end
 	local tierName = RarityConfig.Tiers[slot.r] or "Common"
 	local range = CreatureConfig.RarityStatMultiplier[tierName] or { 1, 1.5 }
@@ -379,7 +385,7 @@ local function openSeed(player: Player, data: any, index: number)
 	end
 	if not slot.r then
 		-- rolled once at hatch and saved, so reopening can't reroll it
-		slot.r = table.find(RarityConfig.Tiers, rollRarity(slot.speciesId)) or 1
+		slot.r = table.find(RarityConfig.Tiers, rollRarity(player, slot.speciesId)) or 1
 	end
 	local tier = RarityConfig.Tiers[slot.r] or "Common"
 	local needed = SeedConfig.CrackPresses[tier] or 2
@@ -779,7 +785,7 @@ function Seeds.init()
 			creatures = creatures,
 			team = { active = table.clone(data.team.activeIds), slots = teamSlots(data) },
 			capacity = SeedConfig.CarryCapacity,
-			odds = RarityConfig.BiomeHatchOdds.EnchantedForest,
+			odds = oddsFor(player, "EnchantedForest"),
 			tiers = RarityConfig.Tiers,
 			eventMultiplier = eventMultiplier,
 		}

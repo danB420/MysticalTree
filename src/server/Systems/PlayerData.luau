@@ -34,6 +34,7 @@ local TEMPLATE = {
 	equippedWeaponId = nil :: string?,
 	inventory = { food = {}, chests = {}, resources = {} },
 	income = { lastCollectedAt = 0, pending = 0 },
+	heart = { day = 0, kind = "", untilAt = 0 }, -- the Heart's last blessing: UTC day, which, until when
 	progress = {
 		discovered = {},
 		unlockedBiomes = {},
