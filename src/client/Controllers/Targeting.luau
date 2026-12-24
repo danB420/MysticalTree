@@ -13,6 +13,7 @@ local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 
 local WeaponDefs = require(ReplicatedStorage.Shared.Content.Weapons)
+local UiScale = require(script.Parent.UiScale)
 
 local player = Players.LocalPlayer :: Player
 
@@ -55,7 +56,8 @@ end
 
 -- True while the player aims with the camera centre (touch, or the last input came from a gamepad).
 local function cameraAim(): boolean
-	return not UserInputService.MouseEnabled
+	return UiScale.touch()
+		or not UserInputService.MouseEnabled
 		or UserInputService:GetLastInputType().Name:find("Gamepad") ~= nil
 end
 

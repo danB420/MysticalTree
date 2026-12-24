@@ -11,6 +11,7 @@ local CombatClient = require(script.Parent.CombatClient)
 local Input = require(script.Parent.Input)
 local Menus = require(script.Parent.Menus)
 local Targeting = require(script.Parent.Targeting)
+local UiScale = require(script.Parent.UiScale)
 
 local player = Players.LocalPlayer :: Player
 local gameSettings = UserSettings():GetService("UserGameSettings")
@@ -133,7 +134,11 @@ local function step()
 	end
 	local mouse = UserInputService.MouseEnabled
 	UserInputService.MouseIconEnabled = free or not mouse
-	cross.Visible = (mouse or UserInputService.GamepadEnabled) and not free
+	if UiScale.touch() then -- shots go to the middle of the view; shown while an attack is drawn or charged
+		cross.Visible = CombatClient.charge ~= nil and not free
+	else
+		cross.Visible = (mouse or UserInputService.GamepadEnabled) and not free
+	end
 	Targeting.enabled = not free
 	setCharge(CombatClient.charge)
 	if cross.Visible then

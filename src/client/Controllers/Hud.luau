@@ -706,19 +706,15 @@ local function buildAbilities(gui: ScreenGui): (any) -> ()
 		end
 	end
 	placed(gui, place)
-	task.spawn(function() -- Roblox makes its touch buttons late and may move them
-		local touchGui = (gui.Parent :: Instance):WaitForChild("TouchGui", 60)
-		local jump = touchGui and touchGui:FindFirstChild("JumpButton", true)
-		if touchGui and not jump then
-			touchGui.DescendantAdded:Connect(function(d)
-				if d.Name == "JumpButton" then
-					task.defer(place)
-				end
-			end)
-		elseif jump and jump:IsA("GuiObject") then
-			jump:GetPropertyChangedSignal("AbsolutePosition"):Connect(place)
-			jump:GetPropertyChangedSignal("AbsoluteSize"):Connect(place)
-			place()
+	task.spawn(function() -- Roblox makes its touch buttons late, and anew when the way of moving changes
+		local at, size = Vector2.zero, Vector2.zero
+		while true do
+			local jump = if onTouch() then jumpButton() else nil
+			if jump and (jump.AbsolutePosition ~= at or jump.AbsoluteSize ~= size) then
+				at, size = jump.AbsolutePosition, jump.AbsoluteSize
+				place()
+			end
+			task.wait(0.5)
 		end
 	end)
 
