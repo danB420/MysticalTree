@@ -85,11 +85,11 @@ local function render(q: any)
 	UiKit.clear(content)
 	local look = QuestLog.Category[def.category]
 	local compact = UiScale.compact()
-	if not compact then -- a phone has no room to spare
+	if not compact then -- on a phone the thumbstick starts right below; the journal has the names
 		UiKit.text(content, look.name, { size = 12, color = look.color, order = 1, wrap = false })
+		local title = UiKit.text(content, def.title, { size = 20, title = true, order = 2 })
+		title.Size = UDim2.new(1, -4, 0, 24)
 	end
-	local title = UiKit.text(content, def.title, { size = 20, title = true, order = 2 })
-	title.Size = UDim2.new(1, -4, 0, 24)
 	if ready then
 		UiKit.text(
 			content,
@@ -194,7 +194,7 @@ function QuestHud.start()
 	gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 	column = Instance.new("Frame")
 	column.BackgroundTransparency = 1
-	column.Position = UDim2.fromOffset(LEFT, if UiScale.compact() then TOP - 40 else TOP)
+	column.Position = UDim2.fromOffset(LEFT, if UiScale.compact() then TOP - 74 else TOP)
 	column.Size = UDim2.fromOffset(WIDTH, 0)
 	column.AutomaticSize = Enum.AutomaticSize.Y
 	UiKit.list(column, 8)
