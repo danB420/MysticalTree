@@ -229,6 +229,13 @@ local MIRRORED: { [string]: boolean } = {
 	Font = true,
 }
 
+-- The height of something a finger presses, or of the row that holds it: on phones at least TAP, or `phone`. In a
+-- window that fills a phone, 54 design pixels are about 40 points, the size a thumb hits without aiming.
+local TAP = 54
+function UiKit.tap(height: number, phone: number?): number
+	return if UiScale.compact() then phone or math.max(height, TAP) else height
+end
+
 -- kind: "primary" (violet) | "confirm" (moss) | "danger" | "quiet"
 function UiKit.button(parent: Instance, label: string, onClick: () -> (), kind: string?): TextButton
 	local colors: { [string]: Color3 } = {
@@ -241,7 +248,7 @@ function UiKit.button(parent: Instance, label: string, onClick: () -> (), kind: 
 	local b = Instance.new("TextButton")
 	b.AutoButtonColor = false
 	b.BackgroundColor3 = base
-	b.Size = UDim2.fromOffset(130, 38)
+	b.Size = UDim2.fromOffset(130, UiKit.tap(38))
 	b.Font = UiKit.Font.title
 	b.TextSize = 18
 	b.TextColor3 = UiKit.Color.parchment
@@ -278,12 +285,29 @@ function UiKit.button(parent: Instance, label: string, onClick: () -> (), kind: 
 	end)
 	caption.Parent = b
 
-	-- callers may recolour the face at any time (tabs): the hover tint always starts from and returns to that
-	local rest, lifted, since = base, base, 0
+	-- Callers may recolour the face at any time (tabs), also in the middle of a touch: a colour that isn't on the way
+	-- between resting and lifted came from a caller, and the hover tint starts from and returns to that.
+	local WHITE = Color3.new(1, 1, 1)
+	local rest, lifted = base, base:Lerp(WHITE, 0.16)
 	local hovering = false
-	local function near(a: Color3, c: Color3): boolean
-		return math.abs(a.R - c.R) + math.abs(a.G - c.G) + math.abs(a.B - c.B) < 0.05
+	local fade: Tween? = nil
+	local function ours(c: Color3): boolean
+		local a, d = Vector3.new(rest.R, rest.G, rest.B), Vector3.new(lifted.R, lifted.G, lifted.B)
+		local at, way = Vector3.new(c.R, c.G, c.B), d - a
+		local t = math.clamp((at - a):Dot(way) / math.max(way:Dot(way), 1e-6), 0, 1)
+		return (at - (a + way * t)).Magnitude < 0.03
 	end
+	b:GetPropertyChangedSignal("BackgroundColor3"):Connect(function()
+		local now = b.BackgroundColor3
+		if ours(now) then
+			return
+		end
+		if fade then
+			fade:Cancel()
+			fade = nil
+		end
+		rest, lifted = now, now:Lerp(WHITE, 0.16)
+	end)
 	local function hover(on: boolean)
 		if b:GetAttribute("Disabled") == true then
 			on = false
@@ -292,16 +316,13 @@ function UiKit.button(parent: Instance, label: string, onClick: () -> (), kind: 
 			return
 		end
 		hovering = on
-		if on then
-			if os.clock() - since > 0.15 then
-				rest = b.BackgroundColor3
-			end
-			lifted = rest:Lerp(Color3.new(1, 1, 1), 0.16)
-		elseif os.clock() - since > 0.15 and not near(b.BackgroundColor3, lifted) then
-			rest = b.BackgroundColor3 -- recoloured while the pointer was on it
+		if not ours(b.BackgroundColor3) then
+			rest, lifted = b.BackgroundColor3, b.BackgroundColor3:Lerp(WHITE, 0.16)
 		end
-		since = os.clock()
-		TweenService:Create(b, TweenInfo.new(0.12), { BackgroundColor3 = if on then lifted else rest }):Play()
+		local t =
+			TweenService:Create(b, TweenInfo.new(0.12), { BackgroundColor3 = if on then lifted else rest })
+		fade = t
+		t:Play()
 		if art then
 			TweenService:Create(s, TweenInfo.new(0.12), { Transparency = if on then 0.35 else 1 }):Play()
 		end
@@ -420,7 +441,7 @@ function UiKit.scroll(parent: Instance, size: UDim2, position: UDim2?): Scrollin
 	s.Position = position or UDim2.new()
 	s.AutomaticCanvasSize = Enum.AutomaticSize.Y
 	s.CanvasSize = UDim2.new()
-	s.ScrollBarThickness = 5
+	s.ScrollBarThickness = UiKit.tap(5, 9)
 	s.ScrollBarImageColor3 = UiKit.Color.gold
 	s.ScrollBarImageTransparency = 0.2
 	s.ScrollingDirection = Enum.ScrollingDirection.Y
@@ -662,7 +683,11 @@ local function fit(size: Vector2): number
 	return math.clamp(math.min((room.X - 56) / size.X, (room.Y - 56) / size.Y), 0.4, 1)
 end
 
-function UiKit.window(name: string, title: string, size: Vector2, onOpen: (() -> ())?): Window
+-- Phones: a window is no larger than the screen, so nothing in it is shrunk; its contents scroll instead.
+local PHONE_WINDOW = Vector2.new(940, 464)
+
+function UiKit.window(name: string, title: string, wanted: Vector2, onOpen: (() -> ())?): Window
+	local size = if UiScale.compact() then wanted:Min(PHONE_WINDOW) else wanted
 	local root = Instance.new("Frame")
 	root.Name = name
 	root.AnchorPoint = Vector2.new(0.5, 0.5)
@@ -748,6 +773,10 @@ function UiKit.window(name: string, title: string, size: Vector2, onOpen: (() ->
 	body.BackgroundTransparency = 1
 	body.Position = UDim2.fromOffset(20, 60)
 	body.Size = UDim2.new(1, -40, 1, -76)
+	if UiScale.compact() then
+		body.Position = UDim2.fromOffset(16, 56)
+		body.Size = UDim2.new(1, -32, 1, -68)
+	end
 	body.Parent = root
 
 	local open = false

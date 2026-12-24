@@ -412,6 +412,8 @@ local function speciesOf(def: BossDefs.BossDef, hp: number): any
 	}
 end
 
+local STANCE = 8 -- companions fight beside its legs
+
 -- Height of the root above the lowest visible point of the model.
 local function rootHeightOf(model: Model, root: BasePart): number
 	local given = model:GetAttribute("RootHeight")
@@ -474,6 +476,7 @@ local function spawnBoss(
 	end
 	local height = rootHeightOf(model, root)
 	agent.radius = math.max(agent.radius, height * 0.85) -- its feet can be struck, not only its chest
+	agent.stance = STANCE
 	model:PivotTo(CFrame.lookAt(at + Vector3.new(0, height, 0), at + Vector3.new(-10, height, 0)))
 	model.ModelStreamingMode = Enum.ModelStreamingMode.Atomic
 	model:SetAttribute("MaxHP", hp)

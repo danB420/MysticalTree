@@ -24,6 +24,7 @@ local CreatureView = require(script.Parent.CreatureView)
 local Input = require(script.Parent.Input)
 local State = require(script.Parent.State)
 local UiKit = require(script.Parent.UiKit)
+local UiScale = require(script.Parent.UiScale)
 
 local Color = UiKit.Color
 local TIERS = RarityConfig.Tiers :: { string }
@@ -34,6 +35,8 @@ local SECTIONS = {
 	{ id = "Creatures", icon = "creature" },
 	{ id = "Seeds", icon = "seed" },
 }
+local TOOLBAR = UiKit.tap(34, 50) -- height of the row of filters
+local PANE = UiKit.tap(336, 312) -- width of the details
 local SORTS = { "Rarity", "Level", "Stats", "Newest", "Species" }
 local STAT_LABEL: { [string]: string } = {
 	HP = "Health",
@@ -186,7 +189,7 @@ end
 
 local function chip(parent: Instance, text: string, on: boolean, width: number, onClick: () -> ())
 	local b = UiKit.button(parent, text, onClick, if on then "confirm" else "quiet")
-	b.Size = UDim2.fromOffset(width, 32)
+	b.Size = UDim2.fromOffset(width, UiKit.tap(32, 50))
 	b.TextSize = 15
 	b.LayoutOrder = nextOrder()
 	b:SetAttribute("Sfx", "tab")
@@ -339,6 +342,8 @@ local function drawWeaponDetail(snap: Any, w: any)
 	local stars, dupes = starsOf(snap, w.id)
 	picture(w.weaponType, rarityColor(w.rarity))
 	detailTitle(w.displayName, `{w.rarity} {w.weaponType}  ·  {w.class}`, rarityColor(w.rarity), w.blurb)
+	-- phones: the button comes first, not after a long scroll
+	local actionPlace: number? = if UiScale.compact() then nextOrder() else nil
 
 	local forge = box()
 	line(forge, UiKit.stars(stars), { size = 22, color = Color.gold, align = CENTRE })
@@ -391,7 +396,10 @@ local function drawWeaponDetail(snap: Any, w: any)
 		w.fxColor
 	)
 
-	local action = row(detail, 46)
+	local action = row(detail, UiKit.tap(46, 56))
+	if actionPlace then
+		action.LayoutOrder = actionPlace
+	end
 	local equipped = p.equipped == w.id
 	local usable = w.class == p.class
 	local b = UiKit.button(
@@ -402,7 +410,7 @@ local function drawWeaponDetail(snap: Any, w: any)
 		end,
 		"confirm"
 	)
-	b.Size = UDim2.new(1, 0, 0, 44)
+	b.Size = UDim2.new(1, 0, 0, UiKit.tap(44))
 	b.TextSize = 21
 	b:SetAttribute("Sfx", "equip")
 	UiKit.setEnabled(b, usable and not equipped)
@@ -424,7 +432,7 @@ local function drawChestDetail(chest: any, count: number)
 		Net.fire("EconomyAction", "openChest", chest.id)
 	end, "confirm")
 	b.LayoutOrder = nextOrder()
-	b.Size = UDim2.new(1, 0, 0, 46)
+	b.Size = UDim2.new(1, 0, 0, UiKit.tap(46))
 	b.TextSize = 22
 	local odds = box()
 	line(odds, "What may be inside", { size = 17, title = true })
@@ -522,13 +530,13 @@ local function drawArmory(snap: Any): (string, () -> ())
 		local held = p.equipped == w.id
 		card(w.id, `{stars}|{held}|{w.class == p.class}`, at, edge, selected.Armory == w.id, function(c)
 			local e = emblem(c, w.weaponType, 78, edge)
-			e.Position = UDim2.new(0.5, -39, 0, 12)
-			cardText(c, w.displayName, 96, 14, Color.parchment, true)
-			cardText(c, UiKit.stars(stars), 114, 14, Color.gold)
+			e.Position = UDim2.new(0.5, -39, 0, 6)
+			cardText(c, w.displayName, 85, 14, Color.parchment, true)
+			cardText(c, UiKit.stars(stars), 101, 14, Color.gold)
 			if held then
 				ribbon(c, "In your hand", Color.moss)
 			elseif w.class ~= p.class then
-				cardText(c, w.class, 133, 12, Color.dim)
+				cardText(c, w.class, 121, 12, Color.dim)
 			end
 		end)
 	end
@@ -648,37 +656,37 @@ local function drawFeed(snap: Any, c: any, def: any)
 		end
 		return `+{n * per} XP  ({math.floor(xp / need * 100)}% to level {c.l + 1})`
 	end
-	local step = row(f, 36, 6)
+	local step = row(f, UiKit.tap(36), 6)
 	local function stepper(text: string, by: number, width: number)
 		local b = UiKit.button(step, text, function()
 			feedAmount = math.clamp(feedAmount + by, 1, most)
 			Inventory.refresh()
 		end, "quiet")
 		b.LayoutOrder = nextOrder()
-		b.Size = UDim2.fromOffset(width, 34)
+		b.Size = UDim2.fromOffset(UiKit.tap(width, math.max(width, 54)), UiKit.tap(34))
 		UiKit.setEnabled(b, if by < 0 then feedAmount > 1 else feedAmount < most)
 	end
 	stepper("−", -1, 38)
 	local amount =
 		UiKit.text(step, tostring(feedAmount), { size = 18, bold = true, align = CENTRE, wrap = false })
 	amount.LayoutOrder = nextOrder()
-	amount.Size = UDim2.fromOffset(52, 26)
+	amount.Size = UDim2.fromOffset(UiKit.tap(52, 44), 26)
 	stepper("+", 1, 38)
 	stepper("+10", 10, 52)
 	line(f, after(feedAmount), { size = 14, color = Color.xp })
-	local go = row(f, 38, 8)
+	local go = row(f, UiKit.tap(38), 8)
 	local one = UiKit.button(go, `Feed {feedAmount}`, function()
 		Net.fire("CreatureAction", "feed", c.id, feedAmount)
 		feedAmount = 1
 	end, "confirm")
 	one.LayoutOrder = 1
-	one.Size = UDim2.new(0.5, -4, 0, 38)
+	one.Size = UDim2.new(0.5, -4, 0, UiKit.tap(38))
 	local all = UiKit.button(go, `Feed all ({most})`, function()
 		Net.fire("CreatureAction", "feedAll", c.id)
 		feedAmount = 1
 	end, "quiet")
 	all.LayoutOrder = 2
-	all.Size = UDim2.new(0.5, -4, 0, 38)
+	all.Size = UDim2.new(0.5, -4, 0, UiKit.tap(38))
 	if most > 1 then
 		line(f, `All: {after(most)}`, { size = 13, color = Color.dim })
 	end
@@ -689,10 +697,10 @@ local function drawName(c: any)
 		line(detail, nameOf(c), { size = 24, title = true, align = CENTRE })
 		return
 	end
-	local r = row(detail, 40, 6)
+	local r = row(detail, UiKit.tap(40), 6)
 	local input = Instance.new("TextBox")
 	input.LayoutOrder = 1
-	input.Size = UDim2.new(1, -160, 0, 38)
+	input.Size = UDim2.new(1, -160, 0, UiKit.tap(38))
 	input.BackgroundColor3 = Color3.fromRGB(18, 13, 16)
 	input.Font = UiKit.Font.body
 	input.TextSize = 16
@@ -723,13 +731,13 @@ local function drawName(c: any)
 	end
 	local ok = UiKit.button(r, "Save", save, "confirm")
 	ok.LayoutOrder = 2
-	ok.Size = UDim2.fromOffset(74, 38)
+	ok.Size = UDim2.fromOffset(74, UiKit.tap(38))
 	local no = UiKit.button(r, "Back", function()
 		renaming = nil
 		Inventory.refresh()
 	end, "quiet")
 	no.LayoutOrder = 3
-	no.Size = UDim2.fromOffset(74, 38)
+	no.Size = UDim2.fromOffset(74, UiKit.tap(38))
 	input.FocusLost:Connect(function(enter)
 		if enter then
 			save()
@@ -770,7 +778,7 @@ local function drawCreatureDetail(snap: Any, c: any, team: { any }, slots: numbe
 			spinning.frame:Destroy()
 		end
 		view = Instance.new("Frame")
-		view.Size = UDim2.new(1, 0, 0, 164)
+		view.Size = UDim2.new(1, 0, 0, UiKit.tap(164, 140))
 		view.BackgroundColor3 = tint:Lerp(Color.ink, 0.62)
 		view.BorderSizePixel = 0
 		UiKit.corner(view, 8)
@@ -794,7 +802,7 @@ local function drawCreatureDetail(snap: Any, c: any, team: { any }, slots: numbe
 	heart.BackgroundTransparency = 1
 	heart.AnchorPoint = Vector2.new(1, 0)
 	heart.Position = UDim2.new(1, -8, 0, 8)
-	heart.Size = UDim2.fromOffset(40, 40)
+	heart.Size = UDim2.fromOffset(UiKit.tap(40), UiKit.tap(40))
 	heart.ZIndex = 5
 	UiKit.icon(heart, if c.f then "heart" else "heartEmpty", 36, Color3.fromRGB(226, 112, 142))
 	heart.Activated:Connect(function()
@@ -819,7 +827,7 @@ local function drawCreatureDetail(snap: Any, c: any, team: { any }, slots: numbe
 		if need then `Level {c.l}   {UiKit.number(c.x or 0)} / {UiKit.number(need)} XP` else `Level {c.l}`
 	)
 
-	local actions = row(detail, 44, 8)
+	local actions = row(detail, UiKit.tap(44), 8)
 	local inTeam = table.find(team, c.id) ~= nil
 	local working = isStationed(snap, c.id)
 	local full = #team >= slots
@@ -832,7 +840,7 @@ local function drawCreatureDetail(snap: Any, c: any, team: { any }, slots: numbe
 		if inTeam then "quiet" else "confirm"
 	)
 	equip.LayoutOrder = 1
-	equip.Size = UDim2.new(0.62, -4, 0, 42)
+	equip.Size = UDim2.new(0.62, -4, 0, UiKit.tap(42))
 	equip:SetAttribute("Sfx", if inTeam then "unequip" else "equip")
 	UiKit.setEnabled(equip, inTeam or not full)
 	local rename = UiKit.button(actions, "Rename", function()
@@ -840,7 +848,7 @@ local function drawCreatureDetail(snap: Any, c: any, team: { any }, slots: numbe
 		Inventory.refresh()
 	end, "quiet")
 	rename.LayoutOrder = 2
-	rename.Size = UDim2.new(0.38, -4, 0, 42)
+	rename.Size = UDim2.new(0.38, -4, 0, UiKit.tap(42))
 	if working then
 		line(detail, "Tending your grove", { size = 13, color = Color.gold, align = CENTRE })
 	end
@@ -878,20 +886,20 @@ local function drawCreatureDetail(snap: Any, c: any, team: { any }, slots: numbe
 	elseif confirmRelease == c.id then
 		local ask = box(Color.danger)
 		line(ask, `Let {nameOf(c)} go? It returns to the forest for ever.`, { size = 14, align = CENTRE })
-		local r = row(ask, 40, 8)
+		local r = row(ask, UiKit.tap(40), 8)
 		local no = UiKit.button(r, "Keep", function()
 			confirmRelease = nil
 			Inventory.refresh()
 		end, "confirm")
 		no.LayoutOrder = 1
-		no.Size = UDim2.new(0.5, -4, 0, 38)
+		no.Size = UDim2.new(0.5, -4, 0, UiKit.tap(38))
 		local yes = UiKit.button(r, "Let it go", function()
 			confirmRelease = nil
 			selected.Creatures = nil
 			Net.fire("CreatureAction", "release", c.id)
 		end, "danger")
 		yes.LayoutOrder = 2
-		yes.Size = UDim2.new(0.5, -4, 0, 38)
+		yes.Size = UDim2.new(0.5, -4, 0, UiKit.tap(38))
 		yes:SetAttribute("Sfx", "release")
 	else
 		local b = UiKit.button(detail, "Release", function()
@@ -899,7 +907,7 @@ local function drawCreatureDetail(snap: Any, c: any, team: { any }, slots: numbe
 			Inventory.refresh()
 		end, "danger")
 		b.LayoutOrder = nextOrder()
-		b.Size = UDim2.new(1, 0, 0, 36)
+		b.Size = UDim2.new(1, 0, 0, UiKit.tap(36))
 	end
 end
 
@@ -968,14 +976,15 @@ local function drawTeam(byId: { [string]: any }, team: { any }, slots: number)
 		end
 		slot.Parent = teamRow
 	end
-	local note = UiKit.text(teamRow, `Team {#team} of {slots}`, {
-		size = 15,
-		bold = true,
-		color = Color.dim,
-		wrap = false,
-		order = 9,
-	})
-	note.Size = UDim2.fromOffset(110, 24)
+	local note =
+		UiKit.text(teamRow, if UiScale.compact() then `{#team} / {slots}` else `Team {#team} of {slots}`, {
+			size = 15,
+			bold = true,
+			color = Color.dim,
+			wrap = false,
+			order = 9,
+		})
+	note.Size = UDim2.fromOffset(UiKit.tap(110, 50), 24)
 end
 
 local function drawCreatures(snap: Any): (string, () -> ())
@@ -1276,9 +1285,10 @@ function Inventory.refresh()
 		paintTabs()
 		local creatures = section == "Creatures"
 		teamRow.Visible = creatures
-		toolbar.Position = UDim2.fromOffset(0, if creatures then 74 else 0)
-		gridHolder.Position = UDim2.fromOffset(0, if creatures then 114 else 40)
-		gridHolder.Size = UDim2.new(1, 0, 1, if creatures then -114 else -40)
+		local top = if creatures then 74 else 0
+		toolbar.Position = UDim2.fromOffset(0, top)
+		gridHolder.Position = UDim2.fromOffset(0, top + TOOLBAR + 6)
+		gridHolder.Size = UDim2.new(1, 0, 1, -top - TOOLBAR - 6)
 	end
 	paintSide(snap)
 
@@ -1385,29 +1395,33 @@ local function build(): UiKit.Window
 	local middle = Instance.new("Frame")
 	middle.BackgroundTransparency = 1
 	middle.Position = UDim2.fromOffset(156, 0)
-	middle.Size = UDim2.new(1, -156 - 346, 1, 0)
+	middle.Size = UDim2.new(1, -156 - PANE - 10, 1, 0)
 	middle.Parent = w.body
 	teamRow = Instance.new("Frame")
 	teamRow.BackgroundTransparency = 1
 	teamRow.Size = UDim2.new(1, 0, 0, 68)
-	UiKit.list(teamRow, 12, true)
+	UiKit.list(teamRow, UiKit.tap(12, 8), true)
 	teamRow.Parent = middle
 	toolbar = Instance.new("Frame")
 	toolbar.BackgroundTransparency = 1
-	toolbar.Size = UDim2.new(1, 0, 0, 34)
-	UiKit.list(toolbar, 6, true)
+	toolbar.Size = UDim2.new(1, 0, 0, TOOLBAR)
+	UiKit.list(toolbar, UiKit.tap(6, 4), true)
 	toolbar.Parent = middle
-	gridHolder = UiKit.panel(middle, UDim2.new(1, 0, 1, -40))
+	gridHolder = UiKit.panel(middle, UDim2.new(1, 0, 1, -TOOLBAR - 6))
 	gridHolder.BackgroundColor3 = Color3.fromRGB(24, 18, 21)
 	grid = UiKit.scroll(gridHolder, UDim2.new(1, -10, 1, -12), UDim2.fromOffset(8, 6))
-	UiKit.grid(grid, Vector2.new(156, 158), 9)
+	UiKit.grid(
+		grid,
+		if UiScale.compact() then Vector2.new(126, 152) else Vector2.new(156, 158),
+		UiKit.tap(9, 8)
+	)
 	UiKit.pad(grid, 4)
 	empty = UiKit.text(gridHolder, "", { size = 16, color = Color.dim, align = CENTRE })
 	empty.AnchorPoint = Vector2.new(0.5, 0.5)
 	empty.Position = UDim2.fromScale(0.5, 0.42)
 	empty.Size = UDim2.new(1, -90, 0, 24)
 
-	local pane = UiKit.panel(w.body, UDim2.new(0, 336, 1, 0))
+	local pane = UiKit.panel(w.body, UDim2.new(0, PANE, 1, 0))
 	pane.AnchorPoint = Vector2.new(1, 0)
 	pane.Position = UDim2.fromScale(1, 0)
 	local scroll = UiKit.scroll(pane, UDim2.new(1, -8, 1, -12), UDim2.fromOffset(4, 6))
