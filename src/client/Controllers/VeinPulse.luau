@@ -11,6 +11,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local Detail = require(ReplicatedStorage.Shared.Config.ForestDetail)
+local FarTrees = require(script.Parent.FarTrees)
 local ForestDetail = require(script.Parent.ForestDetail)
 local ForestSky = require(script.Parent.ForestSky)
 
@@ -47,6 +48,7 @@ type Vein = {
 	bark: { any },
 	glow: number,
 	reach: number,
+	tree: boolean, -- far away a stand-in without veins may take its place
 	light: PointLight?,
 }
 local veins: { [Instance]: Vein } = {}
@@ -86,6 +88,7 @@ local function track(m: Instance)
 		bark = bark,
 		glow = -1,
 		reach = if trunk and trunk:IsA("BasePart") then math.min(trunk.Size.X, trunk.Size.Z) * 0.3 else 0,
+		tree = m.Parent ~= nil and m.Parent.Name == "Trees",
 		light = nil,
 	}
 end
@@ -192,6 +195,9 @@ function VeinPulse.start()
 				v.pull = math.clamp((RANGE - d) / (RANGE - FULL), 0, 1)
 				local reach = (if v.force > 0.7 then Detail.VeinCoreOld else Detail.VeinCore)
 					* ForestDetail.Scale
+				if v.tree then
+					reach = math.min(reach, FarTrees.Range)
+				end
 				local hidden = d > (if v.hidden then reach / Detail.Hysteresis else reach)
 				if hidden ~= v.hidden then
 					v.hidden = hidden

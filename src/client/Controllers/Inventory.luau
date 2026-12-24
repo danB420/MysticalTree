@@ -530,13 +530,13 @@ local function drawArmory(snap: Any): (string, () -> ())
 		local held = p.equipped == w.id
 		card(w.id, `{stars}|{held}|{w.class == p.class}`, at, edge, selected.Armory == w.id, function(c)
 			local e = emblem(c, w.weaponType, 78, edge)
-			e.Position = UDim2.new(0.5, -39, 0, 12)
-			cardText(c, w.displayName, 96, 14, Color.parchment, true)
-			cardText(c, UiKit.stars(stars), 114, 14, Color.gold)
+			e.Position = UDim2.new(0.5, -39, 0, 6)
+			cardText(c, w.displayName, 85, 14, Color.parchment, true)
+			cardText(c, UiKit.stars(stars), 101, 14, Color.gold)
 			if held then
 				ribbon(c, "In your hand", Color.moss)
 			elseif w.class ~= p.class then
-				cardText(c, w.class, 133, 12, Color.dim)
+				cardText(c, w.class, 121, 12, Color.dim)
 			end
 		end)
 	end

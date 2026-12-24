@@ -644,6 +644,71 @@ return function(Harness)
 				end
 			end
 		end,
+		["far trees become one light mesh on touch devices only"] = function(expect)
+			for _, touch in { true, false } do
+				local rt = Harness.server()
+				rt.inputFlags.TouchEnabled, rt.inputFlags.KeyboardEnabled, rt.inputFlags.MouseEnabled =
+					touch, not touch, not touch
+				local make = rt.I.create
+				local function part(name, parent, at, size)
+					local p = make("MeshPart")
+					p.Name, p.Size, p.CFrame = name, size, CFrame.new(at)
+					p.Parent = parent
+					return p
+				end
+				local kinds = make("Folder")
+				kinds.Name = "FarTrees"
+				local kind = part("Ash", kinds, Vector3.zero, Vector3.new(10, 20, 10))
+				kind:SetAttribute("Trunk", Vector3.new(4, 10, 4))
+				kind:SetAttribute("Offset", Vector3.new(0, 5, 0))
+				kinds.Parent = rt.game:GetService("ReplicatedStorage")
+				local ws = rt.game:GetService("Workspace")
+				local world = ws:FindFirstChild("World") or make("Folder")
+				world.Name, world.Parent = "World", ws
+				local area = make("Folder")
+				area.Name, area.Parent = "FarTreeTest", world
+				local trees = make("Folder")
+				trees.Name, trees.Parent = "Trees", area
+				local function tree(x)
+					local m = make("Model")
+					m.Name, m.Parent = "Ash", trees
+					-- the trunk comes last, as it may when streaming
+					local leaves = part("Leaves", m, Vector3.new(x, 30, 0), Vector3.new(8, 8, 8))
+					part("Under", m, Vector3.new(x, 25, 0), Vector3.new(6, 6, 6))
+					part("Trunk", m, Vector3.new(x, 10, 0), Vector3.new(8, 20, 8))
+					return leaves, m
+				end
+				local far = tree(900)
+				local near, nearModel = tree(100)
+				local p = rt:join("dan")
+				rt:startClient(p)
+				rt:advance(2)
+				local home = ws:FindFirstChild("FarTrees")
+				if not touch then
+					expect.equal(home, nil, "a computer draws every tree as before")
+					expect.equal(far.LocalTransparencyModifier, 0)
+					continue
+				end
+				expect.equal(#home:GetChildren(), 1, "one stand-in, for the far tree")
+				local stand = home:GetChildren()[1]
+				expect.equal(stand.Size, Vector3.new(20, 40, 20), "as big as its tree")
+				expect.equal(stand.Position, Vector3.new(900, 20, 0))
+				expect.equal(far.LocalTransparencyModifier, 1)
+				expect.equal(near.LocalTransparencyModifier, 0)
+				near:Destroy()
+				rt:advance(2)
+				expect.equal(
+					#home:GetChildren(),
+					2,
+					"a tree that lost its leaves to streaming is not left bare"
+				)
+				nearModel:Destroy()
+				tree(100)
+				rt:advance(2)
+				expect.equal(#home:GetChildren(), 1, "streamed in again: the real tree is back")
+				noWarnings(expect, rt)
+			end
+		end,
 		["a boss fight keeps other news back"] = function(expect)
 			local rt, p = connected()
 			rt:advance(12)
@@ -679,7 +744,7 @@ return function(Harness)
 			rt:startClient(p)
 			p:act("ChooseClass", "Ranger")
 			rt:advance(5)
-			local function visible(o, root)
+			local function onScreen(o, root)
 				while o ~= root do
 					if o:IsA("GuiObject") and not o.Visible then
 						return false
@@ -707,7 +772,7 @@ return function(Harness)
 				rt:advance(0.5)
 				local windows = p.player.PlayerGui:FindFirstChild("Windows")
 				for _, b in windows:GetDescendants() do
-					if b:IsA("TextButton") and b:FindFirstChild("Caption") and visible(b, windows) then
+					if b:IsA("TextButton") and b:FindFirstChild("Caption") and onScreen(b, windows) then
 						seen += 1
 						local h = b.Size.Y.Offset
 						expect.truthy(h >= 50, `{name}: "{b.Text}" is only {h} high`)

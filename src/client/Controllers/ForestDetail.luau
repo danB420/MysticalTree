@@ -24,7 +24,7 @@ local BACK = 1 / Config.Hysteresis
 
 local rng = Random.new()
 local plants: { [Instance]: Plant } = {}
-local cells: { [Vector2]: Cell } = {}
+local cells: { [number]: Cell } = {}
 local order: { Cell } = {}
 
 local function add(p: Instance, share: number)
@@ -32,12 +32,14 @@ local function add(p: Instance, share: number)
 		return
 	end
 	local pos = p.Position
-	local key = Vector2.new(pos.X // CELL, pos.Z // CELL)
+	-- a number: every Vector2 is a key of its own, even when it is equal to another one
+	local cx, cz = pos.X // CELL, pos.Z // CELL
+	local key = cx * 65536 + cz
 	local c = cells[key]
 	if not c then
 		c = {
-			x = (key.X + 0.5) * CELL,
-			z = (key.Y + 0.5) * CELL,
+			x = (cx + 0.5) * CELL,
+			z = (cz + 0.5) * CELL,
 			plants = {},
 			hidden = 0,
 			near = math.huge, -- shortest and longest range in the cell

@@ -51,6 +51,7 @@ export type Agent = {
 	flushLast: number,
 	stateAt: number,
 	radius: number,
+	stance: number?, -- a giant: how close to its middle others stand to strike it (default: radius)
 	threat: { [Player]: number },
 	contributors: { [Player]: number }, -- damage dealt since it last reset, companions included
 	slowUntil: number,

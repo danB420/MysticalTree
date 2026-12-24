@@ -79,6 +79,41 @@ return {
 			end
 		end
 	end,
+	["an act that is over holds its last pose instead of starting again"] = function(expect)
+		local ClipRig: any = require(Anim.ClipRig)
+		local ClipSets: any = require(Anim.ClipSets)
+		local set = ClipSets.sets.AncientGuardian
+		local m, root, body = Instance.new("Model"), Instance.new("Part"), Instance.new("MeshPart")
+		m:SetAttribute("Clips", "AncientGuardian")
+		local motor = Instance.new("Motor6D")
+		motor.Name, motor.Parent = "Root", root
+		for _, name in { "Root", "Hips", "Chest", "Head", "HandR", "HandL" } do
+			local bone = Instance.new("Bone")
+			bone.Name, bone.Parent = name, body
+		end
+		root.Parent, body.Parent = m, m
+		-- longest jump of the hips in one frame while it does `attack`, and their height at the end
+		local function play(attack: string, seconds: number): number
+			local rig = ClipRig.measure(m, root, body)
+			local most, before = 0, nil
+			for i = 1, math.floor(seconds / DT) do
+				local now = input(0, if i < 30 then "Idle" else "Recover")
+				now.attack, now.seconds = attack, seconds - 0.5
+				ClipRig.update(rig, now, DT)
+				local at = rig.pose[rig.index.Root].Position
+				if before then
+					most = math.max(most, (at - before).Magnitude)
+				end
+				before = at
+			end
+			return most
+		end
+		expect.truthy(set.moves.kneel.stay, "kneels until it is told to get up")
+		for _, attack in { "kneel", "stagger" } do
+			local jump = play(attack, 3.7)
+			expect.truthy(jump < 0.9, `{attack}: the hips jump {jump} studs in a frame`)
+		end
+	end,
 	["every clip a creature is told to play exists, and the boss has one for every attack"] = function(
 		expect
 	)

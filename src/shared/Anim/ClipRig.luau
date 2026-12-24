@@ -529,10 +529,10 @@ function ClipRig.update(rig: Rig, input: Input, dt: number)
 	local busy = rig.queue[1]
 	if busy then
 		local t, last = rig.since, nil :: Playing?
-		for _, p in rig.queue do
+		for i, p in rig.queue do
 			last = p
-			if t <= p.seconds then
-				break
+			if t <= p.seconds or i == #rig.queue then
+				break -- the last one keeps its time: past its end it holds its last pose
 			end
 			t -= p.seconds
 		end

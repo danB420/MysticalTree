@@ -144,6 +144,12 @@ local function distToSegment(p: Vector3, a: Vector3, b: Vector3): number
 	return (p - (a + ab * math.clamp((p - a):Dot(ab) / len2, 0, 1))).Magnitude
 end
 
+-- How far from its middle a companion steps up to it. A giant's radius reaches from its chest to the floor, so that
+-- every hit counts; beside its legs is much closer than that.
+local function edgeOf(a: Agent): number
+	return a.stance or a.radius
+end
+
 local function alive(a: Agent?): boolean
 	return a ~= nil and a.state ~= "Dead" and a.root.Parent ~= nil
 end
@@ -745,7 +751,7 @@ local function resolveBasic(c: Companion, now: number)
 				strike(c, a, 1, "basic")
 			end
 		end)
-	elseif flatDist(from, to) - a.radius <= c.def.attackRange + 5 then
+	elseif flatDist(from, to) - edgeOf(a) <= c.def.attackRange + 5 then
 		strike(c, a, 1, "basic")
 	end
 	recover(c, now, Config.RecoverSeconds)
@@ -862,8 +868,8 @@ local function resolveSignature(c: Companion, now: number)
 	elseif sig.kind == "Dive" then
 		beginDash(c, (to - pos).Unit, (to - pos).Magnitude, now)
 	elseif sig.kind == "Slam" then
-		if away.Magnitude - a.radius > (sig.radius or 8) * 0.6 then
-			beginDash(c, dir, math.max(1, away.Magnitude - a.radius - 2), now)
+		if away.Magnitude - edgeOf(a) > (sig.radius or 8) * 0.6 then
+			beginDash(c, dir, math.max(1, away.Magnitude - edgeOf(a) - 2), now)
 		else
 			signatureArea(c, pos, sig.radius or 8)
 			recover(c, now, 0.4)
@@ -935,9 +941,9 @@ local function stepFlurry(c: Companion, now: number, dt: number)
 		recover(c, now, 0.3)
 		return
 	end
-	local gap = flatDist(c.root.Position, a.root.Position) - a.radius
+	local gap = flatDist(c.root.Position, a.root.Position) - edgeOf(a)
 	if gap > 3 then
-		Body.stepTo(c.body, a.root.Position, c.stats.MovementSpeed * 1.6, a.radius + 2, now, dt)
+		Body.stepTo(c.body, a.root.Position, c.stats.MovementSpeed * 1.6, edgeOf(a) + 2, now, dt)
 	else
 		Body.hold(c.body, now)
 	end
@@ -1157,9 +1163,9 @@ local function approach(
 	local spot: Vector3
 	if c.def.ranged then
 		-- shooters stay on the owner's side, fanned out beside them
-		spot = at + turn(side, FLANKS[k] * 0.45) * (a.radius + c.def.attackRange * 0.75)
+		spot = at + turn(side, FLANKS[k] * 0.45) * (edgeOf(a) + c.def.attackRange * 0.75)
 	else
-		spot = at + turn(side, FLANKS[k]) * (a.radius + c.def.attackRange * 0.55)
+		spot = at + turn(side, FLANKS[k]) * (edgeOf(a) + c.def.attackRange * 0.55)
 	end
 	local flyer = c.body.kind == "Fly"
 	local height = 0
@@ -1167,7 +1173,7 @@ local function approach(
 		c.airborne = true
 		height = math.max(3, at.Y - (ownerPos.Y - 2.5)) -- up to an enemy in the air
 	end
-	local gap = flatDist(c.root.Position, a.root.Position) - a.radius
+	local gap = flatDist(c.root.Position, a.root.Position) - edgeOf(a)
 	local speed = c.stats.MovementSpeed * Config.ChaseSpeedMult * (1 + quickness(team, now))
 	local goal = Vector3.new(spot.X, if flyer then ownerPos.Y else at.Y - 2, spot.Z)
 	-- in reach it only shuffles; far away it runs
@@ -1248,8 +1254,9 @@ local function think(
 	end
 	c.moving = true -- walks back to the group once the fight is over
 	if now >= c.nextAttack then
-		local gap = flatDist(pos, target.root.Position) - target.radius
-		local rise = math.abs(target.root.Position.Y - pos.Y)
+		local gap = flatDist(pos, target.root.Position) - edgeOf(target)
+		-- a giant's chest is far overhead, but its feet are right here
+		local rise = math.abs(target.root.Position.Y - pos.Y) - (if target.stance then target.radius else 0)
 		if gap <= c.def.attackRange + 1 and rise <= (if c.def.ranged then 40 else 10) then
 			beginBasic(c, target, now)
 			return

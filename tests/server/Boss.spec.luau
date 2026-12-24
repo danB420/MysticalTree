@@ -33,8 +33,8 @@ return function(Harness)
 		return found
 	end
 
-	local function fight(n)
-		local rt = Harness.server({ "Bosses", "Party" })
+	local function fight(n, also)
+		local rt = Harness.server({ "Bosses", "Party", also })
 		Harness.needsRemote(rt, "BossAction")
 		local list = {}
 		for i = 1, n do
@@ -91,6 +91,39 @@ return function(Harness)
 	end
 
 	return {
+		["every companion uses its basic attack on the boss, not only its signature"] = function(expect)
+			offUnless()
+			local rt, l, boss = fight(1, "Companions")
+			local p = l[1]
+			rt:system("Combat").lastTarget = function()
+				return boss
+			end
+			local defs = rt:shared("Content.Companions").list
+			local at = boss.root.Position
+			-- as tall as the real model, whose chest is far over a companion's head
+			boss.root.CFrame = CFrame.new(at.X, 17, at.Z)
+			for species in defs do
+				local id = Harness.addCreature(p, species)
+				p:data().team.activeIds = { id }
+				rt:system("Bus").fire("teamChanged", p.player)
+				local before = #p:events("CombatEvent", "companionHit")
+				local basic = 0
+				for _ = 1, 120 do
+					boss.hp = boss.maxHp
+					if p:humanoid() then
+						p:humanoid().Health = p:humanoid().MaxHealth
+					end
+					rt:call(rt:system("Creatures").applyDamage, boss, 1, p.player)
+					rt:advance(0.1)
+				end
+				for k, e in p:events("CombatEvent", "companionHit") do
+					if k > before and e.style == "basic" then
+						basic += 1
+					end
+				end
+				expect.truthy(basic >= 3, `{species}: {basic} basic hits in 12 s`)
+			end
+		end,
 		["a kill pays every participant once"] = function(expect)
 			offUnless()
 			local rt, l, boss = fight(2)
