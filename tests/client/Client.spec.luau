@@ -558,6 +558,29 @@ return function(Harness)
 			rt:advance(5)
 			noWarnings(expect, rt)
 		end,
+		["a finger on the attack button aims while it holds"] = function(expect)
+			local rt = Harness.server()
+			rt.inputFlags.TouchEnabled, rt.inputFlags.KeyboardEnabled, rt.inputFlags.MouseEnabled =
+				true, false, false
+			local p = rt:join("dan")
+			rt:startClient(p)
+			p:act("ChooseClass", "Ranger")
+			rt:advance(5)
+			local input = rt:controller(p, "Input")
+			local cam = rt.service("Workspace").CurrentCamera
+			cam.CameraType = Enum.CameraType.Custom
+			local attack = p.player.PlayerGui:FindFirstChild("Hud"):FindFirstChild("Basic")
+			local before = cam.CFrame.LookVector
+			local finger = rt:finger(attack)
+			expect.truthy(input.isHeld("Attack"), "the button attacks")
+			finger.move(120, 0)
+			rt:advance(0.1)
+			expect.truthy(before:Dot(cam.CFrame.LookVector) < 0.5, "a drag turns the view")
+			expect.truthy(input.isHeld("Attack"), "still held after sliding off the button")
+			finger.lift()
+			expect.equal(input.isHeld("Attack"), false, "lifting lets go")
+			noWarnings(expect, rt)
+		end,
 		["two clients at once"] = function(expect)
 			local rt, p = connected()
 			local q = rt:join("eve")

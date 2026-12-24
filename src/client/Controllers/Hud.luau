@@ -649,8 +649,8 @@ local function buildAbilities(gui: ScreenGui): (any) -> ()
 		dash = buildSlot(gui, "Dash", "dash", 58, "Dash"),
 	}
 	-- touch only: a switch, because there is no key to hold
-	local sprint = buildSlot(gui, "Sprint", "Agility", 58, "Sprint")
-	sprint.key.Visible = false
+	local sprint = buildSlot(gui, "Sprint", "MovementSpeed", 58, "Sprint")
+	sprint.key.Text = "Run" -- the picture alone was overlooked on a real phone (dan 2026-12-24)
 	local running: boolean? = nil
 
 	local function jumpButton(): GuiObject?
@@ -695,7 +695,7 @@ local function buildAbilities(gui: ScreenGui): (any) -> ()
 			{ name = "basic", size = 96, angle = 184 },
 			{ name = "signature", size = 80, angle = 128 },
 			{ name = "dash", size = 68, angle = 76 },
-			{ name = "sprint", size = 64, angle = 24 },
+			{ name = "sprint", size = 70, angle = 24 },
 		}
 		for _, a in arc do
 			local d = radius + a.size / 2 + 16
@@ -703,6 +703,10 @@ local function buildAbilities(gui: ScreenGui): (any) -> ()
 			local s = slots[a.name] or sprint
 			s.frame.Size = UDim2.fromOffset(a.size, a.size)
 			s.frame.Position = UDim2.new(1, -jumpX / k + dx, 1, -jumpY / k - dy)
+			if s == sprint then
+				s.key.Size = UDim2.fromOffset(54, 26)
+				s.key.TextSize = 18
+			end
 		end
 	end
 	placed(gui, place)
@@ -745,6 +749,8 @@ local function buildAbilities(gui: ScreenGui): (any) -> ()
 			sprint.frame.BackgroundColor3 = if on then Color.moss else Color3.fromRGB(38, 52, 50)
 			sprint.ready.Transparency = if on then 0 else 1
 			sprint.ready.Thickness = if on then 3 else 0
+			sprint.key.BackgroundColor3 = if on then Color.gold else Color.ink
+			sprint.key.TextColor3 = if on then Color.ink else Color.parchment
 		end
 		for name, s in slots do
 			local cd = CombatClient.Cooldown[name]

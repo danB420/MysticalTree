@@ -835,6 +835,32 @@ function Runtime:key(keyName, down)
 	self.sched.flush()
 end
 
+-- A finger that comes down on a button: move(x, y) slides it, lift() takes it away.
+function Runtime:finger(button)
+	local E = Api.Enum
+	local io = self.I.create("InputObject")
+	local p = self.I.data(io).props
+	p.KeyCode, p.UserInputType, p.UserInputState = E.KeyCode.Unknown, E.UserInputType.Touch, E.UserInputState.Begin
+	p.Position = V3.new(600, 300, 0)
+	local uis = self.service("UserInputService")
+	self.sched.fire(self.I.signal(button, "InputBegan"), io)
+	self.sched.fire(self.I.signal(uis, "InputBegan"), io, true)
+	self.sched.flush()
+	local finger = {}
+	finger.move = function(x, y)
+		p.UserInputState = E.UserInputState.Change
+		p.Position += V3.new(x, y, 0)
+		self.sched.fire(self.I.signal(uis, "InputChanged"), io, true)
+		self.sched.flush()
+	end
+	finger.lift = function()
+		p.UserInputState = E.UserInputState.End
+		self.sched.fire(self.I.signal(uis, "InputEnded"), io, true)
+		self.sched.flush()
+	end
+	return finger
+end
+
 function Runtime:press(keyName)
 	self:key(keyName, true)
 	self:advance(0.1)

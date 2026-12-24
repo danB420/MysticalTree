@@ -16,6 +16,11 @@ local UiScale = require(script.Parent.UiScale)
 local player = Players.LocalPlayer :: Player
 local gameSettings = UserSettings():GetService("UserGameSettings")
 
+-- radians per pixel for a finger on an attack button: a bit slower than Roblox's own camera drag, to aim with
+local DRAG_TURN = Vector2.new(0.013, 0.0085)
+local STEEPEST = math.rad(75)
+local LINGER = 1.5 -- seconds the touch crosshair stays after an attack
+
 local SHOULDER = Vector3.new(1.75, 0.35, 0)
 local TICK = Color3.fromRGB(240, 230, 255)
 
@@ -24,6 +29,8 @@ Aim.locked = false
 
 local cross: Frame
 local wasLocked = false
+local dragged = Vector2.zero -- since the last frame
+local attackedAt = -math.huge
 -- the four outer ticks (and their direction from the centre) close in while an attack is held
 local ticks: { { frame: Frame, dir: Vector2 } } = {}
 local chargeBar: Frame
@@ -109,6 +116,27 @@ local function revealOpen(): boolean
 	return hatch ~= nil and hatch:FindFirstChild("Reveal") ~= nil
 end
 
+-- Before Roblox's camera script, which keeps the direction it finds.
+local function turn()
+	local by = dragged
+	dragged = Vector2.zero
+	local cam = workspace.CurrentCamera
+	if
+		by.Magnitude == 0
+		or cam.CameraType ~= Enum.CameraType.Custom
+		or Menus.needsCursor()
+		or revealOpen()
+	then
+		return
+	end
+	local pitch, yaw = cam.CFrame:ToOrientation()
+	pitch = math.clamp(pitch - by.Y * DRAG_TURN.Y, -STEEPEST, STEEPEST)
+	yaw -= by.X * DRAG_TURN.X
+	local look = CFrame.fromOrientation(pitch, yaw, 0)
+	local reach = (cam.CFrame.Position - cam.Focus.Position).Magnitude
+	cam.CFrame = look + (cam.Focus.Position - look.LookVector * reach)
+end
+
 local function step()
 	local free = Menus.needsCursor() or revealOpen()
 	local lock = Aim.locked and not free
@@ -134,8 +162,11 @@ local function step()
 	end
 	local mouse = UserInputService.MouseEnabled
 	UserInputService.MouseIconEnabled = free or not mouse
-	if UiScale.touch() then -- shots go to the middle of the view; shown while an attack is drawn or charged
-		cross.Visible = CombatClient.charge ~= nil and not free
+	if UiScale.touch() then -- shots go to the middle of the view; shown during a fight
+		if CombatClient.charge ~= nil or Input.isHeld("Attack") or Input.isHeld("Signature") then
+			attackedAt = os.clock()
+		end
+		cross.Visible = os.clock() - attackedAt < LINGER and not free
 	else
 		cross.Visible = (mouse or UserInputService.GamepadEnabled) and not free
 	end
@@ -155,6 +186,10 @@ function Aim.start()
 			Menus.toast(if Aim.locked then "Shift lock on  (Q)" else "Shift lock off  (Q)", nil, 1.5)
 		end
 	end)
+	Input.Dragged:Connect(function(by)
+		dragged += by
+	end)
+	RunService:BindToRenderStep("MysticalDragAim", Enum.RenderPriority.Camera.Value - 1, turn)
 	RunService:BindToRenderStep("MysticalAim", Enum.RenderPriority.Camera.Value + 1, step)
 end
 
