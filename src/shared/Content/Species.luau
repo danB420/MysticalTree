@@ -1,16 +1,50 @@
 --!strict
 -- Creature species definitions (encounter side). Values PROVISIONAL (Claude tunes through playtests).
--- Base attacks only: each species' unique abilities come later from the owner (dan).
+-- hp and attack are for the species' nativeLevel; a spawn spot's level scales them (Content/SpawnPools).
+-- Attacks are tried in order: the special (rare, long telegraph, long recovery) first, then the base attacks.
 -- Behaviour rules follow GDD §9: aggression type, detection, territory, pursuit limit, group alert with
 -- limited reinforcements (no chain alerts), retreat, gradual heal on return, readable telegraphs.
 
 export type Aggression = "Aggressive" | "Territorial" | "Defensive" | "Passive"
 export type Locomotion = "Walk" | "Hop" | "Fly"
-export type AttackKind = "Melee" | "Slam" | "Charge" | "Leap" | "Beam" | "Projectile" | "Swoop"
+export type AttackKind =
+	"Melee" -- one hit in front
+	| "Slam" -- circle around the creature
+	| "Charge" -- dash along a marked lane; `hits` > 1 = several dashes, each aimed again
+	| "Leap" -- jump onto a marked circle, may leave a `pool`
+	| "Beam" -- instant line
+	| "Projectile" -- lobbed at a marked circle
+	| "Swoop" -- flyer's dive
+	| "Nova" -- a marked circle where the target stood bursts; the creature stays where it is
+	| "Volley" -- `count` marked circles near the target are hit from above, one after the other
+	| "Wave" -- `count` bursts travel down a marked lane
+	| "Burrow" -- goes under ground and comes up inside a marked circle
+	| "Spin" -- walks after the target for `seconds`, hitting everything around it every `stagger`
 export type StatusKind = "Stun" | "Slow" | "Knockback" | "Poison"
 
 -- magnitude: Slow = fraction of speed removed, Poison = damage per second, Stun/Knockback unused.
 export type StatusSpec = { kind: StatusKind, duration: number, magnitude: number }
+
+export type PoolSpec = {
+	radius: number,
+	seconds: number,
+	kind: StatusKind,
+	duration: number,
+	magnitude: number,
+}
+
+-- Animation hint for the client (shared/Anim/CreatureAttacks).
+export type Move =
+	"starcall"
+	| "burrow"
+	| "hexhop"
+	| "flash"
+	| "flurry"
+	| "cyclone"
+	| "gust"
+	| "rear" -- up on the hind legs, then crash down
+	| "swipe"
+	| "awaken" -- a roar with both arms wide
 
 export type AttackDef = {
 	id: string,
@@ -28,6 +62,24 @@ export type AttackDef = {
 	knockback: number?, -- studs/s pushed away from the creature
 	status: StatusSpec?,
 	interruptible: boolean, -- a heavy hit during the windup cancels it
+	hits: number?, -- Charge: number of dashes
+	rewindup: number?, -- Charge: telegraph time of the dashes after the first
+	count: number?, -- Volley: circles, Wave: bursts
+	spread: number?, -- Volley: how far from the target the other circles land
+	stagger: number?, -- Volley/Wave: seconds between two of them; Spin: seconds between two hits
+	seconds: number?, -- Volley: fall time, Burrow: time under ground, Spin: how long it spins
+	pool: PoolSpec?, -- Leap: a puddle that stays where it lands
+	openDelay: number?, -- not used in the first seconds of a fight
+	enrageOnly: boolean?,
+	move: Move?,
+}
+
+export type Enrage = {
+	below: number, -- fraction of max HP
+	attackMult: number,
+	speedMult: number,
+	cooldownMult: number,
+	openWith: string?, -- attack id used at once when it starts
 }
 
 export type SpeciesDef = {
@@ -55,10 +107,18 @@ export type SpeciesDef = {
 	flushRadius: number, -- Fly: takes off when an unengaged player comes this close
 	attacks: { AttackDef },
 	respawnSeconds: number,
-	spawnRarity: "Common" | "Uncommon" | "Rare", -- how common in the wild (Config/Rarity SpawnRarity)
+	spawnRarity: "Common" | "Uncommon" | "Rare" | "Elite", -- how common in the wild (Config/Rarity SpawnRarity)
 	modelName: string, -- ServerStorage.Creatures.<modelName>
 	heightStuds: number,
 	facingYawDegrees: number,
+	tier: ("Normal" | "Elite" | "Boss")?, -- nil = Normal
+	-- Share of each player effect it shrugs off (1 = immune). Missing kinds use the tier's default: Elite 0.5 for
+	-- everything; Boss immune to Stun and Knockback, 0.5 for the rest.
+	statusResist: { [string]: number }?,
+	enrage: Enrage?,
+	nativeLevel: number?, -- the level hp and attack are written for (default 4)
+	nightWeight: number?, -- how much more often spawn spots roll it at night
+	motion: string?, -- animation style when the model carries no Motion attribute
 }
 
 local Species: { [string]: SpeciesDef } = {
@@ -87,6 +147,25 @@ local Species: { [string]: SpeciesDef } = {
 		keepAway = nil,
 		flushRadius = 0,
 		attacks = {
+			{ -- its star marks call down a small shower of stars: keep moving
+				id = "starfall",
+				name = "Starfall",
+				kind = "Volley",
+				damage = 0.9,
+				minRange = 0,
+				range = 32,
+				windup = 0.8,
+				cooldown = 17,
+				recover = 1.6,
+				radius = 5,
+				count = 5,
+				spread = 14,
+				stagger = 0.22,
+				seconds = 1.05,
+				openDelay = 6,
+				interruptible = false,
+				move = "starcall",
+			},
 			{
 				id = "antler_charge",
 				name = "Antler Charge",
@@ -119,7 +198,7 @@ local Species: { [string]: SpeciesDef } = {
 		respawnSeconds = 20,
 		spawnRarity = "Common",
 		modelName = "StarDeer",
-		heightStuds = 8,
+		heightStuds = 9.5,
 		facingYawDegrees = 0,
 	},
 	-- Guards its patch: anyone who steps inside its territory gets kicked out.
@@ -147,6 +226,25 @@ local Species: { [string]: SpeciesDef } = {
 		keepAway = nil,
 		flushRadius = 0,
 		attacks = {
+			{ -- digs in and comes up under your feet
+				id = "burrow_stomp",
+				name = "Burrow Stomp",
+				kind = "Burrow",
+				damage = 1.6,
+				minRange = 0,
+				range = 34,
+				windup = 0.65,
+				cooldown = 18,
+				recover = 1.7,
+				radius = 8,
+				seconds = 1,
+				stagger = 0.2,
+				knockback = 40,
+				status = { kind = "Stun", duration = 0.8, magnitude = 0 },
+				openDelay = 7,
+				interruptible = false,
+				move = "burrow",
+			},
 			{
 				id = "rear_stomp",
 				name = "Rear Stomp",
@@ -219,7 +317,24 @@ local Species: { [string]: SpeciesDef } = {
 		fleeSpeed = 0,
 		keepAway = { min = 8, max = 15 },
 		flushRadius = 0,
+		nightWeight = 1.8,
 		attacks = {
+			{ -- a high hop that splashes a poison puddle
+				id = "hex_hop",
+				name = "Hex Hop",
+				kind = "Leap",
+				damage = 1.3,
+				minRange = 7,
+				range = 26,
+				windup = 0.85,
+				cooldown = 15,
+				recover = 1.5,
+				radius = 6.5,
+				pool = { radius = 6.5, seconds = 5, kind = "Poison", duration = 1.6, magnitude = 4 },
+				openDelay = 5,
+				interruptible = false,
+				move = "hexhop",
+			},
 			{
 				id = "bog_spit",
 				name = "Bog Spit",
@@ -252,7 +367,7 @@ local Species: { [string]: SpeciesDef } = {
 		respawnSeconds = 20,
 		spawnRarity = "Common",
 		modelName = "WitchFrog",
-		heightStuds = 5,
+		heightStuds = 4.6,
 		facingYawDegrees = 0,
 	},
 	-- Rare: lives on the treetops, flies off when you come close, dives at whoever hits it.
@@ -279,7 +394,24 @@ local Species: { [string]: SpeciesDef } = {
 		fleeSpeed = 34,
 		keepAway = nil,
 		flushRadius = 22,
+		nightWeight = 2.5,
 		attacks = {
+			{ -- a burst of gold light under it: get out of the circle or be dazzled
+				id = "golden_flash",
+				name = "Golden Flash",
+				kind = "Nova",
+				damage = 0.9,
+				minRange = 0,
+				range = 45,
+				windup = 1.15,
+				cooldown = 14,
+				recover = 1.9,
+				radius = 12,
+				status = { kind = "Slow", duration = 3, magnitude = 0.5 },
+				openDelay = 5,
+				interruptible = false,
+				move = "flash",
+			},
 			{
 				id = "talon_dive",
 				name = "Talon Dive",
@@ -299,7 +431,387 @@ local Species: { [string]: SpeciesDef } = {
 		respawnSeconds = 90,
 		spawnRarity = "Rare",
 		modelName = "GoldenBarnOwl",
+		heightStuds = 5.5,
+		facingYawDegrees = 0,
+	},
+	-- Skittish hunter of small things: guards its patch of forest and leaps in and out.
+	ef_foxcat = {
+		id = "ef_foxcat",
+		displayName = "Foxcat",
+		biome = "EnchantedForest",
+		aggression = "Territorial",
+		locomotion = "Walk",
+		hp = 110,
+		attack = 10,
+		defense = 4,
+		walkSpeed = 8,
+		runSpeed = 21,
+		detectRadius = 30,
+		territoryRadius = 20,
+		pursuitSeconds = 8,
+		leashRadius = 70,
+		wanderRadius = 26,
+		groupAlertRadius = 0,
+		maxReinforcements = 0,
+		fleeBelowHp = 0.25,
+		fleeSeconds = 5,
+		fleeSpeed = 17,
+		keepAway = nil,
+		flushRadius = 0,
+		respawnSeconds = 22,
+		spawnRarity = "Common",
+		modelName = "Foxcat",
 		heightStuds = 6,
+		facingYawDegrees = 0,
+		nightWeight = 1.4,
+		attacks = {
+			{ -- three quick dashes, each aimed again; winded afterwards
+				id = "foxfire_flurry",
+				name = "Foxfire Flurry",
+				kind = "Charge",
+				damage = 0.7,
+				minRange = 0,
+				range = 18,
+				windup = 0.75,
+				cooldown = 15,
+				recover = 1.8,
+				radius = 3,
+				distance = 19,
+				speed = 58,
+				hits = 3,
+				rewindup = 0.42,
+				openDelay = 5,
+				interruptible = false,
+				move = "flurry",
+			},
+			{
+				id = "agile_jump",
+				name = "Agile Jump",
+				kind = "Leap",
+				damage = 1.2,
+				minRange = 9,
+				range = 24,
+				windup = 0.55,
+				cooldown = 7,
+				recover = 0.7,
+				radius = 5,
+				knockback = 20,
+				interruptible = false,
+			},
+			{
+				id = "claw_swipe",
+				name = "Claw Swipe",
+				kind = "Melee",
+				damage = 0.9,
+				minRange = 0,
+				range = 6,
+				windup = 0.45,
+				cooldown = 1.5,
+				recover = 0.3,
+				interruptible = true,
+			},
+		},
+	},
+	-- Peaceful until hurt; sweeps its enormous tail to throw attackers back.
+	ef_mutated_tail_squirrel = {
+		id = "ef_mutated_tail_squirrel",
+		displayName = "Mutated-Tail Squirrel",
+		biome = "EnchantedForest",
+		aggression = "Defensive",
+		locomotion = "Walk",
+		hp = 95,
+		attack = 9,
+		defense = 4,
+		walkSpeed = 9,
+		runSpeed = 18,
+		detectRadius = 0,
+		territoryRadius = 0,
+		pursuitSeconds = 9,
+		leashRadius = 70,
+		wanderRadius = 24,
+		groupAlertRadius = 30,
+		maxReinforcements = 1,
+		fleeBelowHp = 0.2,
+		fleeSeconds = 5,
+		fleeSpeed = 16,
+		keepAway = nil,
+		flushRadius = 0,
+		respawnSeconds = 20,
+		spawnRarity = "Common",
+		modelName = "LongTailSquirrel",
+		heightStuds = 7,
+		facingYawDegrees = 0,
+		nightWeight = 0.6,
+		attacks = {
+			{ -- whirls after you with its tail out, then is too dizzy to fight for a moment
+				id = "tail_cyclone",
+				name = "Tail Cyclone",
+				kind = "Spin",
+				damage = 0.6,
+				minRange = 0,
+				range = 13,
+				windup = 0.9,
+				cooldown = 16,
+				recover = 2.2,
+				radius = 8,
+				speed = 12, -- slower than a walking player
+				seconds = 2,
+				stagger = 0.5,
+				knockback = 26,
+				openDelay = 5,
+				interruptible = false,
+				move = "cyclone",
+			},
+			{
+				id = "branch_swipe",
+				name = "Branch Swipe",
+				kind = "Slam",
+				damage = 1.3,
+				minRange = 0,
+				range = 8,
+				windup = 0.85,
+				cooldown = 6,
+				recover = 0.9,
+				radius = 9,
+				knockback = 45,
+				interruptible = false,
+			},
+			{
+				id = "nip",
+				name = "Nip",
+				kind = "Melee",
+				damage = 0.8,
+				minRange = 0,
+				range = 5.5,
+				windup = 0.45,
+				cooldown = 1.6,
+				recover = 0.3,
+				interruptible = true,
+			},
+		},
+	},
+	-- The Wind Creature of the 2026-12-23 sheet: common, slim and very fast. It leaves you alone until you hurt it, then
+	-- it never stands still: there and back again past you, blades of wind from afar, a hoof up close. Little health,
+	-- short breath: catch it when it skids to a stop.
+	ef_prancy = {
+		id = "ef_prancy",
+		displayName = "Fimble Feet",
+		biome = "EnchantedForest",
+		aggression = "Defensive",
+		locomotion = "Walk",
+		hp = 105,
+		attack = 9,
+		defense = 3,
+		walkSpeed = 9,
+		runSpeed = 23,
+		detectRadius = 0,
+		territoryRadius = 0,
+		pursuitSeconds = 9,
+		leashRadius = 100,
+		wanderRadius = 38,
+		groupAlertRadius = 0,
+		maxReinforcements = 0,
+		fleeBelowHp = 0.25,
+		fleeSeconds = 4,
+		fleeSpeed = 21,
+		keepAway = nil,
+		flushRadius = 0,
+		respawnSeconds = 35,
+		spawnRarity = "Common",
+		modelName = "FimbleFeet",
+		heightStuds = 7.4,
+		facingYawDegrees = 0,
+		attacks = {
+			{ -- there and back: two dashes, each aimed again
+				id = "slipstream",
+				name = "Slipstream",
+				kind = "Charge",
+				damage = 0.85,
+				minRange = 6,
+				range = 30,
+				windup = 0.55,
+				cooldown = 8,
+				recover = 1.4,
+				radius = 3.5,
+				distance = 30,
+				speed = 62,
+				hits = 2,
+				rewindup = 0.4,
+				knockback = 25,
+				openDelay = 1.5,
+				interruptible = false,
+			},
+			{ -- whips its fins: a narrow blade of wind, faster than you can run
+				id = "wind_cutter",
+				name = "Wind Cutter",
+				kind = "Wave",
+				damage = 0.9,
+				minRange = 9,
+				range = 34,
+				windup = 0.6,
+				cooldown = 5,
+				recover = 0.7,
+				radius = 3,
+				count = 7,
+				stagger = 0.045,
+				status = { kind = "Slow", duration = 1.2, magnitude = 0.3 },
+				interruptible = true,
+				move = "gust",
+			},
+			{
+				id = "hoof_flick",
+				name = "Hoof Flick",
+				kind = "Melee",
+				damage = 0.8,
+				minRange = 0,
+				range = 6.5,
+				windup = 0.4,
+				cooldown = 1.3,
+				recover = 0.25,
+				knockback = 12,
+				interruptible = true,
+			},
+		},
+	},
+	-- Elite: sleeps in its den, slow and very strong. Every big hit is announced and leaves it open. Below 40% HP
+	-- the runes on its back flare up: faster, harder, and it charges twice in a row.
+	ef_rune_bear = {
+		id = "ef_rune_bear",
+		displayName = "Rune Bear",
+		biome = "EnchantedForest",
+		tier = "Elite",
+		nativeLevel = 8,
+		aggression = "Territorial",
+		locomotion = "Walk",
+		hp = 1250,
+		attack = 22,
+		defense = 14,
+		walkSpeed = 6,
+		runSpeed = 14.5, -- a walking player gets away
+		detectRadius = 46,
+		territoryRadius = 34,
+		pursuitSeconds = 14,
+		leashRadius = 85,
+		wanderRadius = 12,
+		groupAlertRadius = 0,
+		maxReinforcements = 0,
+		fleeBelowHp = 0,
+		fleeSeconds = 0,
+		fleeSpeed = 0,
+		keepAway = nil,
+		flushRadius = 0,
+		enrage = {
+			below = 0.4,
+			attackMult = 1.25,
+			speedMult = 1.25,
+			cooldownMult = 0.7,
+			openWith = "rune_awakening",
+		},
+		attacks = {
+			{ -- the enrage itself: a wide circle around the bear
+				id = "rune_awakening",
+				name = "Rune Awakening",
+				kind = "Slam",
+				damage = 1.3,
+				minRange = 0,
+				range = 16,
+				windup = 1.6,
+				cooldown = 30,
+				recover = 1.4,
+				radius = 17,
+				knockback = 70,
+				enrageOnly = true,
+				interruptible = false,
+				move = "awaken",
+			},
+			{ -- the ground breaks open in a line towards you: step aside
+				id = "rune_quake",
+				name = "Rune Quake",
+				kind = "Wave",
+				damage = 1.5,
+				minRange = 9,
+				range = 44,
+				windup = 1.2,
+				cooldown = 13,
+				recover = 1.7,
+				radius = 6,
+				count = 7,
+				stagger = 0.13,
+				status = { kind = "Stun", duration = 1, magnitude = 0 },
+				openDelay = 4,
+				interruptible = false,
+				move = "rear",
+			},
+			{
+				id = "rampage",
+				name = "Rampage",
+				kind = "Charge",
+				damage = 1.2,
+				minRange = 8,
+				range = 34,
+				windup = 1,
+				cooldown = 16,
+				recover = 2,
+				radius = 5,
+				distance = 36,
+				speed = 44,
+				hits = 2,
+				rewindup = 0.75,
+				knockback = 60,
+				enrageOnly = true,
+				interruptible = false,
+			},
+			{
+				id = "bear_charge",
+				name = "Bear Charge",
+				kind = "Charge",
+				damage = 1.3,
+				minRange = 15,
+				range = 34,
+				windup = 1.1,
+				cooldown = 11,
+				recover = 1.8,
+				radius = 5,
+				distance = 36,
+				speed = 40,
+				knockback = 65,
+				interruptible = false,
+			},
+			{
+				id = "ground_pound",
+				name = "Ground Pound",
+				kind = "Slam",
+				damage = 1.4,
+				minRange = 0,
+				range = 9,
+				windup = 1.2,
+				cooldown = 8,
+				recover = 1.4,
+				radius = 13,
+				knockback = 40,
+				interruptible = false,
+				move = "rear",
+			},
+			{
+				id = "claw_swipe",
+				name = "Claw Swipe",
+				kind = "Melee",
+				damage = 1,
+				minRange = 0,
+				range = 8,
+				windup = 0.7,
+				cooldown = 2.4,
+				recover = 0.6,
+				knockback = 25,
+				interruptible = false,
+				move = "swipe",
+			},
+		},
+		respawnSeconds = 420,
+		spawnRarity = "Elite",
+		modelName = "RuneBear",
+		motion = "bear",
+		heightStuds = 13,
 		facingYawDegrees = 0,
 	},
 }

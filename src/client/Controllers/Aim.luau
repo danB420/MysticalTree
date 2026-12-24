@@ -5,15 +5,21 @@
 
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
+local StarterPlayer = game:GetService("StarterPlayer")
 local UserInputService = game:GetService("UserInputService")
 
 local CombatClient = require(script.Parent.CombatClient)
 local Input = require(script.Parent.Input)
 local Menus = require(script.Parent.Menus)
 local Targeting = require(script.Parent.Targeting)
+local UiScale = require(script.Parent.UiScale)
 
 local player = Players.LocalPlayer :: Player
 local gameSettings = UserSettings():GetService("UserGameSettings")
+
+-- radians per pixel for a finger on an attack button: a bit slower than Roblox's own camera drag, to aim with
+local DRAG_TURN = Vector2.new(0.013, 0.0085)
+local LINGER = 1.5 -- seconds the touch crosshair stays after an attack
 
 local SHOULDER = Vector3.new(1.75, 0.35, 0)
 local TICK = Color3.fromRGB(240, 230, 255)
@@ -23,7 +29,9 @@ Aim.locked = false
 
 local cross: Frame
 local wasLocked = false
--- the four outer ticks (and their direction from the centre) close in while a bow is drawn
+local dragged = Vector2.zero -- since the last frame
+local attackedAt = -math.huge
+-- the four outer ticks (and their direction from the centre) close in while an attack is held
 local ticks: { { frame: Frame, dir: Vector2 } } = {}
 local chargeBar: Frame
 local chargeFill: Frame
@@ -64,7 +72,7 @@ local function buildCrosshair()
 	end
 	tick(cross, Vector2.new(3, 3), UDim2.fromScale(0.5, 0.5))
 
-	-- draw meter under the crosshair (bow)
+	-- meter under the crosshair (bow draw, charged melee blow)
 	chargeBar = Instance.new("Frame")
 	chargeBar.AnchorPoint = Vector2.new(0.5, 0)
 	chargeBar.Size = UDim2.fromOffset(40, 4)
@@ -85,7 +93,7 @@ end
 
 local FULL = Color3.fromRGB(255, 214, 120)
 
--- Bow draw feedback (CombatClient.charge): nil hides it, 0..1 = draw amount (1 = full draw, gold).
+-- Held attack feedback (CombatClient.charge): nil hides it, 0..1 = how far it is drawn or charged (1 = gold).
 local function setCharge(alpha: number?)
 	if alpha == charge then
 		return
@@ -106,6 +114,40 @@ end
 local function revealOpen(): boolean
 	local hatch = player.PlayerGui:FindFirstChild("Hatchery")
 	return hatch ~= nil and hatch:FindFirstChild("Reveal") ~= nil
+end
+
+local turning = false
+local rotation: InputAction? = nil
+
+local function rotationAction(): InputAction?
+	if not (rotation and rotation.Parent) then
+		rotation = nil
+		for _, root in { StarterPlayer, player } :: { Instance } do
+			local found = root:FindFirstChild("CameraRotationAction", true)
+			if found and found:IsA("InputAction") then
+				rotation = found
+				break
+			end
+		end
+	end
+	return rotation
+end
+
+-- Through Roblox's own camera, as if the finger dragged on the open screen. Writing the camera's CFrame doesn't
+-- do: on phones it follows the character and undoes a sideways turn that it hasn't made itself.
+local function turn(dt: number)
+	local by = dragged
+	dragged = Vector2.zero
+	local wanted = by.Magnitude > 0 and dt > 0 and not Menus.needsCursor() and not revealOpen()
+	if not wanted and not turning then
+		return
+	end
+	turning = wanted
+	local action = rotationAction()
+	if action then
+		-- the camera reads radians per second; it has the limits for looking up and down
+		action:Fire(if wanted then by * DRAG_TURN / dt else Vector2.zero)
+	end
 end
 
 local function step()
@@ -133,13 +175,18 @@ local function step()
 	end
 	local mouse = UserInputService.MouseEnabled
 	UserInputService.MouseIconEnabled = free or not mouse
-	cross.Visible = mouse and not free
+	if UiScale.touch() then -- shots go to the middle of the view; shown during a fight
+		if CombatClient.charge ~= nil or Input.isHeld("Attack") or Input.isHeld("Signature") then
+			attackedAt = os.clock()
+		end
+		cross.Visible = os.clock() - attackedAt < LINGER and not free
+	else
+		cross.Visible = (mouse or UserInputService.GamepadEnabled) and not free
+	end
 	Targeting.enabled = not free
 	setCharge(CombatClient.charge)
 	if cross.Visible then
-		local pos = if lock
-			then workspace.CurrentCamera.ViewportSize / 2
-			else UserInputService:GetMouseLocation()
+		local pos = if lock then workspace.CurrentCamera.ViewportSize / 2 else Targeting.cursor()
 		cross.Position = UDim2.fromOffset(pos.X, pos.Y)
 	end
 end
@@ -152,6 +199,10 @@ function Aim.start()
 			Menus.toast(if Aim.locked then "Shift lock on  (Q)" else "Shift lock off  (Q)", nil, 1.5)
 		end
 	end)
+	Input.Dragged:Connect(function(by)
+		dragged += by
+	end)
+	RunService:BindToRenderStep("MysticalDragAim", Enum.RenderPriority.Camera.Value - 1, turn)
 	RunService:BindToRenderStep("MysticalAim", Enum.RenderPriority.Camera.Value + 1, step)
 end
 

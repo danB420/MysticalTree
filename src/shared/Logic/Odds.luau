@@ -41,4 +41,24 @@ function Odds.roll(weights: Weights, order: { string }, rng: Random): string
 	return order[#order]
 end
 
+-- The same table with every chance except `common` multiplied by `luck`; `common` gives up what the others gain.
+function Odds.favour(weights: Weights, common: string, luck: number): Weights
+	if luck == 1 then
+		return weights
+	end
+	local out: Weights = {}
+	local total, others = 0, 0
+	for key, weight in weights do
+		total += weight
+		if key ~= common then
+			others += weight
+		end
+	end
+	local real = if others > 0 then math.min(luck, total / others) else 1 -- never more than everything
+	for key, weight in weights do
+		out[key] = if key == common then total - others * real else weight * real
+	end
+	return out
+end
+
 return table.freeze(Odds)

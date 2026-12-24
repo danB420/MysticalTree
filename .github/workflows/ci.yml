@@ -21,3 +21,28 @@ jobs:
 
       - name: Lint
         run: selene src tests
+
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      # keep in step with rokit.toml
+      LUNE_VERSION: 0.10.5
+      LUNE_SHA256: 1fb5dee6a1afa1d300092805c6e660fe06144d29dd68c45cf6956f040667f791
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install lune
+        run: |
+          mkdir -p "$RUNNER_TEMP/lune"
+          cd "$RUNNER_TEMP/lune"
+          curl -sSfL --retry 3 -o lune.zip "https://github.com/lune-org/lune/releases/download/v${LUNE_VERSION}/lune-${LUNE_VERSION}-linux-x86_64.zip"
+          echo "${LUNE_SHA256}  lune.zip" | sha256sum --check
+          unzip -q lune.zip
+          chmod +x lune
+          echo "$RUNNER_TEMP/lune" >> "$GITHUB_PATH"
+
+      - name: Run specs (whole game, headless)
+        run: tools/harness/run.sh
+        env:
+          HARNESS_VERBOSE: "1"

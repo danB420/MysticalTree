@@ -13,10 +13,12 @@ local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 
 local WeaponDefs = require(ReplicatedStorage.Shared.Content.Weapons)
+local UiScale = require(script.Parent.UiScale)
 
 local player = Players.LocalPlayer :: Player
 
 local MARGIN_PX = 28 -- how far outside a creature's on-screen size the crosshair may be
+local MARGIN_LOOSE = 90 -- touch and gamepad aim with the camera, so they get more help
 local MIN_REACH = 30 -- melee weapons still show what they face from a little way off
 local OUTLINE = Color3.fromRGB(240, 230, 255)
 
@@ -52,6 +54,20 @@ function Targeting.centre(m: Model): Vector3
 	return cf.Position + Vector3.new(0, -size.Y * 0.1, 0)
 end
 
+-- True while the player aims with the camera centre (touch, or the last input came from a gamepad).
+local function cameraAim(): boolean
+	return UiScale.touch()
+		or not UserInputService.MouseEnabled
+		or UserInputService:GetLastInputType().Name:find("Gamepad") ~= nil
+end
+
+-- The point on screen the player aims with, in full-window pixels.
+function Targeting.cursor(): Vector2
+	return if cameraAim()
+		then workspace.CurrentCamera.ViewportSize / 2
+		else UserInputService:GetMouseLocation()
+end
+
 local function pick(): Model?
 	local char = player.Character
 	local myRoot = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
@@ -60,9 +76,8 @@ local function pick(): Model?
 	end
 	local cam = workspace.CurrentCamera
 	-- GetMouseLocation and WorldToViewportPoint both use full-window pixels (no top bar inset)
-	local cursor = if UserInputService.MouseEnabled
-		then UserInputService:GetMouseLocation()
-		else cam.ViewportSize / 2
+	local cursor = Targeting.cursor()
+	local margin = if cameraAim() then MARGIN_LOOSE else MARGIN_PX
 	local maxDist = reach()
 	local pxPerStud = (cam.ViewportSize.Y / 2) / math.tan(math.rad(cam.FieldOfView / 2))
 	local best: Model? = nil
@@ -77,7 +92,7 @@ local function pick(): Model?
 				local d = (Vector2.new(v.X, v.Y) - cursor).Magnitude
 				local radius = model:GetExtentsSize().Magnitude * 0.35 * pxPerStud / v.Z
 				local score = d - radius
-				if score <= MARGIN_PX and score < bestScore then
+				if score <= margin and score < bestScore then
 					best = model
 					bestScore = score
 				end

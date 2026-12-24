@@ -1,9 +1,11 @@
 --!strict
--- Turntable 3D preview of a creature (ReplicatedStorage.CreatureDisplays.<modelName>) in a ViewportFrame,
--- tinted by its mutation. Used by the inventory's creature backpack.
+-- 3D preview of a creature (ReplicatedStorage.CreatureDisplays.<modelName>) in a ViewportFrame, tinted by its
+-- mutation. build = a turntable (detail panes, the hatch reveal); portrait = a still picture for small cards.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+
+local UiKit = require(script.Parent.UiKit)
 
 local CreatureView = {}
 
@@ -25,26 +27,28 @@ local function tintModel(model: Instance, tint: Color3)
 	end
 end
 
-function CreatureView.build(parent: GuiObject, modelName: string?, mutation: string?)
+type View = { frame: ViewportFrame, camera: Camera, centre: Vector3, radius: number }
+
+local function setup(parent: GuiObject, modelName: string?, mutation: string?): View?
 	local vp = Instance.new("ViewportFrame")
 	vp.BackgroundTransparency = 1
 	vp.Size = UDim2.fromScale(1, 1)
-	vp.Ambient = Color3.fromRGB(170, 160, 200)
-	vp.LightColor = Color3.fromRGB(255, 245, 255)
+	vp.Ambient = Color3.fromRGB(176, 164, 178)
+	vp.LightColor = Color3.fromRGB(255, 240, 214)
 	vp.LightDirection = Vector3.new(-1, -1, -1)
 	vp.Parent = parent
 	local folder = ReplicatedStorage:FindFirstChild("CreatureDisplays")
 	local src = folder and modelName and folder:FindFirstChild(modelName)
 	if not (src and src:IsA("Model")) then
-		local t = Instance.new("TextLabel")
-		t.BackgroundTransparency = 1
-		t.Size = UDim2.fromScale(1, 1)
-		t.Text = "?"
-		t.TextSize = 64
-		t.Font = Enum.Font.FredokaOne
-		t.TextColor3 = Color3.fromRGB(190, 150, 255)
-		t.Parent = parent
-		return
+		vp:Destroy()
+		local holder = Instance.new("Frame")
+		holder.BackgroundTransparency = 1
+		holder.AnchorPoint = Vector2.new(0.5, 0.5)
+		holder.Position = UDim2.fromScale(0.5, 0.5)
+		holder.Size = UDim2.fromOffset(48, 48)
+		UiKit.icon(holder, "creature", 48, UiKit.Color.dim)
+		holder.Parent = parent
+		return nil
 	end
 	local world = Instance.new("WorldModel")
 	world.Parent = vp
@@ -56,24 +60,41 @@ function CreatureView.build(parent: GuiObject, modelName: string?, mutation: str
 	m:PivotTo(CFrame.new())
 	m.Parent = world
 	local cf, size = m:GetBoundingBox()
-	local radius = size.Magnitude / 2
 	local cam = Instance.new("Camera")
-	cam.FieldOfView = 40
+	cam.FieldOfView = 36
 	cam.Parent = vp
 	vp.CurrentCamera = cam
-	local center = cf.Position
-	local dist = radius / math.tan(math.rad(cam.FieldOfView / 2)) * 1.05
+	return { frame = vp, camera = cam, centre = cf.Position, radius = size.Magnitude / 2 }
+end
+
+local function place(v: View, angle: number, zoom: number)
+	local cam, centre, radius = v.camera, v.centre, v.radius
+	local dist = radius / math.tan(math.rad(cam.FieldOfView / 2)) * zoom
+	local eye = centre + Vector3.new(math.cos(angle) * dist, radius * 0.35, math.sin(angle) * dist)
+	cam.CFrame = CFrame.lookAt(eye, centre)
+end
+
+function CreatureView.build(parent: GuiObject, modelName: string?, mutation: string?)
+	local view = setup(parent, modelName, mutation)
+	if not view then
+		return
+	end
 	local start = os.clock()
 	local conn: RBXScriptConnection
 	conn = RunService.RenderStepped:Connect(function()
-		if not vp.Parent then
+		if not view.frame.Parent or not parent.Parent then
 			conn:Disconnect()
 			return
 		end
-		local a = (os.clock() - start) * 0.6 + math.pi * 0.25
-		cam.CFrame =
-			CFrame.lookAt(center + Vector3.new(math.cos(a) * dist, radius * 0.35, math.sin(a) * dist), center)
+		place(view, (os.clock() - start) * 0.6 + math.pi * 0.25, 1)
 	end)
+end
+
+function CreatureView.portrait(parent: GuiObject, modelName: string?, mutation: string?)
+	local view = setup(parent, modelName, mutation)
+	if view then
+		place(view, -math.pi * 0.3, 0.86)
+	end
 end
 
 return CreatureView

@@ -47,12 +47,12 @@ end
 function Character.getAlive(player: Player): (Model?, Humanoid?, BasePart?)
 	local char = player.Character
 	if not char then
-		return nil
+		return nil, nil, nil
 	end
 	local hum = char:FindFirstChildOfClass("Humanoid")
 	local root = char:FindFirstChild("HumanoidRootPart") :: BasePart?
 	if not hum or not root or hum.Health <= 0 then
-		return nil
+		return nil, nil, nil
 	end
 	return char, hum, root
 end
@@ -81,6 +81,21 @@ function Character.damage(player: Player, raw: number, source: Instance?)
 	hum.Health = math.max(0, hum.Health - amount)
 	Character.markCombat(player)
 	Net.fireAll("CombatEvent", { t = "hit", target = char, amount = amount, source = source })
+end
+
+-- Restores a share of max HP (weapon abilities, healing ground). Returns the health really restored.
+function Character.heal(player: Player, fraction: number): number
+	local char, hum = Character.getAlive(player)
+	if not char or not hum or fraction <= 0 then
+		return 0
+	end
+	local add = math.min(hum.MaxHealth - hum.Health, hum.MaxHealth * fraction)
+	if add <= 0.5 then
+		return 0
+	end
+	hum.Health += add
+	Net.fireAll("CombatEvent", { t = "heal", target = char, amount = math.floor(add + 0.5) })
+	return add
 end
 
 -- Max HP and base move speed from the player's allocated stats.
@@ -128,6 +143,10 @@ local CCL_REMOVE = {
 	"TriggerHeld",
 	"Crouching", -- Ctrl is our dash (dan 2026-12-20: no crouch)
 	"Sprinting", -- Controllers/Movement owns sprint (dan 2026-12-20: CCL must not touch our movement)
+	-- Leaning past 45 degrees made the body go limp for 3 s, then stand up without control (dan 2026-12-23: a
+	-- dash into terrain dropped the player). Controllers/Movement keeps the body upright.
+	"FallingDown",
+	"GettingUp",
 }
 
 local function stripInteractAbilities(char: Model)
@@ -224,18 +243,27 @@ function Character.init()
 end
 
 function Character.start()
+	local hooked: { [Player]: boolean } = {}
 	PlayerData.Loaded:Connect(function(player)
-		player.CharacterAdded:Connect(function(char)
-			onCharacterAdded(player, char)
-		end)
+		if not hooked[player] then
+			hooked[player] = true
+			player.CharacterAdded:Connect(function(char)
+				onCharacterAdded(player, char)
+			end)
+		end
 		whenConnected(player, function()
 			spawnCharacter(player)
 		end)
 	end)
-	Players.PlayerRemoving:Connect(function(player)
+	local function forget(player: Player)
 		lastCombatAt[player] = nil
 		lastDash[player] = nil
 		dodgeUntil[player] = nil
+	end
+	PlayerData.Reset:Connect(forget)
+	Players.PlayerRemoving:Connect(function(player)
+		forget(player)
+		hooked[player] = nil
 	end)
 	-- Out-of-combat regen.
 	while true do

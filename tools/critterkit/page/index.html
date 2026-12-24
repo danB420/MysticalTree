@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Forest creatures</title>
+<meta name="claude:search" content="A 3D viewer for the nine creatures of the Enchanted Forest: Fimble Feet, Rune Bear, the boss Ancient Guardian, Foxcat, Giant Rabbit, Star Deer, Golden Owl, Mutated Squirrel and Frog Warlock. Pick one, turn it, zoom in and play its movements and attacks. Below it, the model stands beside the reference sheet. Dark violet stage, like a creature prop sheet.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alegreya:wght@500;700&family=Alegreya+Sans:wght@400;500;700&display=swap">
+<style>
+:root{color-scheme:dark;--bg:#2f2a42;--deep:#231f33;--ink:#f3e9f0;--soft:#c3b6d2;--fox:#d0713f}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 "Alegreya Sans",system-ui,sans-serif;overflow-x:clip}
+#stage{position:relative;height:min(100svh,860px);min-height:560px}
+canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:pan-y;cursor:grab}
+h1{position:absolute;left:20px;top:14px;margin:0;font:700 40px/1.05 Alegreya,Georgia,serif;pointer-events:none}
+#pick{position:absolute;left:20px;right:16px;top:66px;display:flex;flex-wrap:wrap;gap:6px}#pick button{background:#3a3352}#pick button[aria-pressed=true]{background:#f0c67c;color:#2a1c0c}
+#load{position:absolute;left:20px;top:128px;margin:0;color:var(--soft)}
+#bar{position:absolute;left:0;right:0;bottom:0;padding:12px 16px 16px;display:grid;gap:8px;justify-items:center}
+.row{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
+button{min-height:44px;padding:0 16px;border:0;border-radius:8px;background:#463e60;color:var(--ink);font:500 16px "Alegreya Sans",system-ui,sans-serif;cursor:pointer}
+button:hover{background:#574d76}button[aria-pressed=true]{background:var(--fox);color:#22120a;font-weight:700}
+button:focus-visible{outline:3px solid #f0c67c;outline-offset:2px}
+.quiet button{background:transparent;box-shadow:inset 0 0 0 1px #6a608a}.quiet button[aria-pressed=true]{background:#6a608a;color:var(--ink)}
+section{background:var(--deep);padding:36px 16px 48px}
+section>*{max-width:1160px;margin-inline:auto}
+h2{font:700 30px/1.1 Alegreya,Georgia,serif;margin:0 auto 16px}
+img{display:block;width:100%;height:auto;border-radius:8px}
+figure{margin:0 auto 14px}figcaption{color:var(--soft);padding-top:6px}
+@media(max-width:600px){#pick{flex-wrap:nowrap;overflow-x:auto;left:0;right:0;padding:0 16px 6px;scrollbar-width:none}#pick button,#acts button{flex:none}#acts{flex-wrap:nowrap;overflow-x:auto;justify-content:flex-start;max-width:100%;scrollbar-width:none}#load{top:120px}button{padding:0 12px}h1{font-size:34px}}
+</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js","three/examples/jsm/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+</head><body>
+<div id="stage"><canvas id="c" aria-label="Creature model, drag to turn"></canvas><h1 id="name">Fimble Feet</h1><div id="pick" role="group" aria-label="Creature"></div><p id="load">Loading the model…</p>
+<div id="bar"><div class="row" id="acts"></div><div class="row quiet"><button id="slow" aria-pressed="false">Slow motion</button><button id="spin" aria-pressed="false">Turntable</button><button id="face" aria-pressed="false">Face close-up</button></div></div></div>
+<section><h2>Beside your sheet</h2>
+<figure><img id="ref" src="fimble_sheet.jpg" alt="The creature on the reference sheet"><figcaption>Your sheet</figcaption></figure>
+<figure><img id="shot" src="fimble_model.jpg" alt="The new model in the same views"><figcaption>The new model</figcaption></figure></section>
+<script type="module">
+import './viewer.js';
+const { makeCritter, makeStage, THREE, OrbitControls } = window.Critter;
+const $ = (i) => document.getElementById(i);
+// each action: steps of [clip, seconds, forward studs/s, jump height]; the last step of a one-shot falls back to idle
+const HIT = { steps: [['hurt', .45]] }, FAINT = (s) => ({ steps: [['death', s], ['death_hold', 1.4]] });
+const ZOO = {
+  fimble: { name: 'Fimble Feet', size: 1.25, face: [5.3, -1.9], acts: {
+    Idle: { loop: 'idle' }, Graze: { loop: 'graze', fade: .5 }, Walk: { loop: 'walk', speed: 6 }, Trot: { loop: 'trot', speed: 11 }, Run: { loop: 'run', speed: 19 },
+    'Zigzag dash': { steps: [['dash_wind', 0], ['dash', 0, 44], ['dash_turn', 0], ['dash', 0, 44], ['dash_turn', 0], ['dash', 0, 44], ['dash_stop', 0], ['winded', 1.2]] },
+    'Wind gust': { steps: [['gust_wind', 0], ['gust_throw', 0]] }, 'Hoof flick': { steps: [['flick', 0]] }, Hit: HIT, Faint: FAINT(1.4) } },
+  bear: { name: 'Rune Bear', size: 2, face: [5.6, -3.4], acts: {
+    Idle: { loop: 'idle' }, Sniff: { loop: 'sniff', fade: .5 }, Walk: { loop: 'walk', speed: 6 }, Run: { loop: 'run', speed: 12 }, Swipe: { steps: [['swipe', 0]] },
+    'Rear slam': { steps: [['rear_wind', 0], ['rear_hit', 0]] }, 'Rune Awakening': { steps: [['awaken_wind', 0], ['awaken_hit', 0]] }, Bellow: { steps: [['bellow', 0]] },
+    Charge: { steps: [['charge_wind', 0], ['charge', 0, 34], ['charge_turn', 0], ['charge', 0, 34], ['charge_stop', 0], ['winded', 1.4]] }, Hit: HIT, Faint: FAINT(1.6) } },
+  guardian: { name: 'Ancient Guardian', size: 1.85, scale: .28, face: [7.1, -.8], acts: {
+    Idle: { loop: 'idle' }, Walk: { loop: 'walk', speed: 11 }, Charge: { steps: [['rush_wind', 0], ['rush', 1.56, 34], ['rush_end', 0]] },
+    'Arm sweep': { steps: [['sweep_wind', 0], ['sweep_hit', 0], ['back_wind', 0], ['back_hit', 0], ['sweep_end', 0]] },
+    'Ground slam': { steps: [['slam_wind', 0], ['slam_hit', 0], ['slam_again', 0], ['slam_hit', 0], ['slam_end', 0]] }, 'Root spikes': { steps: [['roots_wind', 0], ['roots_hit', 0], ['roots_end', 0]] },
+    Spores: { steps: [['spores_wind', 0], ['spores_hit', 0]] }, Pods: { steps: [['pods_wind', 0], ['pods_hit', 0]] }, 'Vine grip': { steps: [['grip_wind', 0], ['grip_hit', 0], ['grip_end', 0]] },
+    'Call of the forest': { steps: [['call_wind', 0], ['call_hit', 0]] }, Kneel: { steps: [['kneel', 0], ['winded', 2.2], ['roar', 0]] }, Hit: { steps: [['hurt', 0]] }, Collapse: FAINT(5) } },
+  foxcat: { name: 'Foxcat', size: 1, face: [4.4, -.9], acts: {
+    Idle: { loop: 'idle' }, Sit: { loop: 'sit', fade: .4 }, Walk: { loop: 'walk', speed: 4.6 }, Trot: { loop: 'trot', speed: 8.5 }, Run: { loop: 'run', speed: 21 },
+    'Claw swipe': { steps: [['swipe', 1.05]] }, 'Agile jump': { steps: [['jump_wind', .55], ['jump_air', .62, 24, 4.2], ['jump_land', .7]] },
+    'Foxfire flurry': { steps: [['flurry_wind', .75], ['dash_r', .33, 48], ['flurry_rewind', .42], ['dash_l', .33, 48], ['flurry_rewind', .42], ['dash_r', .33, 48], ['winded', 1.8]] }, Hit: HIT, Faint: FAINT(1.3) } },
+  rabbit: { name: 'Giant Rabbit', size: 1.4, face: [5.6, -.7], acts: {
+    Idle: { loop: 'idle' }, Walk: { loop: 'walk', speed: 10 }, Run: { loop: 'run', speed: 20 }, Kick: { steps: [['kick', .95]] },
+    'Rear stomp': { steps: [['rear_wind', 1.1], ['rear_hit', 1], ['winded', 1.2]] }, Pounce: { steps: [['jump_wind', .7], ['jump_air', .7, 26, 5], ['jump_land', .8]] },
+    Burrow: { steps: [['stomp_wind', .45], ['burrow', .35], ['burrow_hold', .5], ['erupt', .8]] }, Hit: HIT, Faint: FAINT(1.4) } },
+  deer: { name: 'Star Deer', size: 1.4, face: [6.6, -1.6], acts: {
+    Idle: { loop: 'idle' }, Graze: { loop: 'graze', fade: .5 }, Walk: { loop: 'walk', speed: 6 }, Trot: { loop: 'trot', speed: 10 }, Run: { loop: 'run', speed: 17 },
+    'Antler jab': { steps: [['jab', .85]] }, 'Antler charge': { steps: [['charge_wind', .9], ['charge', .72, 40], ['charge_stop', .9]] }, 'Star call': { steps: [['star_wind', .8], ['star_fall', 1], ['winded', 1]] }, Hit: HIT, Faint: FAINT(1.5) } },
+  owl: { name: 'Golden Owl', size: .95, face: [3.7, -.4], acts: {
+    Perch: { loop: 'idle' }, Hover: { loop: 'hover', up: 1.5 }, Fly: { loop: 'fly', speed: 16, up: 2 }, Glide: { loop: 'glide', speed: 16, up: 2 },
+    Flash: { steps: [['flash_wind', 0], ['flash_hit', 0]], up: 1.5 }, Dive: { steps: [['dive_wind', 0], ['dive', 0, 40], ['dive_end', 0]], up: 1.5 }, Hit: HIT, Faint: FAINT(1.2) } },
+  squirrel: { name: 'Mutated Squirrel', size: 1.1, face: [3.3, -.7], acts: {
+    Idle: { loop: 'idle' }, Walk: { loop: 'walk', speed: 9 }, Run: { loop: 'run', speed: 18 }, Nip: { steps: [['nip', .75]] },
+    'Branch slam': { steps: [['slam_wind', .85], ['slam_hit', .9]] }, 'Tail cyclone': { steps: [['spin_wind', .9], ['spin', 2, 8], ['dizzy', 2.2]] }, Hit: HIT, Faint: FAINT(1.4) } },
+  frog: { name: 'Frog Warlock', size: .8, face: [2.6, -.7], acts: {
+    Idle: { loop: 'idle' }, Hop: { loop: 'hop', hop: 21 }, 'Tongue lash': { steps: [['lash', .9]] }, 'Bog spit': { steps: [['spit', 1.1]] },
+    'Hex hop': { steps: [['hex_wind', .85], ['hex_air', .7, 24, 4], ['hex_land', 1], ['winded', 1]] }, Hit: HIT, Faint: FAINT(1.4) } },
+};
+let who = 'fimble', ACTS = ZOO.fimble.acts;
+const st = makeStage($('c'), { keep: location.hash === '#film' });
+const ctl = new OrbitControls(st.cam, $('c'));
+Object.assign(ctl, { enableDamping: true, enablePan: false, minDistance: 5, maxDistance: 64, maxPolarAngle: 1.62, autoRotateSpeed: 2.2 });
+const near = { on: false };
+let rise = 0; // how far the camera has gone up with a jump
+function frame() {
+  const w = $('stage').clientWidth, h = $('stage').clientHeight, a = w / h;
+  st.r.setPixelRatio(Math.min(devicePixelRatio, 2)); st.r.setSize(w, h, false); st.cam.aspect = a; st.cam.updateProjectionMatrix();
+}
+function aim() {
+  const wide = $('stage').clientWidth / $('stage').clientHeight, tall = wide < .8, z = ZOO[who], d = z.size * (near.on ? (tall ? 12 : 8.5) : tall ? 30 : 21.5);
+  const dir = new THREE.Vector3(-.80, near.on ? .06 : .24, -.62).normalize();
+  Object.assign(st.s.fog, { near: Math.max(24, d + 6), far: Math.max(55, d + 34) });
+  rise = 0; ctl.target.set(0, near.on ? z.face[0] - (tall ? .8 : 0) : z.size * (tall ? 1.1 : 2.75), near.on ? z.face[1] : .7 * z.size); st.cam.position.copy(ctl.target).addScaledVector(dir, d);
+}
+frame(); aim(); new ResizeObserver(frame).observe($('stage'));
+// ground bits that slide past, so planted feet can be judged
+const rocks = [], R = (a, b) => a + Math.random() * (b - a), SPAN = 44;
+const rg = new THREE.IcosahedronGeometry(1, 0), mats = ['#4a4366', '#554b70', '#5f6b4a', '#6f7d52'].map((c) => new THREE.MeshStandardMaterial({ color: c, flatShading: true, roughness: 1 }));
+for (let i = 0; i < 90; i++) {
+  const m = new THREE.Mesh(rg, mats[i % 4]), s = R(.10, .30), x = R(-14, 14);
+  m.scale.set(s, i % 4 > 1 ? s * 1.5 : s * .45, s); m.position.set(Math.abs(x) < 1.6 ? x + 3 * Math.sign(x) : x, 0, R(-SPAN / 2, SPAN / 2)); m.rotation.y = R(0, 6); m.receiveShadow = m.castShadow = true; st.s.add(m); rocks.push(m);
+}
+let c = null, act = 'Idle', step = 0, t = 0, cur = 'idle', prev = null, pt = 0, k = 1, fade = .25, lift = 0, slow = 1;
+function clipTime(name, s, len) { const d = c.data.clips[name]; return d.stride && ACTS[act].speed ? s * (ACTS[act].speed / d.stride) * d.dur : (name === 'jump_air' || name === 'hex_air') ? s / len * d.dur : s; }
+function go(name, f) { prev = cur; pt = cur === name ? 0 : lastT; cur = name; k = 0; fade = f; t = 0; }
+let lastT = 0, high = 0;
+function play(name) {
+  act = name; step = 0; const a = ACTS[name]; for (const x of a.steps || []) x[1] ||= c.data.clips[x[0]].dur;
+  go(a.loop || a.steps[0][0], a.fade || (a.loop ? .28 : .10));
+  for (const b of $('acts').children) b.setAttribute('aria-pressed', b.textContent === name);
+}
+function tick(dt) {
+  t += dt; k = Math.min(1, k + dt / fade);
+  const a = ACTS[act]; let sp = a.speed || 0, s = null;
+  if (a.steps) {
+    s = a.steps[step];
+    if (t >= s[1]) { const over = t - s[1]; step++; if (step >= a.steps.length) { play(Object.keys(ACTS)[0]); s = null; } else { s = a.steps[step]; if (!s[0].endsWith('_hold')) go(s[0], s[0] === 'winded' ? .18 : .05); else cur = s[0]; t = over; } }
+    if (s) { sp = s[2] || 0; lift = s[3] ? s[3] * 4 * (t / s[1]) * (1 - t / s[1]) : 0; } else lift = 0;
+  } else lift = 0;
+  if (cur.endsWith('_hold')) c.apply(cur.slice(0, -5), 9, 1);
+  else {
+    lastT = clipTime(cur, t, s ? s[1] : 1);
+    if (prev && k < 1) { const h = prev.endsWith('_hold'); c.apply(h ? prev.slice(0, -5) : prev, h ? 9 : pt, 1); };
+    c.apply(cur, lastT, prev && k < 1 ? k * k * (3 - 2 * k) : 1);
+  }
+  if (a.hop) { const u = (t / .85) % 1; sp = u > .22 && u < .78 ? a.hop : 0; }
+  high += ((a.up || 0) - high) * Math.min(1, dt * 5);
+  c.mesh.position.y = lift + high;
+  const up = lift * .7 - rise; rise += up; ctl.target.y += up; st.cam.position.y += up; // the camera rises with a jump
+  for (const r of rocks) { r.position.z += sp * dt * (ZOO[who].scale || 1); if (r.position.z > SPAN / 2) r.position.z -= SPAN; }
+}
+window.film = { play, tick, draw() { ctl.update(); st.r.render(st.s, st.cam); }, st, ctl };
+$('acts').onclick = (e) => { if (c && e.target.tagName === 'BUTTON') play(e.target.textContent); };
+const flip = (b) => { const v = b.getAttribute('aria-pressed') !== 'true'; b.setAttribute('aria-pressed', v); return v; };
+$('slow').onclick = (e) => { slow = flip(e.target) ? .25 : 1; };
+$('spin').onclick = (e) => { ctl.autoRotate = flip(e.target); };
+$('face').onclick = (e) => { near.on = flip(e.target); aim(); };
+const have = {};
+async function show(id) {
+  who = id; ACTS = ZOO[id].acts;
+  $('name').textContent = ZOO[id].name;
+  for (const b of $('pick').children) b.setAttribute('aria-pressed', b.dataset.id === id);
+  $('acts').innerHTML = Object.keys(ACTS).map((n) => `<button aria-pressed="false">${n}</button>`).join('');
+  $('ref').src = id + '_sheet.jpg'; $('shot').src = id + '_model.jpg';
+  $('load').textContent = 'Loading the model…'; $('load').hidden = !!have[id];
+  if (c) { st.s.remove(c.mesh); c = null; }
+  try {
+    have[id] ||= (async () => { const [d, tx] = await Promise.all([fetch(id + '.json').then((r) => r.json()), new THREE.TextureLoader().loadAsync(id + '.png')]); return makeCritter(d, tx); })();
+    const got = await have[id];
+    if (who !== id) return;
+    c = got; c.mesh.scale.setScalar(ZOO[id].scale || 1); st.s.add(c.mesh); $('load').hidden = true; prev = null; cur = c.data.clips.idle ? 'idle' : ''; k = 1; high = 0; aim(); play(Object.keys(ACTS)[0]); k = 1; window.ready = id;
+  } catch (e) { delete have[id]; $('load').hidden = false; $('load').textContent = 'The model could not be loaded. Choose it again to retry.'; console.error(e); }
+}
+window.film.show = show;
+$('pick').innerHTML = Object.entries(ZOO).map(([id, z]) => `<button data-id="${id}">${z.name}</button>`).join('');
+$('pick').onclick = (e) => { if (e.target.dataset.id) show(e.target.dataset.id); };
+await show('fimble');
+let last = performance.now();
+if (location.hash !== '#film') st.r.setAnimationLoop((n) => { if (c) tick(Math.min(.05, (n - last) / 1000) * slow); last = n; ctl.update(); st.r.render(st.s, st.cam); });
+</script></body></html>

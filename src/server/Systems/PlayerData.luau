@@ -29,12 +29,22 @@ local TEMPLATE = {
 	hatchery = { slots = {} },
 	creatures = {},
 	team = { activeIds = {}, unlockedSlots = 1 },
-	plot = { stationedIds = {}, displayIds = {}, visitors = "open", cosmetics = {} },
+	plot = { stationedIds = {}, displayIds = {}, visitors = "open", cosmetics = {}, theme = "Grove" },
 	weapons = {},
 	equippedWeaponId = nil :: string?,
 	inventory = { food = {}, chests = {}, resources = {} },
 	income = { lastCollectedAt = 0, pending = 0 },
-	progress = { discovered = {}, unlockedBiomes = {}, quests = {}, tutorial = {}, claimedOnce = {} },
+	heart = { day = 0, kind = "", untilAt = 0 }, -- the Heart's last blessing: UTC day, which, until when
+	progress = {
+		discovered = {},
+		unlockedBiomes = {},
+		quests = {},
+		tutorial = {},
+		claimedOnce = {},
+		tracked = "", -- quest id shown on the HUD ("" = automatic)
+		daily = { day = 0, ids = {} },
+		stats = {}, -- lifetime counters (kills, hatches, ...)
+	},
 	ledger = { recent = {} },
 	settings = {
 		cameraSensitivity = 1,
@@ -50,7 +60,10 @@ local TEMPLATE = {
 local MIGRATIONS: { [number]: (any) -> () } = {}
 
 local PlayerData = {}
+-- A profile is ready to play on: once after joining, and again after startOver.
 PlayerData.Loaded = Signal.new() :: Signal.Signal<Player, any>
+-- startOver is about to wipe the save: systems drop what they remember about this player, as when they leave.
+PlayerData.Reset = Signal.new() :: Signal.Signal<Player>
 
 local store: any
 local profiles: { [Player]: any } = {}
@@ -113,6 +126,38 @@ end
 
 function PlayerData.isLoaded(player: Player): boolean
 	return profiles[player] ~= nil
+end
+
+local function copy(v: any): any
+	if type(v) ~= "table" then
+		return v
+	end
+	local out = {}
+	for k, x in v do
+		out[k] = copy(x)
+	end
+	return out
+end
+
+-- Wipes this player's save for good and lets them begin again as a new player. Only their settings stay.
+-- Callers decide who may do this (Progression: test places only).
+function PlayerData.startOver(player: Player)
+	local profile = profiles[player]
+	if not profile then
+		return
+	end
+	PlayerData.Reset:Fire(player)
+	local data = profile.Data -- emptied in place: ProfileStore and running code keep hold of this table
+	local settings = data.settings
+	table.clear(data)
+	for k, v in copy(TEMPLATE) do
+		data[k] = v
+	end
+	data.settings = settings
+	data.createdAt = os.time()
+	data.lastSeenAt = data.createdAt
+	profile:Save()
+	PlayerData.Loaded:Fire(player, data)
 end
 
 function PlayerData.init()

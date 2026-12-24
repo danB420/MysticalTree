@@ -3,7 +3,7 @@
 
 local Curves = {}
 
-export type Curve = { Base: number, Exponent: number }
+export type Curve = { read Base: number, read Exponent: number }
 
 function Curves.xpToNext(curve: Curve, level: number): number
 	return math.floor(curve.Base * level ^ curve.Exponent + 0.5)

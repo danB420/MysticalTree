@@ -44,10 +44,82 @@ Fx.HitStopHeavy = 0.1
 Fx.ShakeHeavy = 0.35 -- degrees
 Fx.ShakeHurt = 0.5
 
+-- Most effect parts and light trails alive at once (halved when the player asks for reduced effects). Beyond
+-- the limit the oldest is reused, so a five-player fight never piles up parts.
+Fx.MaxParts = 160
+Fx.MaxTrails = 48
+Fx.MaxNumbers = 28
+Fx.MaxRibbons = 64 -- crescents, ground rings, cast circles
+Fx.MaxEmitters = 90 -- one-off particle bursts
+
+-- Swing look per weapon type: seconds the crescent takes, how far it reaches inwards (share of the weapon's
+-- reach), its sound with pitch and volume, and how hard a hit pushes the camera (degrees).
+export type SwingLook = {
+	time: number,
+	width: number,
+	sound: string,
+	pitch: number,
+	volume: number,
+	kick: number,
+}
+local function swing(time: number, width: number, sound: string, pitch: number, volume: number, kick: number)
+	return table.freeze({
+		time = time,
+		width = width,
+		sound = sound,
+		pitch = pitch,
+		volume = volume,
+		kick = kick,
+	})
+end
+Fx.Swing = table.freeze({
+	sword = swing(0.16, 0.54, "swing", 1, 1, 0.3),
+	dagger = swing(0.1, 0.44, "swing_dagger", 1, 0.9, 0.18),
+	axe = swing(0.22, 0.52, "swing_axe", 1, 1, 0.45),
+	mace = swing(0.22, 0.55, "swing_mace", 1, 1.05, 0.6),
+	greatsword = swing(0.28, 0.5, "swing_great", 1, 1.1, 0.6),
+	warstaff = swing(0.2, 0.42, "swing_warstaff", 1, 0.9, 0.3),
+}) :: { [string]: SwingLook }
+
+-- Shot sound per weapon type, with pitch and volume.
+export type ShotSound = { sound: string, pitch: number, volume: number }
+local function shot(sound: string, pitch: number, volume: number)
+	return table.freeze({ sound = sound, pitch = pitch, volume = volume })
+end
+Fx.Shot = table.freeze({
+	wand = shot("shoot_bolt", 1, 1),
+	staff = shot("shoot_orb", 1, 1),
+	warstaff = shot("shoot_bolt", 0.84, 0.7),
+	bow = shot("shoot_arrow", 1, 1),
+	greatbow = shot("shoot_greatbow", 1, 1),
+	crossbow = shot("shoot_crossbow", 1, 1),
+	skull = shot("shoot_spirit", 1, 1),
+}) :: { [string]: ShotSound }
+
+-- What a landing blow adds to the one shared hit sound, so a mace and an arrow don't land alike.
+Fx.HitLayer = table.freeze({
+	sword = "on_blade",
+	dagger = "on_blade",
+	axe = "on_blade",
+	greatsword = "on_blunt",
+	mace = "on_blunt",
+	warstaff = "on_blunt",
+	bow = "on_arrow",
+	greatbow = "on_arrow",
+	crossbow = "on_arrow",
+	wand = "on_magic",
+	staff = "on_magic",
+	skull = "on_magic",
+}) :: { [string]: string }
+
+Fx.HealColor = Color3.fromRGB(150, 235, 150)
+
 Fx.DamageColors = table.freeze({
 	normal = Color3.fromRGB(240, 232, 255),
 	heavy = Color3.fromRGB(255, 205, 90),
 	hurt = Color3.fromRGB(255, 85, 85),
+	crit = Color3.fromRGB(255, 160, 60),
+	quiet = Color3.fromRGB(205, 200, 215), -- companions and other players
 })
 
 -- Inside this distance from the world origin is the Mother Tree hub (ring river 248-278, Blockout HUB_R).

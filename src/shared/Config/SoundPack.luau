@@ -7,6 +7,7 @@
 local SoundPack = {}
 
 SoundPack.Atlases = table.freeze({
+	voices = 130770229296547, -- weapon types and abilities (tools/vfxkit/voices.py, 2026-12-23; not in build_atlas.py)
 	combat = 123457003516713,
 	loop = 93066552824006,
 	ui = 124178024495353,
@@ -16,7 +17,8 @@ SoundPack.Atlases = table.freeze({
 })
 
 SoundPack.Loops = table.freeze({
-	music_forest = 134471873732738, -- music_enchanted_forest_loop (88.9 s, v3: calm harp, celesta + flute melody, subtle drums)
+	music_forest = 83650902291532, -- medieval, E dorian (174 s; tools/music/soundtracks.py; before 2026-12-23: 134471873732738)
+	music_hub = 81062851103570, -- medieval, A mixolydian, walking pulse (149 s)
 	amb_forest = 86405332217908, -- amb_forest_night_loop (60 s)
 	amb_lake = 115035783856316, -- amb_lake_loop (60 s)
 	amb_hub = 89828787237933, -- amb_mother_tree_hub_loop (60 s)
@@ -25,6 +27,134 @@ SoundPack.Loops = table.freeze({
 export type Clip = { atlas: string, start: number, length: number }
 
 SoundPack.Clips = table.freeze({
+	v_axe_1 = table.freeze({ atlas = "voices", start = 0.0, length = 0.9737 }),
+	v_axe_2 = table.freeze({ atlas = "voices", start = 1.2237, length = 0.9354 }),
+	v_axe_3 = table.freeze({ atlas = "voices", start = 2.4091, length = 0.9791 }),
+	v_beam = table.freeze({ atlas = "voices", start = 3.6382, length = 2.6695 }),
+	v_blink = table.freeze({ atlas = "voices", start = 6.5577, length = 0.838 }),
+	v_bough = table.freeze({ atlas = "voices", start = 7.6458, length = 2.6366 }),
+	v_bow_1 = table.freeze({ atlas = "voices", start = 10.5323, length = 0.492 }),
+	v_bow_2 = table.freeze({ atlas = "voices", start = 11.2743, length = 0.4547 }),
+	v_bow_3 = table.freeze({ atlas = "voices", start = 11.979, length = 0.501 }),
+	v_bow_4 = table.freeze({ atlas = "voices", start = 12.7299, length = 0.4477 }),
+	v_burst_cast = table.freeze({ atlas = "voices", start = 13.4276, length = 2.0756 }),
+	v_burst_land = table.freeze({ atlas = "voices", start = 15.7533, length = 1.6262 }),
+	v_crit_1 = table.freeze({ atlas = "voices", start = 17.6295, length = 1.3798 }),
+	v_crit_2 = table.freeze({ atlas = "voices", start = 19.2592, length = 1.342 }),
+	v_crossbow_1 = table.freeze({ atlas = "voices", start = 20.8512, length = 0.4846 }),
+	v_crossbow_2 = table.freeze({ atlas = "voices", start = 21.5859, length = 0.436 }),
+	v_crossbow_3 = table.freeze({ atlas = "voices", start = 22.2719, length = 0.4302 }),
+	v_crossbow_4 = table.freeze({ atlas = "voices", start = 22.9521, length = 0.4627 }),
+	v_dagger_1 = table.freeze({ atlas = "voices", start = 23.6648, length = 0.4709 }),
+	v_dagger_2 = table.freeze({ atlas = "voices", start = 24.3857, length = 0.488 }),
+	v_dagger_3 = table.freeze({ atlas = "voices", start = 25.1237, length = 0.518 }),
+	v_dawn = table.freeze({ atlas = "voices", start = 25.8917, length = 2.3002 }),
+	v_dew = table.freeze({ atlas = "voices", start = 28.4419, length = 2.356 }),
+	v_draw_1 = table.freeze({ atlas = "voices", start = 31.0479, length = 0.9948 }),
+	v_draw_2 = table.freeze({ atlas = "voices", start = 32.2927, length = 0.9512 }),
+	v_echo = table.freeze({ atlas = "voices", start = 33.4939, length = 2.1098 }),
+	v_finish_1 = table.freeze({ atlas = "voices", start = 35.8537, length = 1.0292 }),
+	v_finish_2 = table.freeze({ atlas = "voices", start = 37.1329, length = 0.9847 }),
+	v_finish_3 = table.freeze({ atlas = "voices", start = 38.3676, length = 0.9841 }),
+	v_great_1 = table.freeze({ atlas = "voices", start = 39.6018, length = 1.1738 }),
+	v_great_2 = table.freeze({ atlas = "voices", start = 41.0256, length = 1.2142 }),
+	v_great_3 = table.freeze({ atlas = "voices", start = 42.4898, length = 1.1257 }),
+	v_greatbow_1 = table.freeze({ atlas = "voices", start = 43.8655, length = 0.8804 }),
+	v_greatbow_2 = table.freeze({ atlas = "voices", start = 44.9959, length = 0.8886 }),
+	v_greatbow_3 = table.freeze({ atlas = "voices", start = 46.1345, length = 0.8439 }),
+	v_mace_1 = table.freeze({ atlas = "voices", start = 47.2284, length = 0.932 }),
+	v_mace_2 = table.freeze({ atlas = "voices", start = 48.4105, length = 0.9197 }),
+	v_mace_3 = table.freeze({ atlas = "voices", start = 49.5801, length = 0.9482 }),
+	v_moss_rally = table.freeze({ atlas = "voices", start = 50.7783, length = 2.1419 }),
+	v_on_arrow_1 = table.freeze({ atlas = "voices", start = 53.1702, length = 0.4655 }),
+	v_on_arrow_2 = table.freeze({ atlas = "voices", start = 53.8857, length = 0.4177 }),
+	v_on_arrow_3 = table.freeze({ atlas = "voices", start = 54.5534, length = 0.4257 }),
+	v_on_blade_1 = table.freeze({ atlas = "voices", start = 55.2291, length = 0.5098 }),
+	v_on_blade_2 = table.freeze({ atlas = "voices", start = 55.9888, length = 0.4743 }),
+	v_on_blade_3 = table.freeze({ atlas = "voices", start = 56.7132, length = 0.5138 }),
+	v_on_blunt_1 = table.freeze({ atlas = "voices", start = 57.477, length = 0.4741 }),
+	v_on_blunt_2 = table.freeze({ atlas = "voices", start = 58.2011, length = 0.471 }),
+	v_on_blunt_3 = table.freeze({ atlas = "voices", start = 58.9222, length = 0.4673 }),
+	v_on_magic_1 = table.freeze({ atlas = "voices", start = 59.6395, length = 0.9639 }),
+	v_on_magic_2 = table.freeze({ atlas = "voices", start = 60.8534, length = 1.0223 }),
+	v_on_magic_3 = table.freeze({ atlas = "voices", start = 62.1257, length = 1.0941 }),
+	v_orb_1 = table.freeze({ atlas = "voices", start = 63.4698, length = 1.1105 }),
+	v_orb_2 = table.freeze({ atlas = "voices", start = 64.8303, length = 1.1316 }),
+	v_orb_3 = table.freeze({ atlas = "voices", start = 66.2119, length = 1.2367 }),
+	v_pierce = table.freeze({ atlas = "voices", start = 67.6986, length = 0.9298 }),
+	v_rally = table.freeze({ atlas = "voices", start = 68.8785, length = 2.478 }),
+	v_rising = table.freeze({ atlas = "voices", start = 71.6065, length = 1.2061 }),
+	v_root_1 = table.freeze({ atlas = "voices", start = 73.0625, length = 0.9465 }),
+	v_root_2 = table.freeze({ atlas = "voices", start = 74.259, length = 0.9472 }),
+	v_root_3 = table.freeze({ atlas = "voices", start = 75.4562, length = 0.9462 }),
+	v_skull_1 = table.freeze({ atlas = "voices", start = 76.6524, length = 1.6183 }),
+	v_skull_2 = table.freeze({ atlas = "voices", start = 78.5207, length = 1.6231 }),
+	v_skull_3 = table.freeze({ atlas = "voices", start = 80.3938, length = 1.5869 }),
+	v_sky = table.freeze({ atlas = "voices", start = 82.2307, length = 1.7502 }),
+	v_slam_1 = table.freeze({ atlas = "voices", start = 84.2309, length = 1.6341 }),
+	v_slam_2 = table.freeze({ atlas = "voices", start = 86.115, length = 1.6295 }),
+	v_slam_3 = table.freeze({ atlas = "voices", start = 87.9945, length = 1.6374 }),
+	v_songarrow_1 = table.freeze({ atlas = "voices", start = 89.8819, length = 1.6078 }),
+	v_songarrow_2 = table.freeze({ atlas = "voices", start = 91.7397, length = 1.6433 }),
+	v_spin = table.freeze({ atlas = "voices", start = 93.633, length = 1.9034 }),
+	v_splash_1 = table.freeze({ atlas = "voices", start = 95.7863, length = 0.9648 }),
+	v_splash_2 = table.freeze({ atlas = "voices", start = 97.0011, length = 0.979 }),
+	v_splash_3 = table.freeze({ atlas = "voices", start = 98.2302, length = 0.9897 }),
+	v_spore = table.freeze({ atlas = "voices", start = 99.4698, length = 1.1145 }),
+	v_spore_burst = table.freeze({ atlas = "voices", start = 100.8343, length = 1.6075 }),
+	v_star_1 = table.freeze({ atlas = "voices", start = 102.6918, length = 1.1856 }),
+	v_star_2 = table.freeze({ atlas = "voices", start = 104.1274, length = 1.2809 }),
+	v_star_3 = table.freeze({ atlas = "voices", start = 105.6583, length = 1.3978 }),
+	v_sun = table.freeze({ atlas = "voices", start = 107.3061, length = 2.5384 }),
+	v_swarm = table.freeze({ atlas = "voices", start = 110.0945, length = 1.5858 }),
+	v_sword_1 = table.freeze({ atlas = "voices", start = 111.9304, length = 0.618 }),
+	v_sword_2 = table.freeze({ atlas = "voices", start = 112.7984, length = 0.721 }),
+	v_sword_3 = table.freeze({ atlas = "voices", start = 113.7694, length = 0.6902 }),
+	v_sword_4 = table.freeze({ atlas = "voices", start = 114.7097, length = 0.7329 }),
+	v_t_ember_1 = table.freeze({ atlas = "voices", start = 115.6925, length = 0.66 }),
+	v_t_ember_2 = table.freeze({ atlas = "voices", start = 116.6025, length = 0.7173 }),
+	v_t_ember_3 = table.freeze({ atlas = "voices", start = 117.5698, length = 0.681 }),
+	v_t_ember_4 = table.freeze({ atlas = "voices", start = 118.5008, length = 0.7079 }),
+	v_t_feather_1 = table.freeze({ atlas = "voices", start = 119.4587, length = 0.554 }),
+	v_t_feather_2 = table.freeze({ atlas = "voices", start = 120.2628, length = 0.5613 }),
+	v_t_feather_3 = table.freeze({ atlas = "voices", start = 121.0741, length = 0.5567 }),
+	v_t_feather_4 = table.freeze({ atlas = "voices", start = 121.8808, length = 0.5478 }),
+	v_t_leaf_1 = table.freeze({ atlas = "voices", start = 122.6786, length = 0.6115 }),
+	v_t_leaf_2 = table.freeze({ atlas = "voices", start = 123.5402, length = 0.6794 }),
+	v_t_leaf_3 = table.freeze({ atlas = "voices", start = 124.4696, length = 0.6506 }),
+	v_t_leaf_4 = table.freeze({ atlas = "voices", start = 125.3702, length = 0.6638 }),
+	v_t_light_1 = table.freeze({ atlas = "voices", start = 126.2841, length = 1.0895 }),
+	v_t_light_2 = table.freeze({ atlas = "voices", start = 127.6235, length = 1.1173 }),
+	v_t_light_3 = table.freeze({ atlas = "voices", start = 128.9908, length = 1.1822 }),
+	v_t_light_4 = table.freeze({ atlas = "voices", start = 130.4229, length = 1.1844 }),
+	v_t_moon_1 = table.freeze({ atlas = "voices", start = 131.8573, length = 1.6035 }),
+	v_t_moon_2 = table.freeze({ atlas = "voices", start = 133.7109, length = 1.7205 }),
+	v_t_moon_3 = table.freeze({ atlas = "voices", start = 135.6813, length = 1.9847 }),
+	v_t_moon_4 = table.freeze({ atlas = "voices", start = 137.916, length = 1.8368 }),
+	v_t_petal_1 = table.freeze({ atlas = "voices", start = 140.0028, length = 1.0255 }),
+	v_t_petal_2 = table.freeze({ atlas = "voices", start = 141.2783, length = 1.0791 }),
+	v_t_petal_3 = table.freeze({ atlas = "voices", start = 142.6074, length = 0.9879 }),
+	v_t_petal_4 = table.freeze({ atlas = "voices", start = 143.8453, length = 1.0285 }),
+	v_t_spore_1 = table.freeze({ atlas = "voices", start = 145.1238, length = 0.5343 }),
+	v_t_spore_2 = table.freeze({ atlas = "voices", start = 145.9081, length = 0.5594 }),
+	v_t_spore_3 = table.freeze({ atlas = "voices", start = 146.7175, length = 0.5466 }),
+	v_t_spore_4 = table.freeze({ atlas = "voices", start = 147.5141, length = 0.542 }),
+	v_t_stone_1 = table.freeze({ atlas = "voices", start = 148.3061, length = 0.6872 }),
+	v_t_stone_2 = table.freeze({ atlas = "voices", start = 149.2434, length = 0.6388 }),
+	v_t_stone_3 = table.freeze({ atlas = "voices", start = 150.1321, length = 0.6496 }),
+	v_t_stone_4 = table.freeze({ atlas = "voices", start = 151.0317, length = 0.6682 }),
+	v_toll = table.freeze({ atlas = "voices", start = 151.9499, length = 3.4567 }),
+	v_volley = table.freeze({ atlas = "voices", start = 155.6566, length = 0.8589 }),
+	v_vortex = table.freeze({ atlas = "voices", start = 156.7655, length = 2.7714 }),
+	v_wand_1 = table.freeze({ atlas = "voices", start = 159.7869, length = 1.0013 }),
+	v_wand_2 = table.freeze({ atlas = "voices", start = 161.0382, length = 0.9972 }),
+	v_wand_3 = table.freeze({ atlas = "voices", start = 162.2855, length = 0.9603 }),
+	v_wand_4 = table.freeze({ atlas = "voices", start = 163.4957, length = 0.9017 }),
+	v_warstaff_1 = table.freeze({ atlas = "voices", start = 164.6475, length = 0.602 }),
+	v_warstaff_2 = table.freeze({ atlas = "voices", start = 165.4995, length = 0.6257 }),
+	v_warstaff_3 = table.freeze({ atlas = "voices", start = 166.3752, length = 0.6255 }),
+	v_zap_1 = table.freeze({ atlas = "voices", start = 167.2507, length = 0.4648 }),
+	v_zap_2 = table.freeze({ atlas = "voices", start = 167.9654, length = 0.4454 }),
 	dash_1 = table.freeze({ atlas = "move", start = 0.0, length = 0.715 }),
 	dash_2 = table.freeze({ atlas = "move", start = 1.015, length = 0.716 }),
 	dash_3 = table.freeze({ atlas = "move", start = 2.031, length = 0.712 }),
@@ -134,30 +264,69 @@ end
 local P = { 0.97, 1.03 }
 
 SoundPack.Keys = table.freeze({
-	-- weapons (shoot / cast sounds are per weapon and ability)
+	-- a voice per weapon type and per ability, each built from its own material (tools/vfxkit/voices.py)
+	swing = k({ "v_sword_1", "v_sword_2", "v_sword_3", "v_sword_4" }, 0.8, P, "swing"),
+	swing_dagger = k({ "v_dagger_1", "v_dagger_2", "v_dagger_3" }, 0.85, P, "swing"),
+	swing_axe = k({ "v_axe_1", "v_axe_2", "v_axe_3" }, 0.8, P, "swing"),
+	swing_mace = k({ "v_mace_1", "v_mace_2", "v_mace_3" }, 0.8, P, "swing"),
+	swing_great = k({ "v_great_1", "v_great_2", "v_great_3" }, 0.85, P, "swing"),
+	swing_warstaff = k({ "v_warstaff_1", "v_warstaff_2", "v_warstaff_3" }, 0.8, P, "swing"),
+	swing_finish = k({ "v_finish_1", "v_finish_2", "v_finish_3" }, 0.7, P, "swing"),
+	ground_slam = k({ "v_slam_1", "v_slam_2", "v_slam_3" }, 0.8, P, "arcane"),
+	shoot_bolt = k({ "v_wand_1", "v_wand_2", "v_wand_3", "v_wand_4" }, 0.8, P, "shoot_bolt"),
+	shoot_orb = k({ "v_orb_1", "v_orb_2", "v_orb_3" }, 0.8, P, "shoot_bolt"),
+	orb_splash = k({ "v_splash_1", "v_splash_2", "v_splash_3" }, 0.7, P, "arcane"),
+	bow_draw = k({ "v_draw_1", "v_draw_2" }, 0.6, P),
+	shoot_arrow = k({ "v_bow_1", "v_bow_2", "v_bow_3", "v_bow_4" }, 0.85, P, "shoot_arrow"),
+	shoot_greatbow = k({ "v_greatbow_1", "v_greatbow_2", "v_greatbow_3" }, 0.9, P, "shoot_pierce"),
+	shoot_crossbow = k(
+		{ "v_crossbow_1", "v_crossbow_2", "v_crossbow_3", "v_crossbow_4" },
+		0.85,
+		P,
+		"shoot_arrow"
+	),
+	shoot_pierce = k({ "v_pierce" }, 0.9, P, "shoot_pierce"),
+	shoot_spirit = k({ "v_skull_1", "v_skull_2", "v_skull_3" }, 0.8, P, "shoot_spirit"),
+	wisp_zap = k({ "v_zap_1", "v_zap_2" }, 0.5, P, "shoot_spirit"),
+	spirit = k({ "v_rally" }, 0.8, nil, "spirit"),
+	moss_rally = k({ "v_moss_rally" }, 0.8, nil, "spirit"),
+	rising_slash = k({ "v_rising" }, 0.9, P, "swing"),
+	sig_spin = k({ "v_spin" }, 0.85, nil, "swing"),
+	sig_blink = k({ "v_blink" }, 0.85, P, "swing"),
+	root_burst = k({ "v_root_1", "v_root_2", "v_root_3" }, 0.75, P, "arcane"),
+	sig_toll = k({ "v_toll" }, 0.8, nil, "arcane"),
+	sig_dawn = k({ "v_dawn" }, 0.8, nil, "spirit"),
+	sig_bough = k({ "v_bough" }, 0.9, nil, "arcane"),
+	cast_burst = k({ "v_burst_cast" }, 0.8, nil, "cast_burst"),
+	arcane = k({ "v_burst_land" }, 0.85, P, "arcane"),
+	sig_dew = k({ "v_dew" }, 0.8, P, "cast_burst"),
+	sig_spore = k({ "v_spore" }, 0.75, P, "cast_burst"),
+	sig_spore_burst = k({ "v_spore_burst" }, 0.85, P, "arcane"),
+	sig_vortex = k({ "v_vortex" }, 0.8, nil, "cast_burst"),
+	sig_beam = k({ "v_beam" }, 0.75, nil, "cast_burst"),
+	star_land = k({ "v_star_1", "v_star_2", "v_star_3" }, 0.65, P, "arcane"),
+	sig_sun = k({ "v_sun" }, 0.85, nil, "cast_burst"),
+	sig_note = k({ "v_songarrow_1", "v_songarrow_2" }, 0.85, P, "shoot_arrow"),
+	sig_volley = k({ "v_volley" }, 0.85, P, "shoot_arrow"),
+	sig_swarm = k({ "v_swarm" }, 0.8, nil, "shoot_arrow"),
+	sig_echo = k({ "v_echo" }, 0.8, nil, "spirit"),
+	sky_strike = k({ "v_sky" }, 0.8, P, "arcane"),
+	crit = k({ "v_crit_1", "v_crit_2" }, 0.6, P),
+	-- quiet layers: what the weapon is made of (over its own voice) and what struck (over the shared hit)
+	touch_leaf = k({ "v_t_leaf_1", "v_t_leaf_2", "v_t_leaf_3", "v_t_leaf_4" }, 0.5, P),
+	touch_petal = k({ "v_t_petal_1", "v_t_petal_2", "v_t_petal_3", "v_t_petal_4" }, 0.5, P),
+	touch_ember = k({ "v_t_ember_1", "v_t_ember_2", "v_t_ember_3", "v_t_ember_4" }, 0.5, P),
+	touch_stone = k({ "v_t_stone_1", "v_t_stone_2", "v_t_stone_3", "v_t_stone_4" }, 0.5, P),
+	touch_light = k({ "v_t_light_1", "v_t_light_2", "v_t_light_3", "v_t_light_4" }, 0.5, P),
+	touch_moon = k({ "v_t_moon_1", "v_t_moon_2", "v_t_moon_3", "v_t_moon_4" }, 0.5, P),
+	touch_spore = k({ "v_t_spore_1", "v_t_spore_2", "v_t_spore_3", "v_t_spore_4" }, 0.5, P),
+	touch_feather = k({ "v_t_feather_1", "v_t_feather_2", "v_t_feather_3", "v_t_feather_4" }, 0.5, P),
+	on_blade = k({ "v_on_blade_1", "v_on_blade_2", "v_on_blade_3" }, 0.6, P),
+	on_blunt = k({ "v_on_blunt_1", "v_on_blunt_2", "v_on_blunt_3" }, 0.75, P),
+	on_arrow = k({ "v_on_arrow_1", "v_on_arrow_2", "v_on_arrow_3" }, 0.65, P),
+	on_magic = k({ "v_on_magic_1", "v_on_magic_2", "v_on_magic_3" }, 0.6, P),
 	dash = k({ "dash_1", "dash_2", "dash_3" }, 0.45, P, "swing"),
-	swing = k({ "sword_slash_1", "sword_slash_2", "sword_slash_3" }, 0.55, P, "swing"),
-	rising_slash = k({ "sword_rising_slash" }, 0.7, P, "swing"),
-	shoot_bolt = k(
-		{ "staff_arcane_bolt_1", "staff_arcane_bolt_2", "staff_arcane_bolt_3" },
-		0.5,
-		P,
-		"shoot_bolt"
-	),
-	cast_burst = k({ "staff_arcane_burst_cast" }, 0.6, nil, "cast_burst"),
-	arcane = k({ "staff_arcane_burst_land" }, 0.7, P, "arcane"),
-	bow_draw = k({ "bow_draw" }, 0.35, P),
-	shoot_arrow = k({ "bow_arrow_1", "bow_arrow_2", "bow_arrow_3" }, 0.55, P, "shoot_arrow"),
-	shoot_pierce = k({ "bow_pinning_shot" }, 0.65, P, "shoot_pierce"),
 	pinned = k({ "bow_pinned_root" }, 0.5, P),
-	shoot_spirit = k(
-		{ "summoner_skull_mark_1", "summoner_skull_mark_2", "summoner_skull_mark_3" },
-		0.55,
-		P,
-		"shoot_spirit"
-	),
-	wisp_zap = k({ "summoner_wisp_zap_1", "summoner_wisp_zap_2" }, 0.35, P, "shoot_spirit"),
-	spirit = k({ "summoner_rally" }, 0.7, nil, "spirit"),
 	-- one consistent hit for every weapon and ability (dan 2026-12-20)
 	hit = k({ "hit_1", "hit_2", "hit_3" }, 0.6, P, "hit"),
 	hit_heavy = k({ "hit_heavy" }, 0.7, P, "hit_heavy"),
@@ -228,24 +397,40 @@ SoundPack.Creatures = table.freeze({
 	ef_golden_barn_owl = {
 		attacks = { ["Talon Dive"] = "owl_talon_dive" },
 	},
+	ef_foxcat = {
+		attacks = { ["Agile Jump"] = "rabbit_pounce", ["Claw Swipe"] = "deer_antler_jab" },
+	},
+	ef_mutated_tail_squirrel = {
+		attacks = { ["Branch Swipe"] = "rabbit_kick", Nip = "deer_antler_jab" },
+	},
+	ef_prancy = {
+		attacks = { Slipstream = "rabbit_pounce", ["Hoof Flick"] = "rabbit_kick" },
+	},
 } :: { [string]: Voice })
 
 SoundPack.CreatureVolume = 0.55
 
--- Music and ambience (client Controllers/Ambience). Biome sounds play only inside their biome (dan 2026-12-20):
--- the hub and anywhere outside a biome is quiet. Biome area matches tools/worldgen/Blockout (ring + wedge).
-SoundPack.MusicVolume = 0.22
+-- Music and ambience (client Controllers/Ambience). Biome sounds play only inside their biome (dan 2026-12-20);
+-- the tree hub has its own theme (dan 2026-12-23), anywhere else is quiet. Biome area matches tools/worldgen/Blockout (ring + wedge).
+SoundPack.MusicVolume = 0.12 -- as loud in the game as the first theme was at 0.22
 SoundPack.AmbienceVolume = 0.12 -- the wind bed was far too loud at 0.35
 SoundPack.Biomes = table.freeze({
+	TreeHub = table.freeze({
+		minR = 0,
+		maxR = 278, -- up to the ring river, all the way round
+		halfAngle = 180,
+		music = "music_hub",
+		beds = table.freeze({}),
+	}),
 	EnchantedForest = table.freeze({
 		minR = 278, -- outer edge of the ring river (safe-zone border)
-		maxR = 1500,
+		maxR = 1070,
 		halfAngle = 45, -- degrees either side of +X
 		music = "music_forest",
 		beds = table.freeze({ "amb_forest", "amb_lake" }),
 	}),
 })
-SoundPack.LakeCenter = Vector3.new(730.6, 0, 295.2) -- worldgen LAKE = polar(788, 22)
-SoundPack.LakeRadius = 260
+SoundPack.LakeCenter = Vector3.new(654.9, 0, 11.4) -- worldgen EnchantedForest LAKE = polar(655, 1)
+SoundPack.LakeRadius = 165
 
 return SoundPack

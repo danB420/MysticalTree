@@ -2,6 +2,10 @@
 -- Mystical Tree client entry point. The ONLY LocalScript.
 -- Client code is presentation and input only; the server decides outcomes.
 
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Features = require(ReplicatedStorage:WaitForChild("Shared").Config.Features)
+
 type Controller = {
 	init: (() -> ())?,
 	start: (() -> ())?,
@@ -9,7 +13,7 @@ type Controller = {
 
 local loaded: { [string]: Controller } = {}
 for _, child in script.Controllers:GetChildren() do
-	if child:IsA("ModuleScript") then
+	if child:IsA("ModuleScript") and Features.runs(child.Name) then
 		loaded[child.Name] = (require :: any)(child)
 	end
 end

@@ -1,7 +1,8 @@
 --!strict
 -- Soul Strands (client side): strand sway, seeds hanging on the strands, the attach picker, F to hatch,
 -- crack mode (LMB presses, count by rarity) and the reveal screen. Presentation only: the server owns
--- attach, timers, the crack count and every stat roll. Strand geometry is PLACEHOLDER (Mother Tree later).
+-- attach, timers, the crack count and every stat roll. Strands are models "Strand1".."Strand5" (attribute Slot)
+-- with a part "Tip" in HomeTreeHub.SoulStrands; they may hang anywhere and may arrive late or be rebuilt.
 
 local Debris = game:GetService("Debris")
 local Players = game:GetService("Players")
@@ -13,11 +14,16 @@ local TweenService = game:GetService("TweenService")
 local Shared = ReplicatedStorage.Shared
 local Net = require(Shared.Net.Net)
 local SeedConfig = require(Shared.Config.SoulSeeds)
+local SeedGrowth = require(Shared.Logic.SeedGrowth)
 local Input = require(script.Parent.Input)
 local State = require(script.Parent.State)
 local Menus = require(script.Parent.Menus)
 local CombatClient = require(script.Parent.CombatClient)
+local CreatureView = require(script.Parent.CreatureView)
+local UiKit = require(script.Parent.UiKit)
+local UiScale = require(script.Parent.UiScale)
 local Fx = require(script.Parent.Fx)
+local SeedPointer = require(script.Parent.SeedPointer)
 local SoundPack = require(Shared.Config.SoundPack)
 
 local player = Players.LocalPlayer :: Player
@@ -25,7 +31,6 @@ local player = Players.LocalPlayer :: Player
 local Hatchery = {}
 
 local GLOW = Color3.fromRGB(170, 130, 255)
-local POD_HEIGHT = 2.6
 local SFX = {
 	crack = { "rbxassetid://9113959343", "rbxassetid://9113959332", "rbxassetid://9113959071" },
 	burst = "rbxassetid://72362587639567",
@@ -40,12 +45,7 @@ local STAT_LABEL: { [string]: string } = {
 	Defense = "Defense",
 	Income = "Income",
 }
-local MUTATION_TINT: { [string]: Color3 } = {
-	Fire = Color3.fromRGB(255, 140, 90),
-	Ice = Color3.fromRGB(150, 210, 255),
-	Poison = Color3.fromRGB(150, 255, 120),
-	Electric = Color3.fromRGB(255, 240, 120),
-}
+local MUTATION_TINT = CreatureView.MutationTint
 
 type Strand = {
 	index: number,
@@ -54,6 +54,8 @@ type Strand = {
 	tip: BasePart,
 	phase: number,
 	orb: BasePart?,
+	height: number, -- of the seed as drawn now; follows its growth
+	punch: number, -- a short swell when it is hit, 0 = none
 	light: PointLight?,
 	cracks: { Part },
 	board: BillboardGui?,
@@ -103,16 +105,18 @@ local function ensureOrb(st: Strand): BasePart
 	if orb then
 		return orb
 	end
-	local o = Menus.makeSeedPod(POD_HEIGHT)
+	local o = Menus.makeSeedPod(1)
 	o.Name = "SoulSeedOrb"
 	o:SetAttribute("BaseSize", o.Size)
 	o.Parent = workspace
 	local light = Instance.new("PointLight")
 	light.Color = GLOW
-	light.Range = 10
+	light.Range = 12
 	light.Brightness = 0.4
 	light.Parent = o
 	st.orb = o
+	st.height = 0.4 -- it swells up when it is hung
+	st.punch = 0
 	st.light = light
 	return o
 end
@@ -145,10 +149,11 @@ local function ensureBoard(st: Strand): TextLabel
 	local t = Instance.new("TextLabel")
 	t.BackgroundTransparency = 1
 	t.Size = UDim2.fromScale(1, 1)
-	t.Font = Enum.Font.GothamBold
-	t.TextSize = 15
-	t.TextColor3 = Color3.fromRGB(230, 220, 255)
-	t.TextStrokeTransparency = 0.4
+	t.Font = UiKit.Font.body
+	t.TextSize = 16
+	t.TextColor3 = UiKit.Color.parchment
+	t.TextStrokeColor3 = UiKit.Color.ink
+	t.TextStrokeTransparency = 0.25
 	t.Parent = b
 	st.board = b
 	st.text = t
@@ -168,7 +173,7 @@ local function addCrackLine(st: Strand)
 	line.CastShadow = false
 	line.Material = Enum.Material.SmoothPlastic
 	line.Color = Color3.fromRGB(235, 215, 255)
-	line.Size = Vector3.new(0.08, 0.9 + math.random() * 0.6, 0.08)
+	line.Size = Vector3.new(0.1, 1.4 + math.random(), 0.1)
 	-- remember an offset on the surface; positioned every frame with the orb
 	local yaw = math.random() * math.pi * 2
 	local tilt = (math.random() - 0.5) * 1.2
@@ -182,6 +187,9 @@ local function render(dt: number)
 	local now = os.clock()
 	local data = slots()
 	for i, st in strands do
+		if not st.tip.Parent or not st.model.Parent then
+			continue -- streamed out or being rebuilt: bindStrands picks up the new one
+		end
 		-- sway around the anchor where the strand hangs from the root
 		local sw = math.sin(now * 0.9 + st.phase) * 0.05
 		local sw2 = math.cos(now * 0.7 + st.phase * 1.3) * 0.035
@@ -195,7 +203,12 @@ local function render(dt: number)
 		if type(slot) == "table" then
 			local orb = ensureOrb(st)
 			local pulse = if slot.done then 0.5 + 0.5 * math.sin(now * 3) else 0.5 + 0.5 * math.sin(now * 1.2)
-			local hang = st.tip.CFrame * CFrame.new(0, -POD_HEIGHT / 2 - 0.2, 0)
+			local share = SeedGrowth.share(slot, now - (State.current._at or now))
+			st.height += (SeedGrowth.height(share) - st.height) * (1 - math.exp(-6 * dt))
+			st.punch *= math.exp(-12 * dt)
+			local height = st.height * (1 + st.punch + if slot.done then 0.03 * pulse else 0)
+			orb.Size = (orb:GetAttribute("BaseSize") :: Vector3) * height
+			local hang = st.tip.CFrame * CFrame.new(0, -height / 2 - 0.2, 0)
 			local jitter = if cracking
 				then CFrame.Angles((math.random() - 0.5) * 0.12, 0, (math.random() - 0.5) * 0.12)
 				else CFrame.identity
@@ -216,11 +229,11 @@ local function render(dt: number)
 				text.Text = ""
 			elseif slot.done then
 				text.Text = "Ready to hatch"
-				text.TextColor3 = Color3.fromRGB(255, 225, 140)
+				text.TextColor3 = UiKit.Color.gold
 			else
 				local left = math.max(0, (tonumber(slot.left) or 0) - (now - (State.current._at or now)))
 				text.Text = `Hatching  {Menus.fmtTime(left)}`
-				text.TextColor3 = Color3.fromRGB(220, 210, 255)
+				text.TextColor3 = UiKit.Color.parchment
 			end
 		else
 			clearOrb(st)
@@ -229,30 +242,63 @@ local function render(dt: number)
 			end
 		end
 	end
-	local _ = dt
 end
 
 -- Attach picker -------------------------------------------------------------------------------------------
 
 local function openPicker(index: number)
-	Menus.openCustom(`Soul Strand {index}: choose a seed`, function(body)
+	Menus.openCustom("Hang a Soul Seed", function(body)
 		local list = availableSeeds()
 		if #list == 0 then
-			Menus.label(body, "No Soul Seeds. Claim one from a defeated creature first.", 15)
+			UiKit.text(body, "No Soul Seeds. Defeated creatures leave them behind.", { size = 15 })
 			return
 		end
+		UiKit.text(body, "The strand warms it until it is ready to hatch.", {
+			size = 14,
+			color = UiKit.Color.dim,
+		})
+		-- one row per species and place; attaching takes one of them
+		local rows: { [string]: { first: any, count: number } } = {}
+		local keys: { string } = {}
 		for _, s in list do
-			Menus.rowWithButton(
-				body,
-				`Soul Seed: {Menus.speciesName(s.speciesId)}   ({if s.where == "vault" then "vault" else "bag"})`,
-				nil,
-				"Attach",
-				function()
-					Net.fire("HomeAction", "attach", `{s.id}|{index}`)
-					Fx.sound("hatch_attach")
-					Menus.close()
-				end
-			)
+			local key = `{s.where}|{s.speciesId}`
+			local r = rows[key]
+			if r then
+				r.count += 1
+			else
+				rows[key] = { first = s, count = 1 }
+				table.insert(keys, key)
+			end
+		end
+		for i, key in keys do
+			local r = rows[key]
+			local s = r.first
+			local f = UiKit.panel(body, UDim2.new(1, -10, 0, UiKit.tap(60, 68)))
+			f.LayoutOrder = i
+			UiKit.icon(f, "seed", 44).Position = UDim2.fromOffset(10, 8)
+			local name = UiKit.text(f, `{Menus.speciesName(s.speciesId)} Seed`, {
+				size = 16,
+				bold = true,
+				wrap = false,
+			})
+			name.Position = UDim2.fromOffset(64, 9)
+			name.Size = UDim2.new(1, -210, 0, 22)
+			local place = if s.where == "vault" then "In the vault" else "Carried with you"
+			local sub = UiKit.text(f, if r.count > 1 then `{place}, {r.count} of them` else place, {
+				size = 13,
+				color = UiKit.Color.dim,
+				wrap = false,
+			})
+			sub.Position = UDim2.fromOffset(64, 32)
+			sub.Size = UDim2.new(1, -210, 0, 18)
+			local b = UiKit.button(f, "Hang it", function()
+				Net.fire("HomeAction", "attach", `{s.id}|{index}`)
+				Fx.sound("hatch_attach")
+				Menus.close()
+			end, "confirm")
+			b.AnchorPoint = Vector2.new(1, 0.5)
+			b.Position = UDim2.new(1, -12, 0.5, 0)
+			b.Size = UDim2.fromOffset(120, UiKit.tap(40))
 		end
 	end)
 end
@@ -266,6 +312,9 @@ local function interact(pos: Vector3): (string?, (() -> ())?, number?, string?)
 	local best: Strand? = nil
 	local bestD = SeedConfig.StrandReachStuds
 	for _, st in strands do
+		if not st.tip.Parent then
+			continue
+		end
 		local p = st.tip.Position
 		local d = Vector3.new(p.X - pos.X, 0, p.Z - pos.Z).Magnitude
 		if d <= bestD then
@@ -299,7 +348,8 @@ end
 
 -- Crack mode ------------------------------------------------------------------------------------------------
 
-local prompt: TextLabel
+local prompt: Frame
+local promptText: TextLabel
 
 local function showPrompt(on: boolean)
 	prompt.Visible = on
@@ -312,7 +362,11 @@ local function updatePrompt()
 		return
 	end
 	-- no count or progress: the number of presses would give the rarity away before the reveal
-	prompt.Text = if c.count == 0 then "Click to crack the seed!" else "Keep clicking!"
+	local tap = game:GetService("UserInputService").PreferredInput == Enum.PreferredInput.Touch
+	promptText.Text = if c.count > 0
+		then "It's breaking open... again!"
+		elseif tap then "Tap to crack the seed!"
+		else "Click to crack the seed!"
 end
 
 local function onCrackPress()
@@ -338,9 +392,7 @@ local function crackFx(st: Strand, count: number)
 	end
 	local orb = st.orb
 	if orb then
-		local sz = (orb:GetAttribute("BaseSize") :: Vector3?) or orb.Size
-		orb.Size = sz * 1.12
-		TweenService:Create(orb, TweenInfo.new(0.18, Enum.EasingStyle.Back), { Size = sz }):Play()
+		st.punch = 0.14
 		local spark = Instance.new("ParticleEmitter")
 		spark.Color = ColorSequence.new(GLOW)
 		spark.LightEmission = 0.4
@@ -395,99 +447,20 @@ end
 -- Reveal screen ---------------------------------------------------------------------------------------------
 
 local function qualityColor(q: number): Color3
-	if q < 0.5 then
-		return Color3.fromRGB(255, 120, 110):Lerp(Color3.fromRGB(255, 220, 120), q * 2)
-	end
-	return Color3.fromRGB(255, 220, 120):Lerp(Color3.fromRGB(120, 255, 160), (q - 0.5) * 2)
+	local low, mid, high =
+		Color3.fromRGB(226, 122, 104), Color3.fromRGB(236, 200, 116), Color3.fromRGB(150, 214, 128)
+	return if q < 0.5 then low:Lerp(mid, q * 2) else mid:Lerp(high, (q - 0.5) * 2)
 end
 
 local function fmtStat(name: string, v: number): string
 	if name == "AttackSpeed" then
-		return string.format("%.2f /s", v)
+		return string.format("%.2f a second", v)
 	elseif name == "MovementSpeed" then
 		return string.format("%.1f", v)
 	elseif name == "Income" then
-		return string.format("%.2f g/min", v)
+		return string.format("%.1f a minute", v)
 	end
-	return tostring(math.floor(v + 0.5))
-end
-
-local function tintModel(model: Instance, tint: Color3)
-	for _, d in model:GetDescendants() do
-		if d:IsA("SurfaceAppearance") then
-			(d :: any).Color = tint
-		elseif d:IsA("BasePart") and not d:FindFirstChildOfClass("SurfaceAppearance") then
-			d.Color = d.Color:Lerp(tint, 0.5)
-		end
-	end
-end
-
-local function buildViewport(parent: Frame, modelName: string?, mutation: string?)
-	local vp = Instance.new("ViewportFrame")
-	vp.BackgroundTransparency = 1
-	vp.Size = UDim2.fromScale(1, 1)
-	vp.Ambient = Color3.fromRGB(170, 160, 200)
-	vp.LightColor = Color3.fromRGB(255, 245, 255)
-	vp.LightDirection = Vector3.new(-1, -1, -1)
-	vp.Parent = parent
-	local folder = ReplicatedStorage:FindFirstChild("CreatureDisplays")
-	local src = folder and modelName and folder:FindFirstChild(modelName)
-	if not (src and src:IsA("Model")) then
-		local t = Instance.new("TextLabel")
-		t.BackgroundTransparency = 1
-		t.Size = UDim2.fromScale(1, 1)
-		t.Text = "?"
-		t.TextSize = 80
-		t.Font = Enum.Font.GothamBold
-		t.TextColor3 = GLOW
-		t.Parent = parent
-		return
-	end
-	local world = Instance.new("WorldModel")
-	world.Parent = vp
-	local m = src:Clone()
-	if mutation and MUTATION_TINT[mutation] then
-		tintModel(m, MUTATION_TINT[mutation])
-	end
-	m:PivotTo(CFrame.new())
-	m.Parent = world
-	local cf, size = m:GetBoundingBox()
-	local radius = size.Magnitude / 2
-	local cam = Instance.new("Camera")
-	cam.FieldOfView = 40
-	cam.Parent = vp
-	vp.CurrentCamera = cam
-	local center = cf.Position
-	local dist = radius / math.tan(math.rad(cam.FieldOfView / 2)) * 1.05
-	local start = os.clock()
-	local conn: RBXScriptConnection
-	conn = RunService.RenderStepped:Connect(function()
-		if not vp.Parent then
-			conn:Disconnect()
-			return
-		end
-		local a = (os.clock() - start) * 0.6 + math.pi * 0.25
-		cam.CFrame =
-			CFrame.lookAt(center + Vector3.new(math.cos(a) * dist, radius * 0.35, math.sin(a) * dist), center)
-	end)
-end
-
-local function corner(p: Instance, r: number)
-	local c = Instance.new("UICorner")
-	c.CornerRadius = UDim.new(0, r)
-	c.Parent = p
-end
-
-local function text(parent: Instance, s: string, size: number, color: Color3, bold: boolean?): TextLabel
-	local t = Instance.new("TextLabel")
-	t.BackgroundTransparency = 1
-	t.Text = s
-	t.TextSize = size
-	t.TextColor3 = color
-	t.Font = if bold then Enum.Font.GothamBold else Enum.Font.Gotham
-	t.Size = UDim2.new(1, 0, 0, size + 6)
-	t.Parent = parent
-	return t
+	return UiKit.number(v)
 end
 
 local function reveal(ev: any)
@@ -496,20 +469,39 @@ local function reveal(ev: any)
 	local rc = Menus.RARITY_COLOR[tier] or GLOW
 	local tierIndex = table.find(Menus.TIERS, tier) or 1
 
+	-- Phones: a smaller creature and a lower card, with room round both (dan 2026-12-24: "looks like it's zoomed
+	-- in"). Any other view that is too low for the card shrinks both.
+	local compact = UiScale.compact()
+	local art = if compact then 300 else 420
+	local cardSize = Vector2.new(if compact then 420 else 440, if compact then 412 else 566)
+	if ev.mutation and compact then
+		cardSize += Vector2.new(0, 30)
+	end
+	local fit = math.min(1, (gui.AbsoluteSize.Y / math.max(UiScale.get(), 0.01) - 40) / cardSize.Y)
+	local creatureX, cardX = if compact then 0.27 else 0.32, if compact then 0.49 else 0.58
+
 	local root = Instance.new("Frame")
 	root.Name = "Reveal"
 	root.Size = UDim2.fromScale(1, 1)
-	root.BackgroundColor3 = Color3.fromRGB(6, 4, 14)
 	root.BackgroundTransparency = 1
 	root.ZIndex = 50
 	root.Active = true
 	root.Parent = gui
-	TweenService:Create(root, TweenInfo.new(0.35), { BackgroundTransparency = 0.22 }):Play()
+	local night = Instance.new("Frame") -- wider than the safe area: the strips beside a phone's notch go dark too
+	night.AnchorPoint = Vector2.new(0.5, 0.5)
+	night.Position = UDim2.fromScale(0.5, 0.5)
+	night.Size = UDim2.new(1, 400, 1, 100)
+	night.BackgroundColor3 = Color3.fromRGB(12, 8, 12)
+	night.BackgroundTransparency = 1
+	night.BorderSizePixel = 0
+	night.ZIndex = 0
+	night.Parent = root
+	TweenService:Create(night, TweenInfo.new(0.35), { BackgroundTransparency = 0.22 }):Play()
 
 	-- spinning rarity rays behind the creature
 	local rays = Instance.new("Frame")
 	rays.AnchorPoint = Vector2.new(0.5, 0.5)
-	rays.Position = UDim2.fromScale(0.32, 0.5)
+	rays.Position = UDim2.fromScale(creatureX, 0.5)
 	rays.Size = UDim2.fromOffset(10, 10)
 	rays.BackgroundTransparency = 1
 	rays.Parent = root
@@ -518,7 +510,7 @@ local function reveal(ev: any)
 		local r = Instance.new("Frame")
 		r.AnchorPoint = Vector2.new(0.5, 0.5)
 		r.Position = UDim2.fromScale(0.5, 0.5)
-		r.Size = UDim2.fromOffset(18, 900)
+		r.Size = UDim2.fromOffset(18, if compact then 640 else 900)
 		r.Rotation = k * 180 / rayCount
 		r.BorderSizePixel = 0
 		r.BackgroundColor3 = rc
@@ -536,11 +528,11 @@ local function reveal(ev: any)
 	end
 	local glow = Instance.new("Frame")
 	glow.AnchorPoint = Vector2.new(0.5, 0.5)
-	glow.Position = UDim2.fromScale(0.32, 0.5)
+	glow.Position = UDim2.fromScale(creatureX, 0.5)
 	glow.Size = UDim2.fromOffset(40, 40)
 	glow.BackgroundColor3 = rc
 	glow.BackgroundTransparency = 0.5
-	corner(glow, 999)
+	UiKit.corner(glow, 999)
 	local gg = Instance.new("UIGradient")
 	gg.Transparency = NumberSequence.new({
 		NumberSequenceKeypoint.new(0, 0.2),
@@ -548,9 +540,11 @@ local function reveal(ev: any)
 	})
 	gg.Parent = glow
 	glow.Parent = root
-	TweenService
-		:Create(glow, TweenInfo.new(0.7, Enum.EasingStyle.Back), { Size = UDim2.fromOffset(430, 430) })
-		:Play()
+	TweenService:Create(
+		glow,
+		TweenInfo.new(0.7, Enum.EasingStyle.Back),
+		{ Size = UDim2.fromOffset(art * fit, art * fit) }
+	):Play()
 
 	local spin = RunService.RenderStepped:Connect(function(dt)
 		rays.Rotation += dt * 14
@@ -559,115 +553,135 @@ local function reveal(ev: any)
 	-- the creature itself
 	local view = Instance.new("Frame")
 	view.AnchorPoint = Vector2.new(0.5, 0.5)
-	view.Position = UDim2.fromScale(0.32, 0.5)
+	view.Position = UDim2.fromScale(creatureX, 0.5)
 	view.Size = UDim2.fromOffset(20, 20)
 	view.BackgroundTransparency = 1
 	view.Parent = root
-	buildViewport(view, ev.modelName, ev.mutation)
-	TweenService
-		:Create(view, TweenInfo.new(0.6, Enum.EasingStyle.Back), { Size = UDim2.fromOffset(420, 420) })
-		:Play()
+	CreatureView.build(view, ev.modelName, ev.mutation)
+	TweenService:Create(
+		view,
+		TweenInfo.new(0.6, Enum.EasingStyle.Back),
+		{ Size = UDim2.fromOffset(art * fit, art * fit) }
+	):Play()
 
 	-- info card
 	local card = Instance.new("Frame")
 	card.AnchorPoint = Vector2.new(0, 0.5)
-	card.Position = UDim2.fromScale(0.58, 0.5)
-	card.Size = UDim2.fromOffset(420, 470)
-	card.BackgroundColor3 = Color3.fromRGB(18, 14, 30)
-	card.BackgroundTransparency = 0.1
-	corner(card, 14)
-	local stroke = Instance.new("UIStroke")
-	stroke.Color = rc
-	stroke.Thickness = 2
-	stroke.Parent = card
-	local pad = Instance.new("UIPadding")
-	pad.PaddingLeft = UDim.new(0, 18)
-	pad.PaddingRight = UDim.new(0, 18)
-	pad.PaddingTop = UDim.new(0, 14)
-	pad.Parent = card
-	local layout = Instance.new("UIListLayout")
-	layout.Padding = UDim.new(0, 6)
-	layout.SortOrder = Enum.SortOrder.LayoutOrder
-	layout.Parent = card
+	card.Size = UDim2.fromOffset(cardSize.X, cardSize.Y)
+	local shrink = Instance.new("UIScale")
+	shrink.Scale = fit
+	shrink.Parent = card
+	card.BackgroundColor3 = UiKit.Color.ink
+	card.BackgroundTransparency = 0.06
+	UiKit.corner(card, 12)
+	if not UiKit.frame(card, "window") then
+		UiKit.stroke(card, rc, 2.5)
+	end
 	card.Parent = root
+	local info = Instance.new("Frame")
+	info.BackgroundTransparency = 1
+	info.Position = UDim2.fromOffset(28, if compact then 14 else 22)
+	info.Size = UDim2.new(1, -56, 1, -40)
+	UiKit.list(info, if compact then 2 else 5)
+	info.Parent = card
 
-	local tierLbl = text(card, string.upper(tier), 30, rc, true)
-	tierLbl.LayoutOrder = 1
-	local nameLbl = text(card, tostring(ev.name or "Creature"), 22, Color3.fromRGB(240, 235, 255), true)
-	nameLbl.LayoutOrder = 2
+	local centre = Enum.TextXAlignment.Center
+	UiKit.text(
+		info,
+		tier,
+		{ size = if compact then 32 else 42, title = true, color = rc, align = centre, order = 1 }
+	)
+	UiKit.text(
+		info,
+		tostring(ev.name or "Creature"),
+		{ size = if compact then 19 else 23, bold = true, align = centre, order = 2 }
+	)
 	if ev.mutation then
-		local mut = text(card, `{ev.mutation} mutation`, 16, MUTATION_TINT[ev.mutation] or GLOW, true)
-		mut.LayoutOrder = 3
+		local holder = Instance.new("Frame")
+		holder.BackgroundTransparency = 1
+		holder.LayoutOrder = 3
+		holder.Size = UDim2.new(1, 0, 0, 28)
+		UiKit.list(holder, 0, true).HorizontalAlignment = Enum.HorizontalAlignment.Center
+		UiKit.iconText(
+			holder,
+			tostring(ev.mutation),
+			`{ev.mutation} mutation`,
+			17,
+			MUTATION_TINT[ev.mutation] or GLOW
+		)
+		holder.Parent = info
 	end
 	local range = ev.range or { 1, 1 }
-	local sub = text(
-		card,
+	UiKit.text(
+		info,
 		string.format(
 			"Each stat rolled x%.2f to x%.2f    Overall x%.2f",
 			range[1],
 			range[2],
 			tonumber(ev.mult) or 1
 		),
-		14,
-		Color3.fromRGB(170, 160, 200)
+		{ size = 14, color = UiKit.Color.dim, align = centre, order = 4 }
 	)
-	sub.LayoutOrder = 4
 
 	local rows: { Frame } = {}
 	for k, s in ev.stats or {} do
 		local row = Instance.new("Frame")
 		row.BackgroundTransparency = 1
-		row.Size = UDim2.new(1, 0, 0, 44)
+		row.Size = UDim2.new(1, 0, 0, if compact then 38 else 48)
 		row.LayoutOrder = 10 + k
 		row.Visible = false
-		row.Parent = card
-		local n = text(row, STAT_LABEL[s.name] or s.name, 16, Color3.fromRGB(220, 215, 240), true)
-		n.Size = UDim2.new(0.5, 0, 0, 22)
-		n.TextXAlignment = Enum.TextXAlignment.Left
-		local v = text(
-			row,
-			`{fmtStat(s.name, s.value)}   x{string.format("%.2f", s.mult)}`,
-			16,
-			qualityColor(s.quality),
-			true
-		)
-		v.Size = UDim2.new(0.5, 0, 0, 22)
-		v.Position = UDim2.fromScale(0.5, 0)
-		v.TextXAlignment = Enum.TextXAlignment.Right
+		row.Parent = info
+		UiKit.icon(row, s.name, if compact then 30 else 34).Position =
+			UDim2.fromOffset(0, if compact then 3 else 5)
+		local n = UiKit.text(row, STAT_LABEL[s.name] or s.name, { size = 16, bold = true, wrap = false })
+		n.Position = UDim2.fromOffset(46, if compact then 0 else 2)
+		n.Size = UDim2.new(0.5, -46, 0, 22)
+		local v = UiKit.text(row, `{fmtStat(s.name, s.value)}   x{string.format("%.2f", s.mult)}`, {
+			size = 16,
+			bold = true,
+			color = qualityColor(s.quality),
+			align = Enum.TextXAlignment.Right,
+			wrap = false,
+		})
+		v.Size = UDim2.new(0.65, 0, 0, 22)
+		v.Position = UDim2.fromScale(0.35, 0)
+		v.Name = "Value"
 		local track = Instance.new("Frame")
-		track.Position = UDim2.fromOffset(0, 26)
-		track.Size = UDim2.new(1, 0, 0, 8)
-		track.BackgroundColor3 = Color3.fromRGB(45, 38, 66)
+		track.Name = "Track"
+		track.Position = UDim2.fromOffset(46, if compact then 25 else 29)
+		track.Size = UDim2.new(1, -46, 0, if compact then 7 else 9)
+		track.BackgroundColor3 = Color3.fromRGB(16, 11, 14)
 		track.BorderSizePixel = 0
-		corner(track, 4)
+		UiKit.corner(track, 4)
+		UiKit.stroke(track, UiKit.Color.line, 1)
 		track.Parent = row
 		local fill = Instance.new("Frame")
+		fill.Name = "Fill"
 		fill.Size = UDim2.fromScale(0, 1)
 		fill.BackgroundColor3 = qualityColor(s.quality)
 		fill.BorderSizePixel = 0
 		fill:SetAttribute("Q", math.max(0.04, s.quality))
-		corner(fill, 4)
+		UiKit.corner(fill, 4)
+		UiKit.shade(fill, 0.7)
 		fill.Parent = track
 		table.insert(rows, row)
 	end
 
-	local btn = Instance.new("TextButton")
-	btn.Size = UDim2.new(1, 0, 0, 40)
-	btn.LayoutOrder = 99
-	btn.Text = "Continue"
-	btn.Font = Enum.Font.GothamBold
-	btn.TextSize = 18
-	btn.TextColor3 = Color3.fromRGB(20, 14, 30)
-	btn.BackgroundColor3 = rc
+	local btn = UiKit.button(card, "Continue", function()
+		spin:Disconnect()
+		root:Destroy()
+		revealOpen = false
+	end, "confirm")
+	btn.AnchorPoint = Vector2.new(0.5, 1)
+	btn.Position = UDim2.new(0.5, 0, 1, if compact then -16 else -22)
+	btn.Size = UDim2.fromOffset(260, UiKit.tap(46))
+	btn.TextSize = 23
 	btn.Visible = false
-	btn.AutoButtonColor = true
-	corner(btn, 10)
-	btn.Parent = card
 
 	-- card slides in, then each stat ticks in one by one
 	card.Position = UDim2.fromScale(1.1, 0.5)
 	TweenService
-		:Create(card, TweenInfo.new(0.45, Enum.EasingStyle.Quint), { Position = UDim2.fromScale(0.58, 0.5) })
+		:Create(card, TweenInfo.new(0.45, Enum.EasingStyle.Quint), { Position = UDim2.fromScale(cardX, 0.5) })
 		:Play()
 	local revealKey = SoundPack.Keys[`reveal_{tier}`]
 	if not (revealKey and Fx.clip(revealKey.clips[1], nil, revealKey.volume)) then
@@ -683,7 +697,8 @@ local function reveal(ev: any)
 			if not Fx.clip("hatch_tick", nil, 0.45, 1 + 0.05 * #rows) then
 				playSound(SFX.tick, 0.5, 1 + 0.05 * #rows)
 			end
-			local fill = row:FindFirstChild("Frame") and (row :: any).Frame:FindFirstChild("Frame")
+			local track = row:FindFirstChild("Track")
+			local fill = track and track:FindFirstChild("Fill")
 			if fill then
 				TweenService:Create(
 					fill,
@@ -694,13 +709,9 @@ local function reveal(ev: any)
 			task.wait(0.28)
 		end
 		btn.Visible = true
-	end)
-
-	btn.Activated:Connect(function()
-		spin:Disconnect()
-		TweenService:Create(root, TweenInfo.new(0.25), { BackgroundTransparency = 1 }):Play()
-		root:Destroy()
-		revealOpen = false
+		if game:GetService("UserInputService").PreferredInput == Enum.PreferredInput.Gamepad then
+			game:GetService("GuiService").SelectedObject = btn
+		end
 	end)
 end
 
@@ -752,19 +763,30 @@ end
 
 -- Lifecycle --------------------------------------------------------------------------------------------------
 
+local function slotOf(m: Instance): number?
+	return tonumber(m:GetAttribute("Slot")) or tonumber(m.Name:match("^Strand(%d+)$"))
+end
+
+-- Picks up strands that are new or were rebuilt; the others keep their seed and their place.
 local function bindStrands(folder: Instance)
 	for _, m in folder:GetChildren() do
-		local idx = m:GetAttribute("Slot")
-		if m:IsA("Model") and type(idx) == "number" then
-			local tip = m:FindFirstChild("Tip")
-			if tip and tip:IsA("BasePart") and m.PrimaryPart then
-				strands[idx] = {
-					index = idx,
+		local index = slotOf(m)
+		local tip = m:FindFirstChild("Tip")
+		if m:IsA("Model") and index and tip and tip:IsA("BasePart") then
+			local old = strands[index]
+			if not old or old.model ~= m or old.tip ~= tip then
+				if old then
+					clearOrb(old)
+				end
+				strands[index] = {
+					index = index,
 					model = m,
 					base = m:GetPivot(),
 					tip = tip,
-					phase = idx * 1.7,
+					phase = index * 1.7,
 					orb = nil,
+					height = 0,
+					punch = 0,
 					light = nil,
 					cracks = {},
 					board = nil,
@@ -773,6 +795,23 @@ local function bindStrands(folder: Instance)
 			end
 		end
 	end
+	for index, st in strands do
+		if not st.model:IsDescendantOf(folder) then
+			clearOrb(st)
+			strands[index] = nil
+		end
+	end
+end
+
+-- The hanging strands: model -> the end where the seed hangs (Controllers/Interactables, Controllers/HubTitles).
+function Hatchery.strandTips(): { [Model]: BasePart }
+	local out: { [Model]: BasePart } = {}
+	for _, st in strands do
+		if st.model.Parent and st.tip.Parent then
+			out[st.model] = st.tip
+		end
+	end
+	return out
 end
 
 function Hatchery.start()
@@ -780,24 +819,53 @@ function Hatchery.start()
 	gui.Name = "Hatchery"
 	gui.ResetOnSpawn = false
 	gui.IgnoreGuiInset = true
+	gui.ClipToDeviceSafeArea = false
 	gui.DisplayOrder = 20
 	gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 	gui.Parent = player:WaitForChild("PlayerGui")
 
-	prompt = Instance.new("TextLabel")
+	prompt = UiKit.panel(gui, UDim2.fromOffset(400, 54), UiKit.Color.gold)
 	prompt.AnchorPoint = Vector2.new(0.5, 0)
 	prompt.Position = UDim2.fromScale(0.5, 0.62)
-	prompt.Size = UDim2.fromOffset(380, 44)
-	prompt.BackgroundColor3 = Color3.fromRGB(18, 14, 30)
-	prompt.BackgroundTransparency = 0.15
-	prompt.Font = Enum.Font.GothamBold
-	prompt.TextSize = 18
-	prompt.TextColor3 = Color3.fromRGB(240, 230, 255)
+	prompt.BackgroundTransparency = 0.1
 	prompt.Visible = false
-	corner(prompt, 10)
-	prompt.Parent = gui
+	promptText = UiKit.text(prompt, "", {
+		size = 24,
+		title = true,
+		align = Enum.TextXAlignment.Center,
+		wrap = false,
+	})
+	promptText.Size = UDim2.fromScale(1, 1)
 
 	Menus.addInteractSource(interact)
+	SeedPointer.add(function()
+		local char = player.Character
+		local hrp = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
+		local out = {}
+		for i, st in if hrp and not revealOpen then strands else {} do
+			local slot = slots()[i]
+			local gap = st.tip.Position - (hrp :: BasePart).Position
+			if
+				st.orb
+				and type(slot) == "table"
+				and slot.done
+				and (gap * Vector3.new(1, 0, 1)).Magnitude <= SeedConfig.StrandReachStuds
+			then
+				table.insert(out, {
+					part = st.orb,
+					act = function()
+						local c = crack
+						if not c then
+							Net.fire("HomeAction", "open", i)
+						elseif c.slot == i then
+							onCrackPress()
+						end
+					end,
+				})
+			end
+		end
+		return out
+	end)
 	Net.listen("SeedEvent", onSeedEvent)
 	State.Changed:Connect(function()
 		State.current._at = os.clock()
@@ -826,24 +894,14 @@ function Hatchery.start()
 		render(dt)
 	end)
 
-	-- (re)bind whenever the strand folder appears or is rebuilt by the server
+	-- strands may stream in late, hang somewhere else after a rebuild, or be replaced: look again now and then
 	task.spawn(function()
-		local bound: Instance? = nil
 		while true do
 			local world = workspace:FindFirstChild("World")
 			local hub = world and world:FindFirstChild("HomeTreeHub")
 			local folder = hub and hub:FindFirstChild("SoulStrands")
-			local count = 0
-			for _ in strands do
-				count += 1
-			end
-			if folder and (folder ~= bound or count < SeedConfig.HatcherySlots) then
-				for _, st in strands do
-					clearOrb(st)
-				end
-				table.clear(strands)
-				bindStrands(folder) -- with streaming, parts can arrive late: retried until all are bound
-				bound = folder
+			if folder then
+				bindStrands(folder)
 			end
 			task.wait(2)
 		end

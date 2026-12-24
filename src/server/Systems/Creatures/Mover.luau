@@ -22,7 +22,9 @@ export type Body = {
 	align: AlignPosition?,
 	orient: AlignOrientation?,
 	lastMoveTo: number,
-	speedMult: number, -- slows from player abilities
+	speedMult: number, -- slows from player abilities, enrage
+	free: boolean, -- mid-leap: the hop cycle leaves its speed alone
+	asleep: boolean, -- far from everyone: anchored, nothing to do
 }
 
 local HOP_AIR_START, HOP_AIR_END = 0.22, 0.78 -- matches CreatureMotion.frog
@@ -51,6 +53,8 @@ function Mover.new(model: Model, root: BasePart, kind: Locomotion): Body
 		orient = nil,
 		lastMoveTo = 0,
 		speedMult = 1,
+		free = false,
+		asleep = false,
 	}
 	if kind == "Fly" then
 		local att = Instance.new("Attachment")
@@ -121,6 +125,27 @@ function Mover.stop(b: Body)
 	end
 end
 
+-- Sleep: an anchored body costs no physics and no hop cycle.
+function Mover.setAsleep(b: Body, asleep: boolean)
+	if b.asleep == asleep then
+		return
+	end
+	b.asleep = asleep
+	if asleep then
+		Mover.stop(b)
+		if b.hopping then
+			b.hopping = false
+			b.model:SetAttribute("Hopping", false)
+		end
+		b.root.Anchored = true
+	else
+		b.root.Anchored = false
+		pcall(function()
+			b.root:SetNetworkOwner(nil)
+		end)
+	end
+end
+
 -- True once the body is within tol of its destination (or has none).
 function Mover.arrived(b: Body, tol: number): boolean
 	local dest = b.dest
@@ -149,13 +174,16 @@ local function step()
 	local now = os.clock()
 	local serverNow = Workspace:GetServerTimeNow()
 	for b in bodies do
+		if b.asleep then
+			continue
+		end
 		local hum = b.hum
 		local dest = b.dest
 		if dest and Mover.arrived(b, if b.kind == "Fly" then 1 else 1.5) then
 			b.dest = nil
 			dest = nil
 		end
-		if b.kind == "Hop" and hum then
+		if b.kind == "Hop" and hum and not b.free then
 			local moving = dest ~= nil
 			if moving ~= b.hopping then
 				b.hopping = moving

@@ -11,3 +11,4 @@ Thumbs.db
 # Milestone place snapshots are committed under snapshots/ deliberately; ignore stray place files elsewhere
 /*.rbxl
 /*.rbxlx
+__pycache__/
