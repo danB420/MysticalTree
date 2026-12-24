@@ -150,6 +150,42 @@ return function(Harness)
 			expect.equal(Harness.count(p:data().creatures), 1)
 			noWarnings(expect, rt)
 		end,
+		["a seed on a strand grows, and a click on it opens it"] = function(expect)
+			local rt, p = connected()
+			p:act("ChooseClass", "Mage")
+			local sizes = rt:shared("Config.SoulSeeds").PodHeight
+			local id = Harness.bankSeed(p, "ef_foxcat")
+			Harness.goStrand(p, 1)
+			p:act("HomeAction", "attach", `{id}|1`)
+			local slot = p:data().hatchery.slots["1"]
+			slot.required = 1000
+			local function orb()
+				return rt:find("Workspace.SoulSeedOrb")
+			end
+			local function click(part)
+				local cam = rt.service("Workspace").CurrentCamera
+				cam.CFrame = CFrame.new(part.Position + Vector3.new(0, 0, 9)) -- looks along -Z
+				rt.mouse = cam.ViewportSize / 2
+				rt:press("MouseButton1")
+			end
+			rt:advance(2)
+			local first = orb().Size.Y
+			expect.near(first, sizes.new, 0.25) -- the first seed takes 15 s, 2 have passed
+			click(orb())
+			expect.equal(#p:events("SeedEvent", "crackstart"), 0, "opened too early")
+			slot.progress = 500
+			p:act("HomeAction", "release", "none")
+			rt:system("Seeds").setEventMultiplier(5) -- sends the timers again
+			rt:advance(2)
+			expect.near(orb().Size.Y, (sizes.new + sizes.ripe) / 2, 0.15)
+			rt:system("Seeds").setEventMultiplier(1)
+			slot.progress = 1000
+			rt:advance(3)
+			expect.near(orb().Size.Y, sizes.ripe, 0.2)
+			click(orb())
+			expect.equal(#p:events("SeedEvent", "crackstart"), 1, "the click didn't open it")
+			noWarnings(expect, rt)
+		end,
 		["everything in the hub has a title, and your own grove is named as yours"] = function(expect)
 			local rt, p = connected()
 			p:act("ChooseClass", "Warrior")

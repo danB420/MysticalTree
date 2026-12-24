@@ -14,6 +14,7 @@ local TweenService = game:GetService("TweenService")
 local Shared = ReplicatedStorage.Shared
 local Net = require(Shared.Net.Net)
 local SeedConfig = require(Shared.Config.SoulSeeds)
+local SeedGrowth = require(Shared.Logic.SeedGrowth)
 local Input = require(script.Parent.Input)
 local State = require(script.Parent.State)
 local Menus = require(script.Parent.Menus)
@@ -21,6 +22,7 @@ local CombatClient = require(script.Parent.CombatClient)
 local CreatureView = require(script.Parent.CreatureView)
 local UiKit = require(script.Parent.UiKit)
 local Fx = require(script.Parent.Fx)
+local SeedPointer = require(script.Parent.SeedPointer)
 local SoundPack = require(Shared.Config.SoundPack)
 
 local player = Players.LocalPlayer :: Player
@@ -28,7 +30,6 @@ local player = Players.LocalPlayer :: Player
 local Hatchery = {}
 
 local GLOW = Color3.fromRGB(170, 130, 255)
-local POD_HEIGHT = 2.6
 local SFX = {
 	crack = { "rbxassetid://9113959343", "rbxassetid://9113959332", "rbxassetid://9113959071" },
 	burst = "rbxassetid://72362587639567",
@@ -52,6 +53,8 @@ type Strand = {
 	tip: BasePart,
 	phase: number,
 	orb: BasePart?,
+	height: number, -- of the seed as drawn now; follows its growth
+	punch: number, -- a short swell when it is hit, 0 = none
 	light: PointLight?,
 	cracks: { Part },
 	board: BillboardGui?,
@@ -101,16 +104,18 @@ local function ensureOrb(st: Strand): BasePart
 	if orb then
 		return orb
 	end
-	local o = Menus.makeSeedPod(POD_HEIGHT)
+	local o = Menus.makeSeedPod(1)
 	o.Name = "SoulSeedOrb"
 	o:SetAttribute("BaseSize", o.Size)
 	o.Parent = workspace
 	local light = Instance.new("PointLight")
 	light.Color = GLOW
-	light.Range = 10
+	light.Range = 12
 	light.Brightness = 0.4
 	light.Parent = o
 	st.orb = o
+	st.height = 0.4 -- it swells up when it is hung
+	st.punch = 0
 	st.light = light
 	return o
 end
@@ -167,7 +172,7 @@ local function addCrackLine(st: Strand)
 	line.CastShadow = false
 	line.Material = Enum.Material.SmoothPlastic
 	line.Color = Color3.fromRGB(235, 215, 255)
-	line.Size = Vector3.new(0.08, 0.9 + math.random() * 0.6, 0.08)
+	line.Size = Vector3.new(0.1, 1.4 + math.random(), 0.1)
 	-- remember an offset on the surface; positioned every frame with the orb
 	local yaw = math.random() * math.pi * 2
 	local tilt = (math.random() - 0.5) * 1.2
@@ -197,7 +202,12 @@ local function render(dt: number)
 		if type(slot) == "table" then
 			local orb = ensureOrb(st)
 			local pulse = if slot.done then 0.5 + 0.5 * math.sin(now * 3) else 0.5 + 0.5 * math.sin(now * 1.2)
-			local hang = st.tip.CFrame * CFrame.new(0, -POD_HEIGHT / 2 - 0.2, 0)
+			local share = SeedGrowth.share(slot, now - (State.current._at or now))
+			st.height += (SeedGrowth.height(share) - st.height) * (1 - math.exp(-6 * dt))
+			st.punch *= math.exp(-12 * dt)
+			local height = st.height * (1 + st.punch + if slot.done then 0.03 * pulse else 0)
+			orb.Size = (orb:GetAttribute("BaseSize") :: Vector3) * height
+			local hang = st.tip.CFrame * CFrame.new(0, -height / 2 - 0.2, 0)
 			local jitter = if cracking
 				then CFrame.Angles((math.random() - 0.5) * 0.12, 0, (math.random() - 0.5) * 0.12)
 				else CFrame.identity
@@ -231,7 +241,6 @@ local function render(dt: number)
 			end
 		end
 	end
-	local _ = dt
 end
 
 -- Attach picker -------------------------------------------------------------------------------------------
@@ -382,9 +391,7 @@ local function crackFx(st: Strand, count: number)
 	end
 	local orb = st.orb
 	if orb then
-		local sz = (orb:GetAttribute("BaseSize") :: Vector3?) or orb.Size
-		orb.Size = sz * 1.12
-		TweenService:Create(orb, TweenInfo.new(0.18, Enum.EasingStyle.Back), { Size = sz }):Play()
+		st.punch = 0.14
 		local spark = Instance.new("ParticleEmitter")
 		spark.Color = ColorSequence.new(GLOW)
 		spark.LightEmission = 0.4
@@ -742,6 +749,8 @@ local function bindStrands(folder: Instance)
 					tip = tip,
 					phase = index * 1.7,
 					orb = nil,
+					height = 0,
+					punch = 0,
 					light = nil,
 					cracks = {},
 					board = nil,
@@ -792,6 +801,34 @@ function Hatchery.start()
 	promptText.Size = UDim2.fromScale(1, 1)
 
 	Menus.addInteractSource(interact)
+	SeedPointer.add(function()
+		local char = player.Character
+		local hrp = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
+		local out = {}
+		for i, st in if hrp and not revealOpen then strands else {} do
+			local slot = slots()[i]
+			local gap = st.tip.Position - (hrp :: BasePart).Position
+			if
+				st.orb
+				and type(slot) == "table"
+				and slot.done
+				and (gap * Vector3.new(1, 0, 1)).Magnitude <= SeedConfig.StrandReachStuds
+			then
+				table.insert(out, {
+					part = st.orb,
+					act = function()
+						local c = crack
+						if not c then
+							Net.fire("HomeAction", "open", i)
+						elseif c.slot == i then
+							onCrackPress()
+						end
+					end,
+				})
+			end
+		end
+		return out
+	end)
 	Net.listen("SeedEvent", onSeedEvent)
 	State.Changed:Connect(function()
 		State.current._at = os.clock()

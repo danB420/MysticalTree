@@ -8,6 +8,10 @@ SoulSeeds.ReservedSlots = 1 -- APPROVED: the reserved 4th seed (D027)
 SoulSeeds.DropLifetimeSeconds = 120 -- unclaimed owner-only world drop expires
 SoulSeeds.ClaimDistanceStuds = 14
 
+-- Sizes in studs (dan 2026-12-24: bigger, easier to see and click; on a strand the seed grows until it can hatch)
+SoulSeeds.DropHeight = 3.2
+SoulSeeds.PodHeight = table.freeze({ new = 3.2, ripe = 4.4 }) -- ripe + 0.2 must stay under StrandTipHeight
+
 SoulSeeds.HatcherySlots = 5 -- APPROVED
 
 -- Hatch duration comes from the species' wild rarity (Config/Rarity SpawnRarity.hatchSeconds), not the

@@ -756,7 +756,16 @@ function Seeds.init()
 				local left = if s.done
 					then 0
 					else math.max(0, (s.required - s.progress) / eventMultiplier - (now - s.updatedAt))
-				slots[i] = { speciesId = s.speciesId, done = s.done, left = left, required = s.required }
+				local grown = if s.done
+					then 1
+					else math.clamp(1 - left * eventMultiplier / math.max(1, s.required), 0, 1)
+				slots[i] = {
+					speciesId = s.speciesId,
+					done = s.done,
+					left = left,
+					required = s.required,
+					grown = grown, -- 0..1, for the size of the seed on the strand
+				}
 			else
 				slots[i] = false
 			end
