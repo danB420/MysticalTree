@@ -653,7 +653,6 @@ return function(Harness)
 				local function part(name, parent, at, size)
 					local p = make("MeshPart")
 					p.Name, p.Size, p.CFrame = name, size, CFrame.new(at)
-					p.CastShadow = name == "Leaves"
 					p.Parent = parent
 					return p
 				end
@@ -675,12 +674,12 @@ return function(Harness)
 					m.Name, m.Parent = "Ash", trees
 					-- the trunk comes last, as it may when streaming
 					local leaves = part("Leaves", m, Vector3.new(x, 30, 0), Vector3.new(8, 8, 8))
-					local under = part("Under", m, Vector3.new(x, 25, 0), Vector3.new(6, 6, 6))
+					part("Under", m, Vector3.new(x, 25, 0), Vector3.new(6, 6, 6))
 					part("Trunk", m, Vector3.new(x, 10, 0), Vector3.new(8, 20, 8))
-					return leaves, under, m
+					return leaves, m
 				end
 				local far = tree(900)
-				local near, under, nearModel = tree(100)
+				local near, nearModel = tree(100)
 				local p = rt:join("dan")
 				rt:startClient(p)
 				rt:advance(2)
@@ -688,7 +687,6 @@ return function(Harness)
 				if not touch then
 					expect.equal(home, nil, "a computer draws every tree as before")
 					expect.equal(far.LocalTransparencyModifier, 0)
-					expect.equal(near.CastShadow, true)
 					continue
 				end
 				expect.equal(#home:GetChildren(), 1, "one stand-in, for the far tree")
@@ -697,8 +695,6 @@ return function(Harness)
 				expect.equal(stand.Position, Vector3.new(900, 20, 0))
 				expect.equal(far.LocalTransparencyModifier, 1)
 				expect.equal(near.LocalTransparencyModifier, 0)
-				expect.equal(near.CastShadow, false)
-				expect.equal(under.CastShadow, true)
 				near:Destroy()
 				rt:advance(2)
 				expect.equal(

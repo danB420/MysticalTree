@@ -2,7 +2,7 @@
 -- Phones and tablets: a tree far away is drawn as one light mesh for trunk and crown (ReplicatedStorage.FarTrees, made by
 -- tools/worldgen/FarTrees) instead of up to fourteen parts. Measured 2026-12-24: trees beyond 350 studs were two thirds
 -- of all triangles in the heaviest views. Numbers: Config/ForestDetail.FarTree. Computers never run any of this.
--- Near trees keep every leaf, but their shadow comes from the Under leaves, a sixth of the triangles.
+-- Every tree keeps its shadow: without it the moon shines white through the leaves and onto the lake.
 -- Trees stream in and out piece by piece; a tree whose pieces are missing keeps its stand-in.
 -- FarTrees.Range = where trees change (huge while switched off); VeinPulse hides the veins of trees from there on.
 
@@ -49,14 +49,6 @@ local function show(t: Tree)
 	end
 end
 
-local function shade(m: Instance)
-	local leaves, under = m:FindFirstChild("Leaves"), m:FindFirstChild("Under")
-	if leaves and under and leaves:IsA("BasePart") and under:IsA("BasePart") and leaves.CastShadow then
-		leaves.CastShadow = false
-		under.CastShadow = true
-	end
-end
-
 local function add(p: Instance)
 	local m = p.Parent
 	if not m or not p:IsA("BasePart") or string.match(p.Name, "^Vein%d") then
@@ -69,7 +61,6 @@ local function add(p: Instance)
 		if t.far then
 			p.LocalTransparencyModifier = 1
 		end
-		shade(m)
 		return
 	end
 	local trunk = m:FindFirstChild("Trunk")

@@ -30,8 +30,8 @@ ForestDetail.SlowFps, ForestDetail.GoodFps = 38, 52
 ForestDetail.SlowWindows = 2 -- windows in a row that must be slow to go down
 ForestDetail.GoodWindows = 15 -- and good to come back up, once per session
 
--- Phones and tablets only: trees further away than Range[tier] are drawn as one light stand-in (tools/worldgen/FarTrees),
--- and near crowns throw the shadow of the few leaves under them instead of all their leaves.
+-- Phones and tablets only: trees further away than Range[tier] are drawn as one light stand-in
+-- (tools/worldgen/FarTrees).
 ForestDetail.FarTree = table.freeze({
 	Range = table.freeze({ 320, 240, 160 }) :: { number }, -- studs from the camera
 	Sweep = 0.4, -- seconds to look at every tree once

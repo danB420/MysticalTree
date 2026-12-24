@@ -15,7 +15,9 @@ local LEAVES = "rbxassetid://111555468863760" -- LeafAtlas3, 8 x 8 cells
 local BLOSSOM = Vector2.new(2.6 / 8, 5.5 / 8)
 local BARK = Vector3.new(0.715, 0.745, 0.764) -- mean of the bark tile over the colour of the blossom cell
 local CROWN, TRUNK = 1100, 260 -- triangles
-local GROW = 0.95 -- of the size that would keep the leaf area
+local LEAST = 0.25 -- of the leaves stay, else they grow too coarse
+local GROW = 0.9 -- of the size that would keep the leaf area
+local CORE = 12 -- triangles: bigger pieces are the dark inside of a crown, they stay as they are
 
 local FarTrees = {}
 
@@ -96,11 +98,19 @@ end
 
 -- every k-th leaf, evenly from the whole crown
 local function thin(faces: { Face }, want: number): { Face }
-	local groups = leaves(faces)
-	if #faces <= want then
+	local groups, out, total = {}, {} :: { Face }, 0
+	for _, g in leaves(faces) do
+		if #g > CORE then
+			table.move(g, 1, #g, #out + 1, out)
+		else
+			table.insert(groups, g)
+			total += #g
+		end
+	end
+	local keep = math.max((want - #out) / total, LEAST)
+	if keep >= 1 then
 		return faces
 	end
-	local keep = want / #faces
 	local grow = math.sqrt(1 / keep) * GROW
 	local at: { [any]: Vector3 } = {}
 	local lo, hi = Vector3.one * math.huge, Vector3.one * -math.huge
@@ -119,7 +129,6 @@ local function thin(faces: { Face }, want: number): { Face }
 	table.sort(groups, function(a, b)
 		return rank[a] < rank[b]
 	end)
-	local out: { Face } = {}
 	local due = 0
 	for _, g in groups do
 		due += #g * keep
@@ -187,7 +196,9 @@ local function build(model: Model, crown: number): (MeshPart, number)
 	local crownFaces = read(model:FindFirstChild("Leaves") :: MeshPart, trunk)
 	local under = model:FindFirstChild("Under")
 	if under then
-		table.move(read(under :: MeshPart, trunk), 1, math.huge, #crownFaces + 1, crownFaces)
+		for _, f in read(under :: MeshPart, trunk) do
+			table.insert(crownFaces, f)
+		end
 	end
 	local faces = thin(crownFaces, crown)
 	for _, f in melt(read(trunk, trunk), TRUNK, trunk.Size.Y) do
@@ -217,7 +228,7 @@ local function build(model: Model, crown: number): (MeshPart, number)
 	end
 	local part = AssetService:CreateMeshPartAsync(
 		Content.fromObject(em),
-		{ CollisionFidelity = Enum.CollisionFidelity.Box, RenderFidelity = Enum.RenderFidelity.Precise } :: any
+		{ CollisionFidelity = Enum.CollisionFidelity.Box, RenderFidelity = Enum.RenderFidelity.Automatic } :: any
 	)
 	part:SetAttribute("Trunk", trunk.Size)
 	part:SetAttribute("Offset", mid)
@@ -267,7 +278,7 @@ function FarTrees.run(world: Instance, publish: boolean, names: { string }?, cro
 		part.DoubleSided = true
 		part.Anchored = true
 		part.CanCollide, part.CanQuery, part.CanTouch = false, false, false
-		part.CastShadow = false
+		part.CastShadow = true -- the low moon throws their shadows far
 		part.Parent = folder
 		table.insert(report, `{m.Name}={n}`)
 		task.wait()
