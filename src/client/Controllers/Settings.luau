@@ -96,10 +96,10 @@ end
 -- Rows ----------------------------------------------------------------------------------------------------------
 
 local function row(parent: Instance, order: number, title: string, note: string?): Frame
-	local f = UiKit.panel(parent, UDim2.new(1, -10, 0, if note then 58 else 48))
+	local f = UiKit.panel(parent, UDim2.new(1, -10, 0, if note then UiKit.tap(58, 66) else UiKit.tap(48, 64)))
 	f.LayoutOrder = order
 	local name = UiKit.text(f, title, { size = 16, bold = true, wrap = false })
-	name.Position = UDim2.fromOffset(16, if note then 8 else 13)
+	name.Position = UDim2.fromOffset(16, if note then 8 else UiKit.tap(13, 21))
 	name.Size = UDim2.new(0.42, -16, 0, 22)
 	if note then
 		local n = UiKit.text(f, note, { size = 13, color = UiKit.Color.dim, wrap = false })
@@ -108,6 +108,8 @@ local function row(parent: Instance, order: number, title: string, note: string?
 	end
 	return f
 end
+
+local STEP = UiKit.tap(32) -- the size of − and +
 
 -- A slider with − and + at its ends (they work with a gamepad too). show(v) writes the value.
 local function slider(
@@ -128,8 +130,8 @@ local function slider(
 	track.BackgroundColor3 = Color3.fromRGB(16, 12, 14)
 	track.BorderSizePixel = 0
 	track.AnchorPoint = Vector2.new(0, 0.5)
-	track.Position = UDim2.new(0.42, 44, 0.5, 0)
-	track.Size = UDim2.new(0.58, -166, 0, 12)
+	track.Position = UDim2.new(0.42, STEP + 12, 0.5, 0)
+	track.Size = UDim2.new(0.58, -102 - STEP * 2, 0, UiKit.tap(12, 14))
 	UiKit.corner(track, 6)
 	UiKit.stroke(track, UiKit.Color.line, 1)
 	track.Parent = f
@@ -141,7 +143,7 @@ local function slider(
 	grab:SetAttribute("Sfx", "none")
 	grab.AnchorPoint = Vector2.new(0.5, 0.5)
 	grab.Position = UDim2.fromScale(0.5, 0.5)
-	grab.Size = UDim2.new(1, 20, 0, 42)
+	grab.Size = UDim2.new(1, 20, 0, UiKit.tap(42, 60))
 	grab.ZIndex = 3
 	grab.Parent = track
 	local fill = Instance.new("Frame")
@@ -155,7 +157,7 @@ local function slider(
 	knob.BackgroundColor3 = UiKit.Color.gold
 	knob.BorderSizePixel = 0
 	knob.Rotation = 45
-	knob.Size = UDim2.fromOffset(17, 17)
+	knob.Size = UDim2.fromOffset(UiKit.tap(17, 26), UiKit.tap(17, 26))
 	knob.ZIndex = 2
 	UiKit.stroke(knob, UiKit.Color.ink, 2)
 	knob.Parent = track
@@ -187,13 +189,13 @@ local function slider(
 	end, "quiet")
 	minus.AnchorPoint = Vector2.new(0, 0.5)
 	minus.Position = UDim2.fromScale(0.42, 0.5)
-	minus.Size = UDim2.fromOffset(32, 32)
+	minus.Size = UDim2.fromOffset(STEP, STEP)
 	local plus = UiKit.button(f, "+", function()
 		stepBy(0.05)
 	end, "quiet")
 	plus.AnchorPoint = Vector2.new(1, 0.5)
 	plus.Position = UDim2.new(1, -78, 0.5, 0)
-	plus.Size = UDim2.fromOffset(32, 32)
+	plus.Size = UDim2.fromOffset(STEP, STEP)
 
 	local dragging = false
 	local function follow(x: number)
@@ -252,7 +254,7 @@ local function toggleRow(parent: Instance, order: number, title: string, note: s
 	end, "quiet")
 	b.AnchorPoint = Vector2.new(1, 0.5)
 	b.Position = UDim2.new(1, -14, 0.5, 0)
-	b.Size = UDim2.fromOffset(84, 36)
+	b.Size = UDim2.fromOffset(UiKit.tap(84, 96), UiKit.tap(36))
 	local function paint(v: boolean)
 		b.Text = if v then "On" else "Off"
 		b.TextColor3 = if v then UiKit.Color.gold else UiKit.Color.dim
@@ -309,12 +311,18 @@ local function renderControls()
 		end
 	end
 	if shown == 0 then
-		UiKit.text(box, "Move with the left thumb. The round buttons on the right fight.", { size = 14 })
+		UiKit.text(
+			box,
+			"Move with the left thumb and look around with the right. The round buttons on the right fight, dash and"
+				.. " switch sprinting on and off. Hold the big one for a heavy hit or a full draw. Tap the prompts"
+				.. " to talk, open and gather.",
+			{ size = 14 }
+		)
 	end
 end
 
 local function build(): UiKit.Window
-	local w = UiKit.window("Settings", "Settings", Vector2.new(600, 560), renderControls)
+	local w = UiKit.window("Settings", "Settings", Vector2.new(UiKit.tap(600, 780), 560), renderControls)
 	local list = UiKit.scroll(w.body, UDim2.fromScale(1, 1))
 	UiKit.list(list, 8)
 	local function heading(order: number, text: string)

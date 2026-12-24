@@ -717,6 +717,11 @@ function Methods.install(rt)
 	end
 	class("ParticleEmitter").methods.Clear = noop
 	class("Trail").methods.Clear = noop
+	local action = class("InputAction") -- only what a script fires; keys don't drive it
+	function action.methods.Fire(self, state)
+		rt.fired[self.Name] = state
+	end
+
 	local bindable = class("BindableEvent")
 	function bindable.methods.Fire(self, ...)
 		sched.fire(I.signal(self, "Event"), ...)
@@ -993,6 +998,7 @@ function Methods.install(rt)
 		return false
 	end
 	rt.renderSteps = {}
+	rt.fired = {} -- InputAction name -> last state
 	function run.methods.BindToRenderStep(self, name, priority, fn)
 		clientOnly("BindToRenderStep")
 		assert(type(name) == "string" and type(priority) == "number" and type(fn) == "function", "BindToRenderStep(name, priority, function)")

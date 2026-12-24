@@ -42,6 +42,9 @@ local BINDINGS: { [Verb]: { Enum.KeyCode } } = {
 local Input = {}
 Input.Pressed = Signal.new() :: Signal.Signal<Verb>
 Input.Released = Signal.new() :: Signal.Signal<Verb>
+-- The finger on an attack button moved (screen pixels): Controllers/Aim turns the camera with it, because that
+-- thumb is the one that would otherwise do the looking (dan 2026-12-24).
+Input.Dragged = Signal.new() :: Signal.Signal<Vector2>
 -- kept for older callers
 Input.AttackPressed = Signal.new() :: Signal.Signal<>
 
@@ -116,31 +119,62 @@ function Input.isHeld(verb: Verb): boolean
 	return held[verb] ~= nil
 end
 
--- Touch: the button itself is the control.
+-- A verb that is held on a keyboard (sprint) switches on and off with a tap on touch screens.
+function Input.toggle(verb: Verb)
+	if held[verb] then
+		held[verb] = 1
+		release(verb)
+	else
+		press(verb)
+	end
+end
+
+-- Touch: the button itself is the control. A finger holds it until it leaves the screen, also when it slides off
+-- the button while aiming.
 function Input.bindTouchButton(button: GuiButton, verb: Verb?)
 	local v: Verb = verb or "Attack"
-	local down = false
+	local finger: InputObject? = nil
+	local last = Vector3.zero
+	local function letGo()
+		if finger then
+			finger = nil
+			release(v)
+		end
+	end
 	button.InputBegan:Connect(function(input)
 		if
-			input.UserInputType == Enum.UserInputType.Touch
-			or input.UserInputType == Enum.UserInputType.MouseButton1
+			not finger
+			and input.UserInputState == Enum.UserInputState.Begin -- not one that slid here from elsewhere
+			and (
+				input.UserInputType == Enum.UserInputType.Touch
+				or input.UserInputType == Enum.UserInputType.MouseButton1
+			)
 		then
-			if not down then
-				down = true
-				press(v)
-			end
+			finger, last = input, input.Position
+			press(v)
 		end
 	end)
-	button.InputEnded:Connect(function(input)
-		if
-			input.UserInputType == Enum.UserInputType.Touch
-			or input.UserInputType == Enum.UserInputType.MouseButton1
-		then
-			if down then
-				down = false
-				release(v)
-			end
+	UserInputService.InputChanged:Connect(function(input)
+		if input == finger and input.UserInputType == Enum.UserInputType.Touch then
+			local moved = input.Position - last
+			last = input.Position
+			Input.Dragged:Fire(Vector2.new(moved.X, moved.Y))
 		end
+	end)
+	UserInputService.InputEnded:Connect(function(input)
+		if
+			input == finger
+			or (
+				finger
+				and finger.UserInputType == Enum.UserInputType.MouseButton1
+				and input.UserInputType == finger.UserInputType
+			)
+		then
+			letGo()
+		end
+	end)
+	UserInputService.WindowFocusReleased:Connect(function()
+		finger = nil -- Input.init lets go of every verb
 	end)
 end
 

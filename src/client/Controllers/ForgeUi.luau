@@ -199,7 +199,7 @@ local function renderDetail(entry: { id: string, stars: number, dupes: number }?
 	local state = Forge.check(entry.stars, entry.dupes, gold(), def.rarity)
 	local foot = Instance.new("Frame")
 	foot.BackgroundTransparency = 1
-	foot.Size = UDim2.new(1, 0, 0, 48)
+	foot.Size = UDim2.new(1, 0, 0, UiKit.tap(48, 58))
 	foot.LayoutOrder = 5
 	foot.Parent = detail
 	local why = UiKit.text(
@@ -223,7 +223,7 @@ local function renderDetail(entry: { id: string, stars: number, dupes: number }?
 	end, "confirm")
 	b.AnchorPoint = Vector2.new(1, 0)
 	b.Position = UDim2.fromScale(1, 0)
-	b.Size = UDim2.fromOffset(176, 44)
+	b.Size = UDim2.fromOffset(176, UiKit.tap(44))
 	UiKit.setEnabled(b, state == "ready")
 	if celebrate == entry.id then
 		celebrate = nil

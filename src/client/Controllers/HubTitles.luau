@@ -11,6 +11,7 @@ local HeartConfig = require(game:GetService("ReplicatedStorage").Shared.Config.H
 local Hatchery = require(script.Parent.Hatchery)
 local Heart = require(script.Parent.Heart)
 local UiKit = require(script.Parent.UiKit)
+local UiScale = require(script.Parent.UiScale)
 
 local FAR, FADE = 150, 40 -- studs from the camera: gone at FAR, fading over the last FADE
 local SWEEP = 1
@@ -48,7 +49,11 @@ local function make(key: string): Title
 	spot.Size = Vector3.one * 0.2
 	local gui = Instance.new("BillboardGui")
 	gui.Name = "HubTitle"
-	gui.Size = UDim2.fromOffset(360, 62)
+	local small = if UiScale.compact() then 0.62 else 1
+	gui.Size = UDim2.fromOffset(360 * small, 62 * small)
+	if small < 1 then
+		Instance.new("UIScale", gui).Scale = small
+	end
 	gui.MaxDistance = FAR
 	gui.LightInfluence = 0
 	gui.Adornee = spot

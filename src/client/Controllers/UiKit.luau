@@ -10,6 +10,7 @@ local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 
 local UiArt = require(ReplicatedStorage.Shared.Config.UiArt)
+local UiScale = require(script.Parent.UiScale)
 
 local player = Players.LocalPlayer :: Player
 
@@ -174,6 +175,24 @@ function UiKit.clear(parent: Instance)
 	end
 end
 
+-- Phones: small print is set a little larger, as long as it still fits its place.
+local function legible(l: TextLabel, size: number)
+	l.TextSize = size
+	if size > 17 or not UiScale.compact() then
+		return
+	end
+	l.TextSize = math.floor(size * (if size <= 14 then 1.22 else 1.15) + 0.5)
+	if l:GetAttribute("Legible") == nil then
+		l:GetPropertyChangedSignal("TextFits"):Connect(function()
+			local plain = l:GetAttribute("Legible")
+			if not l.TextFits and type(plain) == "number" and l.TextSize > plain then
+				l.TextSize = plain
+			end
+		end)
+	end
+	l:SetAttribute("Legible", size)
+end
+
 function UiKit.text(parent: Instance, content: string, options: TextOptions?): TextLabel
 	local o: TextOptions = options or {}
 	local size = o.size or 15
@@ -186,7 +205,7 @@ function UiKit.text(parent: Instance, content: string, options: TextOptions?): T
 		l.FontFace = Font.fromEnum(UiKit.Font.body)
 		l.FontFace = Font.new(l.FontFace.Family, Enum.FontWeight.Bold)
 	end
-	l.TextSize = size
+	legible(l, size)
 	l.TextColor3 = o.color or (if o.title then UiKit.Color.gold else UiKit.Color.parchment)
 	l.TextXAlignment = o.align or Enum.TextXAlignment.Left
 	l.TextWrapped = o.wrap ~= false
@@ -210,6 +229,13 @@ local MIRRORED: { [string]: boolean } = {
 	Font = true,
 }
 
+-- The height of something a finger presses, or of the row that holds it: on phones at least TAP, or `phone`. In a
+-- window that fills a phone, 54 design pixels are about 40 points, the size a thumb hits without aiming.
+local TAP = 54
+function UiKit.tap(height: number, phone: number?): number
+	return if UiScale.compact() then phone or math.max(height, TAP) else height
+end
+
 -- kind: "primary" (violet) | "confirm" (moss) | "danger" | "quiet"
 function UiKit.button(parent: Instance, label: string, onClick: () -> (), kind: string?): TextButton
 	local colors: { [string]: Color3 } = {
@@ -222,7 +248,7 @@ function UiKit.button(parent: Instance, label: string, onClick: () -> (), kind: 
 	local b = Instance.new("TextButton")
 	b.AutoButtonColor = false
 	b.BackgroundColor3 = base
-	b.Size = UDim2.fromOffset(130, 38)
+	b.Size = UDim2.fromOffset(130, UiKit.tap(38))
 	b.Font = UiKit.Font.title
 	b.TextSize = 18
 	b.TextColor3 = UiKit.Color.parchment
@@ -249,19 +275,39 @@ function UiKit.button(parent: Instance, label: string, onClick: () -> (), kind: 
 	for property in MIRRORED do
 		(caption :: any)[property] = (b :: any)[property]
 	end
+	legible(caption, b.TextSize)
 	b.Changed:Connect(function(property)
-		if MIRRORED[property] then
+		if property == "TextSize" then
+			legible(caption, b.TextSize)
+		elseif MIRRORED[property] then
 			(caption :: any)[property] = (b :: any)[property]
 		end
 	end)
 	caption.Parent = b
 
-	-- callers may recolour the face at any time (tabs): the hover tint always starts from and returns to that
-	local rest, lifted, since = base, base, 0
+	-- Callers may recolour the face at any time (tabs), also in the middle of a touch: a colour that isn't on the way
+	-- between resting and lifted came from a caller, and the hover tint starts from and returns to that.
+	local WHITE = Color3.new(1, 1, 1)
+	local rest, lifted = base, base:Lerp(WHITE, 0.16)
 	local hovering = false
-	local function near(a: Color3, c: Color3): boolean
-		return math.abs(a.R - c.R) + math.abs(a.G - c.G) + math.abs(a.B - c.B) < 0.05
+	local fade: Tween? = nil
+	local function ours(c: Color3): boolean
+		local a, d = Vector3.new(rest.R, rest.G, rest.B), Vector3.new(lifted.R, lifted.G, lifted.B)
+		local at, way = Vector3.new(c.R, c.G, c.B), d - a
+		local t = math.clamp((at - a):Dot(way) / math.max(way:Dot(way), 1e-6), 0, 1)
+		return (at - (a + way * t)).Magnitude < 0.03
 	end
+	b:GetPropertyChangedSignal("BackgroundColor3"):Connect(function()
+		local now = b.BackgroundColor3
+		if ours(now) then
+			return
+		end
+		if fade then
+			fade:Cancel()
+			fade = nil
+		end
+		rest, lifted = now, now:Lerp(WHITE, 0.16)
+	end)
 	local function hover(on: boolean)
 		if b:GetAttribute("Disabled") == true then
 			on = false
@@ -270,16 +316,13 @@ function UiKit.button(parent: Instance, label: string, onClick: () -> (), kind: 
 			return
 		end
 		hovering = on
-		if on then
-			if os.clock() - since > 0.15 then
-				rest = b.BackgroundColor3
-			end
-			lifted = rest:Lerp(Color3.new(1, 1, 1), 0.16)
-		elseif os.clock() - since > 0.15 and not near(b.BackgroundColor3, lifted) then
-			rest = b.BackgroundColor3 -- recoloured while the pointer was on it
+		if not ours(b.BackgroundColor3) then
+			rest, lifted = b.BackgroundColor3, b.BackgroundColor3:Lerp(WHITE, 0.16)
 		end
-		since = os.clock()
-		TweenService:Create(b, TweenInfo.new(0.12), { BackgroundColor3 = if on then lifted else rest }):Play()
+		local t =
+			TweenService:Create(b, TweenInfo.new(0.12), { BackgroundColor3 = if on then lifted else rest })
+		fade = t
+		t:Play()
 		if art then
 			TweenService:Create(s, TweenInfo.new(0.12), { Transparency = if on then 0.35 else 1 }):Play()
 		end
@@ -398,7 +441,7 @@ function UiKit.scroll(parent: Instance, size: UDim2, position: UDim2?): Scrollin
 	s.Position = position or UDim2.new()
 	s.AutomaticCanvasSize = Enum.AutomaticSize.Y
 	s.CanvasSize = UDim2.new()
-	s.ScrollBarThickness = 5
+	s.ScrollBarThickness = UiKit.tap(5, 9)
 	s.ScrollBarImageColor3 = UiKit.Color.gold
 	s.ScrollBarImageTransparency = 0.2
 	s.ScrollingDirection = Enum.ScrollingDirection.Y
@@ -525,6 +568,7 @@ end
 
 local current: Window? = nil
 local layer: ScreenGui? = nil
+local refits: { [string]: () -> () } = {} -- window name -> takes its size from the screen again
 
 local function onGamepad(): boolean
 	return UserInputService.PreferredInput == Enum.PreferredInput.Gamepad
@@ -564,6 +608,20 @@ local function screen(): ScreenGui
 	g.DisplayOrder = 20
 	g.Parent = playerGui
 	layer = g
+	local function refit()
+		-- phones need the strip beside Roblox's own buttons too; the notch stays free
+		g.ScreenInsets = if UiScale.compact()
+			then Enum.ScreenInsets.DeviceSafeInsets
+			else Enum.ScreenInsets.CoreUISafeInsets
+		local w = current
+		local fn = w and refits[w.name]
+		if fn then
+			fn()
+		end
+	end
+	refit()
+	g:GetPropertyChangedSignal("AbsoluteSize"):Connect(refit)
+	UiScale.Changed:Connect(refit)
 
 	local ring = Instance.new("Frame")
 	ring.BackgroundTransparency = 1
@@ -613,16 +671,23 @@ UiKit.WindowChanged = Instance.new("BindableEvent") -- (name: string, isOpen: bo
 -- How much a window of this size must shrink to fit the screen (phones, narrow views).
 local function fit(size: Vector2): number
 	local g = screen()
-	local auto = g:FindFirstChildOfClass("UIScale")
-	local k = if auto then math.max(auto.Scale, 0.01) else 1
+	local k = math.max(UiScale.get(), 0.01)
 	local room = g.AbsoluteSize / k
 	if room.X < 1 or room.Y < 1 then
 		return 1
 	end
+	if UiScale.compact() then
+		-- as large as the screen allows: 54 is the painted frame round the window
+		return math.clamp(math.min((room.X - 54) / size.X, (room.Y - 54) / size.Y), 0.4, 1.15)
+	end
 	return math.clamp(math.min((room.X - 56) / size.X, (room.Y - 56) / size.Y), 0.4, 1)
 end
 
-function UiKit.window(name: string, title: string, size: Vector2, onOpen: (() -> ())?): Window
+-- Phones: a window is no larger than the screen, so nothing in it is shrunk; its contents scroll instead.
+local PHONE_WINDOW = Vector2.new(940, 464)
+
+function UiKit.window(name: string, title: string, wanted: Vector2, onOpen: (() -> ())?): Window
+	local size = if UiScale.compact() then wanted:Min(PHONE_WINDOW) else wanted
 	local root = Instance.new("Frame")
 	root.Name = name
 	root.AnchorPoint = Vector2.new(0.5, 0.5)
@@ -708,9 +773,16 @@ function UiKit.window(name: string, title: string, size: Vector2, onOpen: (() ->
 	body.BackgroundTransparency = 1
 	body.Position = UDim2.fromOffset(20, 60)
 	body.Size = UDim2.new(1, -40, 1, -76)
+	if UiScale.compact() then
+		body.Position = UDim2.fromOffset(16, 56)
+		body.Size = UDim2.new(1, -32, 1, -68)
+	end
 	body.Parent = root
 
 	local open = false
+	refits[name] = function()
+		scale.Scale = fit(size)
+	end
 	local w: Window
 	w = {
 		name = name,
@@ -784,6 +856,10 @@ function UiKit.window(name: string, title: string, size: Vector2, onOpen: (() ->
 	x.AnchorPoint = Vector2.new(1, 0)
 	x.Position = UDim2.new(1, -16, 0, 14)
 	x.Size = UDim2.fromOffset(38, 36)
+	if UiScale.compact() then -- a finger is wider than a pointer
+		x.Position = UDim2.new(1, 2, 0, -2)
+		x.Size = UDim2.fromOffset(68, 58)
+	end
 	return w
 end
 

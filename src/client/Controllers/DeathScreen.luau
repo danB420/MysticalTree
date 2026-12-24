@@ -41,7 +41,7 @@ local function build()
 	gui = Instance.new("ScreenGui")
 	gui.Name = "DeathScreen"
 	gui.ResetOnSpawn = false
-	gui.IgnoreGuiInset = true
+	gui.ScreenInsets = Enum.ScreenInsets.None -- also beside a phone's camera notch
 	gui.DisplayOrder = 95
 	gui.Enabled = false
 	web = Instance.new("Frame")
@@ -75,7 +75,10 @@ end
 local function weave()
 	UiKit.clear(web)
 	table.clear(links)
-	local size = Workspace.CurrentCamera.ViewportSize
+	local size = gui.AbsoluteSize -- the camera's ViewportSize leaves out the strip beside a notch
+	if size.X < 1 then
+		size = Workspace.CurrentCamera.ViewportSize
+	end
 	local mid = size / 2
 	local far = mid.Magnitude * 1.08
 	local step = math.pi * 2 / ROOTS

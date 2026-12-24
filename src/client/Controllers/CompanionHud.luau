@@ -16,6 +16,7 @@ local SpeciesDefs = require(Shared.Content.Species)
 local CreatureView = require(script.Parent.CreatureView)
 local State = require(script.Parent.State)
 local UiKit = require(script.Parent.UiKit)
+local UiScale = require(script.Parent.UiScale)
 
 local player = Players.LocalPlayer :: Player
 
@@ -320,7 +321,17 @@ function CompanionHud.start()
 	row.Visible = false
 	row.Parent = gui
 	local layout = UiKit.list(row, GAP, true)
-	layout.HorizontalAlignment = Enum.HorizontalAlignment.Right
+	local function place()
+		-- phones: the left thumb is there, so the team stands over the health bar
+		local compact = UiScale.compact()
+		row.AnchorPoint = Vector2.new(if compact then 0.5 else 1, 1)
+		row.Position = UDim2.new(0.5, if compact then 0 else RIGHT_EDGE, 1, if compact then -50 else BOTTOM)
+		layout.HorizontalAlignment = if compact
+			then Enum.HorizontalAlignment.Center
+			else Enum.HorizontalAlignment.Right
+	end
+	UiScale.Changed:Connect(place)
+	place()
 	State.Changed:Connect(rebuild)
 	if State.current and State.current.seeds then
 		rebuild(State.current)

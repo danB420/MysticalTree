@@ -558,6 +558,165 @@ return function(Harness)
 			rt:advance(5)
 			noWarnings(expect, rt)
 		end,
+		["a finger on the attack button aims while it holds"] = function(expect)
+			local rt = Harness.server()
+			rt.inputFlags.TouchEnabled, rt.inputFlags.KeyboardEnabled, rt.inputFlags.MouseEnabled =
+				true, false, false
+			local p = rt:join("dan")
+			rt:startClient(p)
+			p:act("ChooseClass", "Ranger")
+			rt:advance(5)
+			local input = rt:controller(p, "Input")
+			-- stands in for the one in Roblox's camera script
+			local action = rt.I.create("InputAction")
+			action.Name = "CameraRotationAction"
+			action.Parent = rt.service("StarterPlayer")
+			local attack = p.player.PlayerGui:FindFirstChild("Hud"):FindFirstChild("Basic")
+			local turned = Vector2.zero
+			rt:inClient(p, function()
+				rt.service("RunService")
+					:BindToRenderStep("camera", Enum.RenderPriority.Camera.Value, function(dt)
+						turned += (rt.fired.CameraRotationAction or Vector2.zero) * dt
+					end)
+			end)
+			local finger = rt:finger(attack)
+			expect.truthy(input.isHeld("Attack"), "the button attacks")
+			finger.move(100, 10)
+			rt:advance(0.5)
+			expect.near(turned.X, 1.3, 0.01, "a drag turns the view, once")
+			expect.near(turned.Y, 0.085, 0.01, "and tilts it")
+			expect.truthy(input.isHeld("Attack"), "still held after sliding off the button")
+			finger.lift()
+			expect.equal(input.isHeld("Attack"), false, "lifting lets go")
+			noWarnings(expect, rt)
+		end,
+		["the thumb buttons fit on every phone"] = function(expect)
+			local rt = Harness.server()
+			rt.inputFlags.TouchEnabled, rt.inputFlags.KeyboardEnabled, rt.inputFlags.MouseEnabled =
+				true, false, false
+			local cam = rt.service("Workspace").CurrentCamera
+			local props = rt.I.data(cam).props
+			props.ViewportSize = Vector2.new(750, 390)
+			local p = rt:join("dan")
+			rt:startClient(p)
+			p:act("ChooseClass", "Ranger")
+			rt:advance(5)
+			local gui = p.player.PlayerGui
+			local hud = gui:FindFirstChild("Hud")
+			local scale = rt:controller(p, "UiScale")
+			local touchGui = rt.I.create("ScreenGui")
+			touchGui.Name, touchGui.Parent = "TouchGui", gui
+			local jump = rt.I.create("ImageButton")
+			jump.Name, jump.Parent = "JumpButton", touchGui
+			-- view, size of the jump button, distance of its centre from the right and the bottom edge
+			for _, case in
+				{
+					{ 750, 390, 70, 95, 90 },
+					{ 750, 390, 70, 60, 55 }, -- dan's iPhone 14
+					{ 750, 390, 70, 38, 38 },
+					{ 568, 320, 70, 95, 55 },
+					{ 667, 375, 70, 60, 55 },
+					{ 832, 440, 70, 45, 90 },
+					{ 1180, 820, 120, 80, 130 },
+				}
+			do
+				local w, h, size, right, bottom = table.unpack(case)
+				props.ViewportSize = Vector2.new(w, h)
+				local view = props.ViewportSize
+				jump.Size = UDim2.fromOffset(size, size)
+				jump.Position = UDim2.new(1, -right - size / 2, 1, -bottom - size / 2)
+				rt:advance(1.5)
+				local circles =
+					{ { name = "jump", at = jump.AbsolutePosition + jump.AbsoluteSize / 2, r = size / 2 } }
+				for _, name in { "Basic", "Signature", "Dash", "Sprint" } do
+					local f = hud:FindFirstChild(name)
+					-- the harness has no UIScale: from design pixels to the screen by hand
+					local k = scale.get()
+					local at = view + Vector2.new(f.Position.X.Offset, f.Position.Y.Offset) * k
+					local r = f.Size.X.Offset * k / 2
+					local where = `{name} at {w}x{h}, jump {right}/{bottom}`
+					expect.truthy(at.X + r <= view.X and at.Y + r <= view.Y, where .. " crosses the edge")
+					expect.truthy(at.X - r >= 0 and at.Y - r >= 0, where .. " crosses the far edge")
+					for _, c in circles do
+						expect.truthy((c.at - at).Magnitude >= c.r + r - 0.5, `{where} covers {c.name}`)
+					end
+					table.insert(circles, { name = name, at = at, r = r })
+				end
+			end
+		end,
+		["a boss fight keeps other news back"] = function(expect)
+			local rt, p = connected()
+			rt:advance(12)
+			local quiet, announcer = rt:controller(p, "Quiet"), rt:controller(p, "Announcer")
+			local hud = p.player.PlayerGui:FindFirstChild("AnnouncerHud")
+			local function show(title, kind)
+				rt:inClient(p, function()
+					announcer.show({ title = title, text = "", kind = kind, seconds = 2 })
+				end)
+				rt:advance(0.5)
+				return hud:FindFirstChild("TitleCard") ~= nil
+			end
+			rt:advance(10)
+			expect.truthy(show("Before", "event"), "events show outside a fight")
+			rt:advance(6)
+			quiet.set(true)
+			expect.equal(show("During", "event"), false, "an event waits")
+			expect.truthy(show("The Guardian", "boss"), "the boss itself speaks")
+			rt:advance(6)
+			rt:inClient(p, function()
+				quiet.set(false)
+			end)
+			rt:advance(0.5)
+			expect.truthy(hud:FindFirstChild("TitleCard") ~= nil, "the event follows after the fight")
+			noWarnings(expect, rt)
+		end,
+		["on a phone every button in a window suits a thumb"] = function(expect)
+			local rt = Harness.server()
+			rt.inputFlags.TouchEnabled, rt.inputFlags.KeyboardEnabled, rt.inputFlags.MouseEnabled =
+				true, false, false
+			rt.I.data(rt.service("Workspace").CurrentCamera).props.ViewportSize = Vector2.new(750, 390)
+			local p = rt:join("dan")
+			rt:startClient(p)
+			p:act("ChooseClass", "Ranger")
+			rt:advance(5)
+			local function onScreen(o, root)
+				while o ~= root do
+					if o:IsA("GuiObject") and not o.Visible then
+						return false
+					end
+					o = o.Parent
+				end
+				return true
+			end
+			local seen = 0
+			for name, open in
+				{
+					Inventory = "toggle",
+					Settings = "toggle",
+					PartyUi = "toggle",
+					MapUi = "toggle",
+					QuestLog = "toggle",
+					Shop = "open",
+					ForgeUi = "open",
+					PlotUi = "open",
+				}
+			do
+				rt:inClient(p, function()
+					rt:controller(p, name)[open]()
+				end)
+				rt:advance(0.5)
+				local windows = p.player.PlayerGui:FindFirstChild("Windows")
+				for _, b in windows:GetDescendants() do
+					if b:IsA("TextButton") and b:FindFirstChild("Caption") and onScreen(b, windows) then
+						seen += 1
+						local h = b.Size.Y.Offset
+						expect.truthy(h >= 50, `{name}: "{b.Text}" is only {h} high`)
+					end
+				end
+			end
+			expect.truthy(seen > 25, `only {seen} buttons seen`)
+			noWarnings(expect, rt)
+		end,
 		["two clients at once"] = function(expect)
 			local rt, p = connected()
 			local q = rt:join("eve")

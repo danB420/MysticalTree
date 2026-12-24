@@ -6,6 +6,7 @@
 -- hasted or walking backwards.
 
 local Pose = require(script.Parent.Pose)
+local SwimMotion = require(script.Parent.SwimMotion)
 
 type Pose = Pose.Pose
 
@@ -15,6 +16,10 @@ export type Input = {
 	up: number,
 	yawRate: number, -- radians/s, + = turning left
 	grounded: boolean,
+	swim: boolean?, -- in the water, with the engine's swim controller at work
+	speed: number?, -- while swimming: studs/s in any direction,
+	flat: number?, -- 0 upright .. 1 lying in the water,
+	under: boolean?, -- and whether that is below the surface
 }
 
 export type Mind = {
@@ -38,6 +43,7 @@ export type Mind = {
 	sprint: number, -- 0..1, how much of a sprint this is (weapon stances read it)
 	lead: number, -- which foot jumps
 	steps: number, -- feet put down so far, for the sound of it
+	swim: SwimMotion.Swim,
 }
 
 local PlayerMotion = {}
@@ -73,6 +79,7 @@ function PlayerMotion.new(seed: number?): Mind
 		sprint = 0,
 		lead = 1,
 		steps = 0,
+		swim = SwimMotion.new(seed),
 	}
 end
 
@@ -114,13 +121,18 @@ function PlayerMotion.update(m: Mind, i: Input, dt: number, out: Pose): Pose
 	local t = m.clock
 	m.dashAt += dt
 	local dashing = m.dashAt < PlayerMotion.DashSeconds
+	local wet = i.swim == true
+	local grounded = i.grounded or wet -- no steps, no falling and no landing in the water
+	if wet then
+		m.airTime, m.fallSpeed = 0, 0
+	end
 
 	-- velocity and what it does to the body
 	local k = follow(18, dt)
 	local pr, pf = m.right, m.forward
 	if not dashing then
-		m.right = lerp(m.right, i.right, k)
-		m.forward = lerp(m.forward, i.forward, k)
+		m.right = lerp(m.right, if wet then 0 else i.right, k)
+		m.forward = lerp(m.forward, if wet then 0 else i.forward, k)
 	end
 	local speed = math.sqrt(m.right * m.right + m.forward * m.forward)
 	local accelF, accelR = (m.forward - pf) / dt, (m.right - pr) / dt
@@ -132,7 +144,7 @@ function PlayerMotion.update(m: Mind, i: Input, dt: number, out: Pose): Pose
 		lerp(m.sprint, smooth(speed, PlayerMotion.WalkSpeed * 1.08, PlayerMotion.SprintSpeed), follow(7, dt))
 
 	-- air and landing
-	if i.grounded then
+	if grounded then
 		if m.airTime > 0.12 then
 			m.squashV -= clamp(1.6 + m.fallSpeed * 0.055, 1.6, 6.5)
 		end
@@ -144,7 +156,7 @@ function PlayerMotion.update(m: Mind, i: Input, dt: number, out: Pose): Pose
 		m.airTime += dt
 		m.fallSpeed = math.max(m.fallSpeed, -i.up)
 	end
-	m.air = lerp(m.air, if i.grounded then 0 else 1, follow(if i.grounded then 22 else 16, dt))
+	m.air = lerp(m.air, if grounded then 0 else 1, follow(if grounded then 22 else 16, dt))
 	m.squashV += (-m.squash * 190 - m.squashV * 19) * dt
 	m.squash = clamp(m.squash + m.squashV * dt, -0.75, 0.2)
 
@@ -318,7 +330,7 @@ function PlayerMotion.update(m: Mind, i: Input, dt: number, out: Pose): Pose
 	end
 
 	-- dash: thrown flat into the direction, limbs trailing, then a short slide onto the front foot
-	if m.dashAt < DASH_END then
+	if m.dashAt < DASH_END and not wet then
 		local burst = smooth(m.dashAt, 0, 0.045) * (1 - smooth(m.dashAt, 0.17, 0.27))
 		local slide = smooth(m.dashAt, 0.15, 0.24) * (1 - smooth(m.dashAt, 0.27, DASH_END))
 		local df, dr = m.dashForward, m.dashRight
@@ -374,6 +386,11 @@ function PlayerMotion.update(m: Mind, i: Input, dt: number, out: Pose): Pose
 			}, slide * ground)
 		end
 	end
+
+	local rush = if m.dashAt < DASH_END
+		then smooth(m.dashAt, 0, 0.06) * (1 - smooth(m.dashAt, 0.25, DASH_END))
+		else 0
+	SwimMotion.update(m.swim, wet, i.speed or 0, i.flat or 0, i.under == true, rush, dt, out)
 	return out
 end
 

@@ -22,6 +22,7 @@ local CombatConfig = require(Shared.Config.Combat)
 local HubConfig = require(Shared.Config.Hub)
 local PlayerConfig = require(Shared.Config.Player)
 local UiArt = require(Shared.Config.UiArt)
+local Quiet = require(script.Parent.Quiet)
 local Input = require(script.Parent.Input)
 local SeedPointer = require(script.Parent.SeedPointer)
 local State = require(script.Parent.State)
@@ -29,6 +30,7 @@ local CombatClient = require(script.Parent.CombatClient)
 local Fx = require(script.Parent.Fx)
 local Inventory = require(script.Parent.Inventory)
 local UiKit = require(script.Parent.UiKit)
+local UiScale = require(script.Parent.UiScale)
 
 local player = Players.LocalPlayer :: Player
 
@@ -139,7 +141,7 @@ function Menus.rowWithButton(
 	btnText: string?,
 	onClick: (() -> ())?
 ): Frame
-	local r = UiKit.panel(parent, UDim2.new(1, -8, 0, 48))
+	local r = UiKit.panel(parent, UDim2.new(1, -8, 0, UiKit.tap(48, 66)))
 	local l = UiKit.text(r, text, { size = 15, color = color, bold = true })
 	l.AutomaticSize = Enum.AutomaticSize.None
 	l.Position = UDim2.fromOffset(14, 0)
@@ -148,7 +150,7 @@ function Menus.rowWithButton(
 		local b = UiKit.button(r, btnText, onClick, "confirm")
 		b.AnchorPoint = Vector2.new(1, 0.5)
 		b.Position = UDim2.new(1, -8, 0.5, 0)
-		b.Size = UDim2.fromOffset(120, 36)
+		b.Size = UDim2.fromOffset(120, UiKit.tap(36))
 	end
 	return r
 end
@@ -208,7 +210,7 @@ local vault: UiKit.Window? = nil
 local vaultList: ScrollingFrame
 
 local function seedRow(order: number, text: string, note: string, btn: string?, onClick: (() -> ())?)
-	local r = UiKit.panel(vaultList, UDim2.new(1, -10, 0, 58))
+	local r = UiKit.panel(vaultList, UDim2.new(1, -10, 0, UiKit.tap(58, 66)))
 	r.LayoutOrder = order
 	UiKit.icon(r, "seed", 42).Position = UDim2.fromOffset(10, 8)
 	local name = UiKit.text(r, text, { size = 16, bold = true, wrap = false })
@@ -221,7 +223,7 @@ local function seedRow(order: number, text: string, note: string, btn: string?, 
 		local b = UiKit.button(r, btn, onClick, "quiet")
 		b.AnchorPoint = Vector2.new(1, 0.5)
 		b.Position = UDim2.new(1, -12, 0.5, 0)
-		b.Size = UDim2.fromOffset(120, 38)
+		b.Size = UDim2.fromOffset(120, UiKit.tap(38))
 	end
 end
 
@@ -250,7 +252,7 @@ local function drawVault()
 	end, "confirm")
 	bank.AnchorPoint = Vector2.new(1, 0.5)
 	bank.Position = UDim2.new(1, -14, 0.5, 0)
-	bank.Size = UDim2.fromOffset(140, 44)
+	bank.Size = UDim2.fromOffset(140, UiKit.tap(44))
 	UiKit.setEnabled(bank, #carried > 0)
 
 	-- one row per species
@@ -410,15 +412,15 @@ local function drawPoints(p: any)
 		end, "confirm")
 		one.AnchorPoint = Vector2.new(1, 0.5)
 		one.Position = UDim2.new(1, -14, 0.5, 0)
-		one.Size = UDim2.fromOffset(52, 42)
+		one.Size = UDim2.fromOffset(UiKit.tap(52, 64), UiKit.tap(42))
 		UiKit.setEnabled(one, can)
 		if five > 1 then
 			local many = UiKit.button(r, `+{five}`, function()
 				allocate(name, five)
 			end, "quiet")
 			many.AnchorPoint = Vector2.new(1, 0.5)
-			many.Position = UDim2.new(1, -72, 0.5, 0)
-			many.Size = UDim2.fromOffset(52, 42)
+			many.Position = UDim2.new(1, -UiKit.tap(72, 86), 0.5, 0)
+			many.Size = UDim2.fromOffset(UiKit.tap(52, 64), UiKit.tap(42))
 		end
 	end
 end
@@ -457,7 +459,7 @@ local function question(
 	local row = Instance.new("Frame")
 	row.BackgroundTransparency = 1
 	row.LayoutOrder = 60
-	row.Size = UDim2.new(1, 0, 0, 44)
+	row.Size = UDim2.new(1, 0, 0, UiKit.tap(44, 56))
 	UiKit.list(row, 8, true)
 	row.Parent = box
 	local no = UiKit.button(row, "Not now", function()
@@ -465,14 +467,14 @@ local function question(
 		Menus.refresh()
 	end, "quiet")
 	no.LayoutOrder = 1
-	no.Size = UDim2.fromOffset(104, 40)
+	no.Size = UDim2.fromOffset(104, UiKit.tap(40))
 	local b = UiKit.button(row, yes, function()
 		confirming = nil
 		action()
 		Menus.refresh()
 	end, "danger")
 	b.LayoutOrder = 2
-	b.Size = UDim2.fromOffset(150, 40)
+	b.Size = UDim2.fromOffset(150, UiKit.tap(40))
 end
 
 local function drawSide(p: any)
@@ -549,7 +551,7 @@ local function drawSide(p: any)
 			local row = Instance.new("Frame")
 			row.BackgroundTransparency = 1
 			row.LayoutOrder = 2
-			row.Size = UDim2.new(1, 0, 0, 42)
+			row.Size = UDim2.new(1, 0, 0, UiKit.tap(42, 56))
 			UiKit.list(row, 8, true)
 			row.Parent = again
 			local b = UiKit.button(row, "Reset points", function()
@@ -557,13 +559,13 @@ local function drawSide(p: any)
 				Menus.refresh()
 			end, "quiet")
 			b.LayoutOrder = 1
-			b.Size = UDim2.fromOffset(128, 38)
+			b.Size = UDim2.fromOffset(128, UiKit.tap(38))
 			UiKit.setEnabled(b, Stats.spent(p.stats) > 0)
 			local c = UiKit.button(row, "Change class", function()
 				Menus.chooseClass()
 			end, "quiet")
 			c.LayoutOrder = 2
-			c.Size = UDim2.fromOffset(128, 38)
+			c.Size = UDim2.fromOffset(128, UiKit.tap(38))
 		end
 	end
 	if canChange or (p.rebirths or 0) > 0 then
@@ -603,7 +605,7 @@ local function drawSide(p: any)
 				"primary"
 			)
 			b.LayoutOrder = 2
-			b.Size = UDim2.fromOffset(150, 40)
+			b.Size = UDim2.fromOffset(150, UiKit.tap(40))
 			UiKit.setEnabled(b, p.level >= rebirthAt)
 		end
 	end
@@ -734,7 +736,11 @@ local function buildPicker(canCancel: boolean)
 	local current = State.current.player and State.current.player.class
 
 	local back = Instance.new("Frame")
-	back.Size = UDim2.fromScale(1, 1)
+	-- wider than the safe area, so the strips beside a phone's notch go dark too
+	g.ClipToDeviceSafeArea = false
+	back.AnchorPoint = Vector2.new(0.5, 0.5)
+	back.Position = UDim2.fromScale(0.5, 0.5)
+	back.Size = UDim2.new(1, 400, 1, 100)
 	back.BackgroundColor3 = Color3.fromRGB(16, 12, 18)
 	back.BackgroundTransparency = 1
 	back.BorderSizePixel = 0
@@ -1178,6 +1184,16 @@ local function buildHint()
 	hintText.AutomaticSize = Enum.AutomaticSize.X
 	hintText.Size = UDim2.fromOffset(0, 30)
 	hint.Parent = gui
+	local function place()
+		-- phones: the ability slots are at the side, so it comes down to the companions; a finger needs the height
+		local compact = UiScale.compact()
+		hint.Position = UDim2.new(0.5, 0, 1, if compact then -120 else -160)
+		hint.Size = UDim2.fromOffset(0, if compact then 60 else 44)
+		pad.PaddingLeft = UDim.new(0, if UiScale.touch() then 18 else 9)
+		toastStack.Position = UDim2.new(0.5, 0, 1, if compact then -226 else -256)
+	end
+	UiScale.Changed:Connect(place)
+	place()
 	hint.Activated:Connect(function()
 		if hintAction then
 			hintAction()
@@ -1211,8 +1227,17 @@ local function updateHint()
 	end
 end
 
-local function onSeedEvent(ev: any)
+local onSeedEvent: (any) -> ()
+function onSeedEvent(ev: any)
 	if type(ev) ~= "table" then
+		return
+	end
+	if
+		(ev.t == "announce" or ev.t == "ready")
+		and Quiet.hold(`seed {ev.t}`, 60, function()
+			onSeedEvent(ev)
+		end)
+	then
 		return
 	end
 	local t = ev.t

@@ -21,6 +21,7 @@ local Menus = require(script.Parent.Menus)
 local CombatClient = require(script.Parent.CombatClient)
 local CreatureView = require(script.Parent.CreatureView)
 local UiKit = require(script.Parent.UiKit)
+local UiScale = require(script.Parent.UiScale)
 local Fx = require(script.Parent.Fx)
 local SeedPointer = require(script.Parent.SeedPointer)
 local SoundPack = require(Shared.Config.SoundPack)
@@ -272,7 +273,7 @@ local function openPicker(index: number)
 		for i, key in keys do
 			local r = rows[key]
 			local s = r.first
-			local f = UiKit.panel(body, UDim2.new(1, -10, 0, 60))
+			local f = UiKit.panel(body, UDim2.new(1, -10, 0, UiKit.tap(60, 68)))
 			f.LayoutOrder = i
 			UiKit.icon(f, "seed", 44).Position = UDim2.fromOffset(10, 8)
 			local name = UiKit.text(f, `{Menus.speciesName(s.speciesId)} Seed`, {
@@ -297,7 +298,7 @@ local function openPicker(index: number)
 			end, "confirm")
 			b.AnchorPoint = Vector2.new(1, 0.5)
 			b.Position = UDim2.new(1, -12, 0.5, 0)
-			b.Size = UDim2.fromOffset(120, 40)
+			b.Size = UDim2.fromOffset(120, UiKit.tap(40))
 		end
 	end)
 end
@@ -468,20 +469,39 @@ local function reveal(ev: any)
 	local rc = Menus.RARITY_COLOR[tier] or GLOW
 	local tierIndex = table.find(Menus.TIERS, tier) or 1
 
+	-- Phones: a smaller creature and a lower card, with room round both (dan 2026-12-24: "looks like it's zoomed
+	-- in"). Any other view that is too low for the card shrinks both.
+	local compact = UiScale.compact()
+	local art = if compact then 300 else 420
+	local cardSize = Vector2.new(if compact then 420 else 440, if compact then 412 else 566)
+	if ev.mutation and compact then
+		cardSize += Vector2.new(0, 30)
+	end
+	local fit = math.min(1, (gui.AbsoluteSize.Y / math.max(UiScale.get(), 0.01) - 40) / cardSize.Y)
+	local creatureX, cardX = if compact then 0.27 else 0.32, if compact then 0.49 else 0.58
+
 	local root = Instance.new("Frame")
 	root.Name = "Reveal"
 	root.Size = UDim2.fromScale(1, 1)
-	root.BackgroundColor3 = Color3.fromRGB(12, 8, 12)
 	root.BackgroundTransparency = 1
 	root.ZIndex = 50
 	root.Active = true
 	root.Parent = gui
-	TweenService:Create(root, TweenInfo.new(0.35), { BackgroundTransparency = 0.22 }):Play()
+	local night = Instance.new("Frame") -- wider than the safe area: the strips beside a phone's notch go dark too
+	night.AnchorPoint = Vector2.new(0.5, 0.5)
+	night.Position = UDim2.fromScale(0.5, 0.5)
+	night.Size = UDim2.new(1, 400, 1, 100)
+	night.BackgroundColor3 = Color3.fromRGB(12, 8, 12)
+	night.BackgroundTransparency = 1
+	night.BorderSizePixel = 0
+	night.ZIndex = 0
+	night.Parent = root
+	TweenService:Create(night, TweenInfo.new(0.35), { BackgroundTransparency = 0.22 }):Play()
 
 	-- spinning rarity rays behind the creature
 	local rays = Instance.new("Frame")
 	rays.AnchorPoint = Vector2.new(0.5, 0.5)
-	rays.Position = UDim2.fromScale(0.32, 0.5)
+	rays.Position = UDim2.fromScale(creatureX, 0.5)
 	rays.Size = UDim2.fromOffset(10, 10)
 	rays.BackgroundTransparency = 1
 	rays.Parent = root
@@ -490,7 +510,7 @@ local function reveal(ev: any)
 		local r = Instance.new("Frame")
 		r.AnchorPoint = Vector2.new(0.5, 0.5)
 		r.Position = UDim2.fromScale(0.5, 0.5)
-		r.Size = UDim2.fromOffset(18, 900)
+		r.Size = UDim2.fromOffset(18, if compact then 640 else 900)
 		r.Rotation = k * 180 / rayCount
 		r.BorderSizePixel = 0
 		r.BackgroundColor3 = rc
@@ -508,7 +528,7 @@ local function reveal(ev: any)
 	end
 	local glow = Instance.new("Frame")
 	glow.AnchorPoint = Vector2.new(0.5, 0.5)
-	glow.Position = UDim2.fromScale(0.32, 0.5)
+	glow.Position = UDim2.fromScale(creatureX, 0.5)
 	glow.Size = UDim2.fromOffset(40, 40)
 	glow.BackgroundColor3 = rc
 	glow.BackgroundTransparency = 0.5
@@ -520,9 +540,11 @@ local function reveal(ev: any)
 	})
 	gg.Parent = glow
 	glow.Parent = root
-	TweenService
-		:Create(glow, TweenInfo.new(0.7, Enum.EasingStyle.Back), { Size = UDim2.fromOffset(430, 430) })
-		:Play()
+	TweenService:Create(
+		glow,
+		TweenInfo.new(0.7, Enum.EasingStyle.Back),
+		{ Size = UDim2.fromOffset(art * fit, art * fit) }
+	):Play()
 
 	local spin = RunService.RenderStepped:Connect(function(dt)
 		rays.Rotation += dt * 14
@@ -531,19 +553,24 @@ local function reveal(ev: any)
 	-- the creature itself
 	local view = Instance.new("Frame")
 	view.AnchorPoint = Vector2.new(0.5, 0.5)
-	view.Position = UDim2.fromScale(0.32, 0.5)
+	view.Position = UDim2.fromScale(creatureX, 0.5)
 	view.Size = UDim2.fromOffset(20, 20)
 	view.BackgroundTransparency = 1
 	view.Parent = root
 	CreatureView.build(view, ev.modelName, ev.mutation)
-	TweenService
-		:Create(view, TweenInfo.new(0.6, Enum.EasingStyle.Back), { Size = UDim2.fromOffset(420, 420) })
-		:Play()
+	TweenService:Create(
+		view,
+		TweenInfo.new(0.6, Enum.EasingStyle.Back),
+		{ Size = UDim2.fromOffset(art * fit, art * fit) }
+	):Play()
 
 	-- info card
 	local card = Instance.new("Frame")
 	card.AnchorPoint = Vector2.new(0, 0.5)
-	card.Size = UDim2.fromOffset(440, 566)
+	card.Size = UDim2.fromOffset(cardSize.X, cardSize.Y)
+	local shrink = Instance.new("UIScale")
+	shrink.Scale = fit
+	shrink.Parent = card
 	card.BackgroundColor3 = UiKit.Color.ink
 	card.BackgroundTransparency = 0.06
 	UiKit.corner(card, 12)
@@ -553,14 +580,22 @@ local function reveal(ev: any)
 	card.Parent = root
 	local info = Instance.new("Frame")
 	info.BackgroundTransparency = 1
-	info.Position = UDim2.fromOffset(28, 22)
+	info.Position = UDim2.fromOffset(28, if compact then 14 else 22)
 	info.Size = UDim2.new(1, -56, 1, -40)
-	UiKit.list(info, 5)
+	UiKit.list(info, if compact then 2 else 5)
 	info.Parent = card
 
 	local centre = Enum.TextXAlignment.Center
-	UiKit.text(info, tier, { size = 42, title = true, color = rc, align = centre, order = 1 })
-	UiKit.text(info, tostring(ev.name or "Creature"), { size = 23, bold = true, align = centre, order = 2 })
+	UiKit.text(
+		info,
+		tier,
+		{ size = if compact then 32 else 42, title = true, color = rc, align = centre, order = 1 }
+	)
+	UiKit.text(
+		info,
+		tostring(ev.name or "Creature"),
+		{ size = if compact then 19 else 23, bold = true, align = centre, order = 2 }
+	)
 	if ev.mutation then
 		local holder = Instance.new("Frame")
 		holder.BackgroundTransparency = 1
@@ -592,13 +627,14 @@ local function reveal(ev: any)
 	for k, s in ev.stats or {} do
 		local row = Instance.new("Frame")
 		row.BackgroundTransparency = 1
-		row.Size = UDim2.new(1, 0, 0, 48)
+		row.Size = UDim2.new(1, 0, 0, if compact then 38 else 48)
 		row.LayoutOrder = 10 + k
 		row.Visible = false
 		row.Parent = info
-		UiKit.icon(row, s.name, 34).Position = UDim2.fromOffset(0, 5)
+		UiKit.icon(row, s.name, if compact then 30 else 34).Position =
+			UDim2.fromOffset(0, if compact then 3 else 5)
 		local n = UiKit.text(row, STAT_LABEL[s.name] or s.name, { size = 16, bold = true, wrap = false })
-		n.Position = UDim2.fromOffset(46, 2)
+		n.Position = UDim2.fromOffset(46, if compact then 0 else 2)
 		n.Size = UDim2.new(0.5, -46, 0, 22)
 		local v = UiKit.text(row, `{fmtStat(s.name, s.value)}   x{string.format("%.2f", s.mult)}`, {
 			size = 16,
@@ -612,8 +648,8 @@ local function reveal(ev: any)
 		v.Name = "Value"
 		local track = Instance.new("Frame")
 		track.Name = "Track"
-		track.Position = UDim2.fromOffset(46, 29)
-		track.Size = UDim2.new(1, -46, 0, 9)
+		track.Position = UDim2.fromOffset(46, if compact then 25 else 29)
+		track.Size = UDim2.new(1, -46, 0, if compact then 7 else 9)
 		track.BackgroundColor3 = Color3.fromRGB(16, 11, 14)
 		track.BorderSizePixel = 0
 		UiKit.corner(track, 4)
@@ -637,15 +673,15 @@ local function reveal(ev: any)
 		revealOpen = false
 	end, "confirm")
 	btn.AnchorPoint = Vector2.new(0.5, 1)
-	btn.Position = UDim2.new(0.5, 0, 1, -22)
-	btn.Size = UDim2.fromOffset(260, 46)
+	btn.Position = UDim2.new(0.5, 0, 1, if compact then -16 else -22)
+	btn.Size = UDim2.fromOffset(260, UiKit.tap(46))
 	btn.TextSize = 23
 	btn.Visible = false
 
 	-- card slides in, then each stat ticks in one by one
 	card.Position = UDim2.fromScale(1.1, 0.5)
 	TweenService
-		:Create(card, TweenInfo.new(0.45, Enum.EasingStyle.Quint), { Position = UDim2.fromScale(0.58, 0.5) })
+		:Create(card, TweenInfo.new(0.45, Enum.EasingStyle.Quint), { Position = UDim2.fromScale(cardX, 0.5) })
 		:Play()
 	local revealKey = SoundPack.Keys[`reveal_{tier}`]
 	if not (revealKey and Fx.clip(revealKey.clips[1], nil, revealKey.volume)) then
@@ -783,6 +819,7 @@ function Hatchery.start()
 	gui.Name = "Hatchery"
 	gui.ResetOnSpawn = false
 	gui.IgnoreGuiInset = true
+	gui.ClipToDeviceSafeArea = false
 	gui.DisplayOrder = 20
 	gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 	gui.Parent = player:WaitForChild("PlayerGui")

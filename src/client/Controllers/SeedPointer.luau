@@ -2,6 +2,7 @@
 -- Clicking or tapping a Soul Seed itself does what its [F] hint does. The seeds have no collision, so the pointer is
 -- compared with a ball round each seed, a bit bigger than the seed looks.
 
+local GuiService = game:GetService("GuiService")
 local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
@@ -11,6 +12,9 @@ export type Target = { part: BasePart, act: () -> () }
 
 local SLACK = 0.5 -- studs round the seed
 local SPREAD = 0.02 -- and this share of the distance: far seeds are small on screen
+
+local TAP_SECONDS = 0.4 -- a longer or wandering touch turns the camera
+local TAP_PIXELS = 14
 
 local SeedPointer = {}
 
@@ -55,9 +59,19 @@ function SeedPointer.start()
 			press(UserInputService:GetMouseLocation())
 		end
 	end)
-	UserInputService.TouchTapInWorld:Connect(function(at, processed)
+	-- TouchTapInWorld misses taps now and then, so a tap is a touch that ends soon and close to where it began
+	local touches: { [InputObject]: { at: Vector3, since: number } } = {}
+	UserInputService.TouchStarted:Connect(function(input, processed)
 		if not processed then
-			press(at)
+			touches[input] = { at = input.Position, since = os.clock() }
+		end
+	end)
+	UserInputService.TouchEnded:Connect(function(input)
+		local t = touches[input]
+		touches[input] = nil
+		if t and os.clock() - t.since <= TAP_SECONDS and (input.Position - t.at).Magnitude <= TAP_PIXELS then
+			local inset = GuiService:GetGuiInset() -- touches are measured from below the top bar
+			press(Vector2.new(input.Position.X, input.Position.Y) + inset)
 		end
 	end)
 end

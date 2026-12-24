@@ -75,7 +75,7 @@ local function row(e: Entry, order: number, tracked: string)
 		selected = e.def.id
 		QuestLog.render()
 	end)
-	c.Size = UDim2.new(1, -12, 0, 46)
+	c.Size = UDim2.new(1, -12, 0, UiKit.tap(46))
 	c.LayoutOrder = order
 	local name = UiKit.text(c, e.def.title, {
 		size = 15,
@@ -184,7 +184,7 @@ local function renderDetail(e: Entry?, tracked: string)
 
 	local function button(text: string, kind: string, order: number, fn: () -> ())
 		local b = UiKit.button(actions, text, fn, kind)
-		b.Size = UDim2.fromOffset(142, 38)
+		b.Size = UDim2.fromOffset(142, UiKit.tap(38))
 		b.LayoutOrder = order
 	end
 	if e.state == "offered" then
@@ -259,13 +259,13 @@ function QuestLog.init()
 	UiKit.pad(list, 3)
 	local page = UiKit.panel(window.body, UDim2.new(1, -316, 1, 0))
 	page.Position = UDim2.fromOffset(316, 0)
-	detail = UiKit.scroll(page, UDim2.new(1, -36, 1, -78), UDim2.fromOffset(18, 14))
+	detail = UiKit.scroll(page, UDim2.new(1, -36, 1, -UiKit.tap(78, 90)), UDim2.fromOffset(18, 14))
 	UiKit.list(detail, 8)
 	actions = Instance.new("Frame")
 	actions.BackgroundTransparency = 1
 	actions.AnchorPoint = Vector2.new(0, 1)
 	actions.Position = UDim2.new(0, 18, 1, -12)
-	actions.Size = UDim2.new(1, -36, 0, 42)
+	actions.Size = UDim2.new(1, -36, 0, UiKit.tap(42))
 	UiKit.list(actions, 10, true)
 	actions.Parent = page
 end
