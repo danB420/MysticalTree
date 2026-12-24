@@ -648,6 +648,7 @@ local function pickTarget(f: Fight): Fight.Living?
 		end
 	end
 	f.target = best.player
+	f.agent.target = best.player -- companions come to the aid of the one it hunts
 	f.targetUntil = now + rng:NextNumber(7, 12)
 	return best
 end
