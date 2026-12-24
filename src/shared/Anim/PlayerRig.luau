@@ -18,6 +18,7 @@
 --                                     shaft (Lgd) and towards the edge (Lge, along a crossbow's barrel)
 --   Sg Sd                             weight of the right hand on the bow's string, studs from the bow's grip to it
 --   LH                                set = the weapon is in the left hand (bows)
+--   Fr                                1 = the leading hand holds nothing (the weapon is on the back)
 --   aim                               tilts both arms and what they hold up or down
 --   face                              turns chest, head and arms (the hips half as far) out of the way the legs go
 --   turn                              the whole body, round its own axis
@@ -249,6 +250,42 @@ local function roomForTwo(d: Dims, torso: CFrame, spot: Vector3): Vector3
 	return (torso:VectorToWorldSpace(move))
 end
 
+-- On the back while swimming: which way the weapon lies (degrees from straight down, its tip to the left), where its
+-- grip is over the middle of the chest, and how far off the back. Bows, crossbows and skulls have a way of their own.
+local BACK: { [string]: { angle: number, up: number, off: number } } = {
+	sword = { angle = 27, up = 1.35, off = 0.3 },
+	greatsword = { angle = 27, up = 1.25, off = 0.42 },
+	axe = { angle = 27, up = 0.75, off = 0.48 },
+	mace = { angle = 27, up = 0.8, off = 0.62 },
+	staff = { angle = 27, up = -0.15, off = 0.45 },
+	warstaff = { angle = 27, up = -0.15, off = 0.52 },
+	bow = { angle = 27, up = -0.1, off = 0.26 },
+	greatbow = { angle = 27, up = -0.3, off = 0.38 },
+	dagger = { angle = 68, up = -0.25, off = 0.36 },
+	wand = { angle = 68, up = -0.2, off = 0.3 },
+	crossbow = { angle = 0, up = 0.5, off = 0.58 },
+	skull = { angle = 0, up = 0.1, off = 0.55 },
+}
+
+-- The frame of a stowed weapon in the upper torso (weapon axes: +Y along it, -Z its edge or front).
+function PlayerRig.stowed(d: Dims, kind: string?): CFrame
+	local way = BACK[kind or ""] or BACK.sword
+	local back = d.torso.Z + way.off
+	if kind == "crossbow" then -- barrel down, its underside on the back
+		return CFrame.fromMatrix(v3(0, way.up, back), -Vector3.xAxis, Vector3.zAxis, Vector3.yAxis)
+	elseif kind == "skull" then -- rides along, looking ahead
+		return CFrame.fromMatrix(v3(0, way.up, back), Vector3.xAxis, Vector3.zAxis, -Vector3.yAxis)
+	end
+	local a = rad(way.angle)
+	local along = v3(-math.sin(a), -math.cos(a), 0)
+	-- the grip is as far to the right as brings the weapon across the spine
+	local at = v3(math.tan(math.min(a, rad(30))) * (way.up + 0.2), way.up, back)
+	if way.angle > 45 then
+		at = v3(0.55, way.up, back)
+	end
+	return CFrame.fromMatrix(at, Vector3.zAxis, along, Vector3.new(0, 0, 1):Cross(along))
+end
+
 -- Turns a frame so that its fingers (-Y) point along the forearm, as far as a fist can without letting go: freely
 -- round the shaft it holds (its Z), half of the rest at the wrist, the other half as a shaft lying slanted in the palm.
 local function fist(frame: CFrame, fore: Vector3): CFrame
@@ -321,7 +358,7 @@ local function arm(
 	local upper, lower = reach(shoulder, grip, a, long, pole, 1)
 	local straight = basis(b, Vector3.xAxis) * basis(palm, Vector3.xAxis):Inverse()
 	local hand = lower * straight
-	if shaft > 0 then
+	if shaft > 0.02 then
 		-- the wrist's place depends on the hand and the hand on the forearm: a few steps settle it
 		for _ = 1, 6 do
 			hand = hand:Lerp((lower * straight):Lerp(fist(frame, (lower * b).Unit), shaft), 0.6)
@@ -373,7 +410,7 @@ function PlayerRig.solve(d: Dims, p: Pose, out: Transforms): Transforms
 			+ facing * v3(p[side .. "x"] or 0, p[side .. "y"] or 0, -(p[side .. "z"] or 0)) * armK
 		grip = centre + aim * facing:VectorToObjectSpace(grip - centre)
 		-- what the fist closes round (1 = fully), and the frame it is held in
-		local shaft, frame = if n == 1 then 1 else 0, held
+		local shaft, frame = if n == 1 then 1 - (p.Fr or 0) else 0, held
 		if n == 1 then
 			if grab > 0 then -- both hands must get there round the chest
 				local along = held.LookVector * (p.Lgd or 0) - held.UpVector * (p.Lge or 0)

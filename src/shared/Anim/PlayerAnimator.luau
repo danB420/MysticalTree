@@ -24,6 +24,8 @@ export type Animator = {
 	holdAim: number,
 	holdFace: number, -- how far the upper body turns out of the running direction (degrees, + left)
 	face: number, -- ... smoothed
+	idle: number, -- seconds since the weapon was last used
+	armed: number, -- in the water: 0 = on the back, both arms swim .. 1 = in the hand
 	fade: Pose, -- the last pose when something new began
 	fadeAt: number,
 	fadeLen: number,
@@ -46,6 +48,13 @@ local BODY: { [string]: boolean } = { cP = true, cYaw = true, cR = true, hipP = 
 
 local Animator = {}
 
+local DRAWN_SECONDS = 1.2 -- a weapon used in the water stays in the hand this long
+
+-- Whether the weapon belongs on the back right now.
+function Animator.stowed(a: Animator): boolean
+	return a.idle > DRAWN_SECONDS
+end
+
 function Animator.new(seed: number?): Animator
 	return {
 		mind = PlayerMotion.new(seed),
@@ -61,6 +70,8 @@ function Animator.new(seed: number?): Animator
 		holdAim = 0,
 		holdFace = 0,
 		face = 0,
+		idle = math.huge,
+		armed = 0,
 		fade = {},
 		fadeAt = 0,
 		fadeLen = 0,
@@ -144,12 +155,23 @@ function Animator.update(a: Animator, input: PlayerMotion.Input, dt: number, fro
 	local mixed: Pose = a.scratch
 	local base = PlayerMotion.update(m, input, if frozen then 0.0005 else dt, mixed)
 	local set = a.set
+	local swim = m.swim.weight
+	a.idle = if a.holding or a.action then 0 else a.idle + dt
+	a.armed = Pose.lerp(a.armed, if Animator.stowed(a) then 0 else 1, Pose.follow(14, dt))
+	base.Fr = swim * (1 - a.armed)
 	local breath = math.sin(m.clock * 1.7)
 	if set then
-		local still = (1 - m.moving) * (1 - m.air)
-		local going = math.max(m.moving, m.air) * (1 - 0.6 * PlayerMotion.dashing(m))
+		local still = (1 - m.moving) * (1 - m.air) * (1 - swim)
+		local going = (1 - swim) * math.max(m.moving, m.air) * (1 - 0.6 * PlayerMotion.dashing(m))
 		local liftL, liftR = (base.LfY or 0) * m.shuffle, (base.RfY or 0) * m.shuffle
 		lay(base, set.idle, still, 1)
+		if swim * a.armed > 0.01 then -- only the arms stop swimming for a weapon in the hand
+			for k, v in set.idle do
+				if not LEGS[k] and not BODY[k] then
+					base[k] = Pose.lerp(base[k] or 0, v, swim * a.armed)
+				end
+			end
+		end
 		if still > 0.5 then -- small steps while turning on the spot
 			base.LfY = (base.LfY or 0) + liftL
 			base.RfY = (base.RfY or 0) + liftR
@@ -170,7 +192,7 @@ function Animator.update(a: Animator, input: PlayerMotion.Input, dt: number, fro
 		base.Ly = (base.Ly or 0) + 0.02 * breath * still
 		base.cP = (base.cP or 0) + 0.8 * breath * still
 	end
-	local legs = 1 - math.max(m.moving, m.air)
+	local legs = 1 - math.max(m.moving, m.air, swim)
 	local dash = if m.dashAt < 0.3 then 0 else 1
 
 	local hold = if set then set.hold else nil

@@ -1,6 +1,7 @@
 -- lune run tools/animpreview/player.luau <out.json> <scene> ...
 -- Plays scenes with the real animation code on a standard R15 body and writes where every part is, frame by frame.
--- A scene: type:what[:variant]  (what = idle run sprint walk back strafe start jump dash turn combo heavy hold sig=<Kind>)
+-- A scene: type:what[:variant]  (what = idle run sprint walk back strafe start jump dash turn combo heavy hold sig=<Kind>
+--   crawl breast tread = swimming, lying flat as the engine lays it; swimhit = an attack in the water)
 local fs = require("@lune/fs")
 local process = require("@lune/process")
 local serde = require("@lune/serde")
@@ -141,6 +142,13 @@ for n = 2, #args do
 	if what == "runhit" then
 		input.forward = 16
 	end
+	if what == "crawl" or what == "breast" or what == "swimhit" then
+		input.swim, input.speed, input.flat, input.under = true, 11.7, 1, what == "breast"
+		len = 1 / 1.0265
+	elseif what == "tread" then
+		input.swim, input.speed, input.flat = true, 0, 0
+		len = 2
+	end
 	local events = {}
 	local function doAction(t, act, seconds, turns)
 		table.insert(events, {
@@ -163,6 +171,9 @@ for n = 2, #args do
 			end
 			len = t + 0.5
 		end
+	elseif what == "swimhit" then
+		doAction(0.1, set.combo[1])
+		len = 2.4
 	elseif what == "heavy" then
 		doAction(0, set.heavy or set.combo[#set.combo])
 		len = 1.2
@@ -265,6 +276,13 @@ for n = 2, #args do
 			end
 			local hand = if set.string then b.LeftHand else b.RightHand
 			f.weapon = pack(hand * at(0, -0.2, 0) * out.Grip * CFrame.Angles(math.rad(-90), 0, 0))
+			if input.swim and Animator.stowed(a) then
+				f.weapon = pack(b.UpperTorso * Rig.stowed(D, kind))
+				f.stowed = true
+			end
+			if input.flat == 1 then -- lying in the water, head ahead
+				f.flat = true
+			end
 			f.check = c
 			table.insert(frames, f)
 			shot += 1

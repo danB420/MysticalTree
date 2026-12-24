@@ -216,6 +216,66 @@ return {
 			end
 		end
 	end,
+	["swimming keeps arms out of the body and never flips a limb, with every weapon and also in an attack"] = function(
+		expect
+	)
+		for _, d in { PlayerRig.Standard, broadAvatar() } do
+			for _, way in { "crawl", "under", "tread" } do
+				local a = PlayerAnimator.new(3)
+				PlayerAnimator.setWeapon(a, "sword")
+				local i = {
+					right = 0,
+					forward = 0,
+					up = 0,
+					yawRate = 0,
+					grounded = false,
+					swim = true,
+					speed = if way == "tread" then 0 else 11.7,
+					flat = if way == "tread" then 0 else 1,
+					under = way == "under",
+				}
+				local last: { [string]: CFrame } = {}
+				for n = 1, 260 do
+					local out: any = PlayerRig.solve(d, PlayerAnimator.update(a, i, 1 / 60), {})
+					if n > 90 then
+						for joint, cf in out do
+							local was = last[joint]
+							if was and joint ~= "Grip" then
+								local _, turned = was:ToObjectSpace(cf):ToAxisAngle()
+								turned = math.deg(math.abs(turned))
+								expect.truthy(turned < 40, `{way}: {joint} turns {turned} degrees in a frame`)
+							end
+							last[joint] = cf
+						end
+					end
+				end
+				expect.truthy(PlayerAnimator.stowed(a), "the weapon is on the back")
+			end
+		end
+		for kind, set in WeaponSets.Sets do
+			local at = PlayerRig.stowed(broadAvatar(), kind)
+			expect.truthy(at.Z > broadAvatar().torso.Z, `{kind} lies behind the back`)
+			local a = PlayerAnimator.new(3)
+			PlayerAnimator.setWeapon(a, kind)
+			local i = {
+				right = 0,
+				forward = 0,
+				up = 0,
+				yawRate = 0,
+				grounded = false,
+				swim = true,
+				speed = 11.7,
+				flat = 1,
+			}
+			PlayerAnimator.play(a, set.combo[1])
+			PlayerAnimator.update(a, i, DT)
+			expect.truthy(not PlayerAnimator.stowed(a), `{kind} is in the hand for an attack`)
+			for _ = 1, math.ceil(4 / DT) do
+				PlayerAnimator.update(a, i, DT)
+			end
+			expect.truthy(PlayerAnimator.stowed(a), `{kind} goes back afterwards`)
+		end
+	end,
 	["the dagger arm does not flip over while running"] = function(expect)
 		local d = broadAvatar()
 		for _, way in
