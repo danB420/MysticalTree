@@ -20,11 +20,13 @@ local Menus = require(script.Parent.Menus)
 local ScreenFade = require(script.Parent.ScreenFade)
 local State = require(script.Parent.State)
 local UiKit = require(script.Parent.UiKit)
+local UiScale = require(script.Parent.UiScale)
 
 local player = Players.LocalPlayer :: Player
 local C = UiKit.Color
 local CENTER = Enum.TextXAlignment.Center
-local WIDTH = 560
+local COMPACT = UiScale.compact() -- phones: the row under Roblox's own buttons, beside the player's level
+local WIDTH = if COMPACT then 420 else 560
 local BARK = Color3.fromRGB(150, 108, 70)
 local OPEN = Color3.fromRGB(240, 178, 84)
 local HEART = Color3.fromRGB(255, 206, 120)
@@ -83,6 +85,10 @@ local function leaveButton(parent: Frame)
 	b.AnchorPoint = Vector2.new(1, 0)
 	b.Position = UDim2.fromScale(1, 0)
 	b.Size = UDim2.fromOffset(84, 24)
+	if COMPACT then -- a finger needs more height: under the end of the bar
+		b.Position = UDim2.new(1, 0, 0, 54)
+		b.Size = UDim2.fromOffset(92, 48)
+	end
 	b.TextSize = 14
 	b.Selectable = false -- a gamepad reaches it through the menu only on purpose
 	b.Activated:Connect(function()
@@ -107,7 +113,7 @@ local function show(ev: any)
 	holder.Name = "Boss"
 	holder.BackgroundTransparency = 1
 	holder.AnchorPoint = Vector2.new(0.5, 0)
-	holder.Position = UDim2.new(0.5, 0, 0, 62)
+	holder.Position = UDim2.new(0.5, 0, 0, if COMPACT then 4 else 62)
 	holder.Size = UDim2.fromOffset(WIDTH, 92)
 	holder.Parent = gui
 	panel = holder

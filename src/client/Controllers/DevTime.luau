@@ -12,6 +12,7 @@ local DayCycle = require(ReplicatedStorage.Shared.Logic.DayCycle)
 local DeathScreen = require(script.Parent.DeathScreen)
 local State = require(script.Parent.State)
 local UiKit = require(script.Parent.UiKit)
+local UiScale = require(script.Parent.UiScale)
 
 local KEY = Enum.KeyCode.N
 local AUTO, DAY, NIGHT = 0, 1, 2 -- DevCommand "phase"
@@ -97,9 +98,13 @@ local function build(gui: ScreenGui): TextButton
 	UiKit.list(box, 8)
 	local function place()
 		-- touch: the lower right belongs to the thumb buttons
-		local y = if UserInputService.PreferredInput == Enum.PreferredInput.Touch then 0.5 else 1
+		local y = if UiScale.touch() then 0.5 else 1
 		tag.Position = UDim2.new(1, -12, y, -12)
 		box.Position = UDim2.new(1, -12, y, -50)
+		if UiScale.compact() then
+			tag.Position = UDim2.new(1, -12, 0, 60)
+			box.Position = UDim2.new(1, -130, 1, -6)
+		end
 	end
 	UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(place)
 	place()

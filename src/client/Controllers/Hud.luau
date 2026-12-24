@@ -1,11 +1,13 @@
 --!strict
 -- The HUD. Top left: class, level, XP, gold and rubies. Top centre: carried Soul Seeds. Top right: round dock
--- buttons. Bottom centre: health and the three ability slots (on touch the slots sit in an arc round the right
--- thumb). Also: reward cards, status chips, creature health bars and the trip summary.
+-- buttons. Bottom centre: health and the three ability slots (on touch the slots sit in an arc round Roblox's jump
+-- button, with a sprint switch). Also: reward cards, status chips, creature health bars and the trip summary.
 -- Kept free for others: quest tracker (top left, y 190 on), boss bar (under the seeds), group frames (top right,
 -- y 128 on), companion portraits (left of the ability slots).
+-- Phones (UiScale.compact): seeds and dock move up beside Roblox's own buttons, which frees the row below them.
 
 local CollectionService = game:GetService("CollectionService")
+local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -33,6 +35,7 @@ local Inventory = require(script.Parent.Inventory)
 local Menus = require(script.Parent.Menus)
 local Settings = require(script.Parent.Settings)
 local State = require(script.Parent.State)
+local UiScale = require(script.Parent.UiScale)
 local UiKit = require(script.Parent.UiKit)
 
 local player = Players.LocalPlayer :: Player
@@ -42,8 +45,19 @@ local HURT = Color3.fromRGB(230, 130, 110)
 
 local Hud = {}
 
-local function onTouch(): boolean
-	return UserInputService.PreferredInput == Enum.PreferredInput.Touch
+local onTouch = UiScale.touch
+
+-- Calls place() now and whenever the screen, the input or the interface size changes.
+local function placed(gui: ScreenGui, place: () -> ())
+	UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(place)
+	gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(place)
+	UiScale.Changed:Connect(place)
+	task.defer(place)
+end
+
+-- How far above the gui's top edge the strip with Roblox's own buttons begins, in design pixels.
+local function topStrip(): number
+	return GuiService:GetGuiInset().Y / math.max(UiScale.get(), 0.01)
 end
 
 -- A controller written elsewhere that may not be there: its toggle(), or nothing.
@@ -235,6 +249,12 @@ local function buildSeeds(gui: ScreenGui): (any) -> ()
 	pad.Parent = row
 	UiKit.list(row, 7, true)
 	row.Parent = gui
+	placed(gui, function()
+		-- phones: between Roblox's buttons and the dock
+		row.Position = if UiScale.compact()
+			then UDim2.new(0.39, 0, 0, 10 - topStrip())
+			else UDim2.new(0.5, 0, 0, 8)
+	end)
 
 	local cups: { { frame: Frame, icon: GuiObject, stroke: UIStroke } } = {}
 	local function cup(order: number)
@@ -319,7 +339,8 @@ local function buildDock(gui: ScreenGui): (any) -> ()
 	dock.Position = UDim2.new(1, -12, 0, 8)
 	dock.Size = UDim2.fromOffset(6 * 60, 78)
 	dock.BackgroundTransparency = 1
-	UiKit.list(dock, 8, true).HorizontalAlignment = Enum.HorizontalAlignment.Right
+	local spread = UiKit.list(dock, 8, true)
+	spread.HorizontalAlignment = Enum.HorizontalAlignment.Right
 	dock.Parent = gui
 
 	local buttons: { [string]: DockButton } = {}
@@ -459,6 +480,18 @@ local function buildDock(gui: ScreenGui): (any) -> ()
 		end
 	end)
 
+	placed(gui, function()
+		local compact = UiScale.compact()
+		local px = if compact then 62 else 52
+		for _, b in buttons do
+			b.button.Size = UDim2.fromOffset(px, px);
+			(b.button.Parent :: Frame).Size = UDim2.fromOffset(px, px + 22)
+		end
+		spread.Padding = UDim.new(0, if compact then 5 else 8)
+		dock.Size = UDim2.fromOffset(6 * (px + 8), px + 26)
+		dock.Position = if compact then UDim2.new(1, -8, 0, 6 - topStrip()) else UDim2.new(1, -12, 0, 8)
+	end)
+
 	local owned = -1
 	return function(snap: any)
 		local p = snap.player
@@ -579,7 +612,13 @@ local function buildSlot(parent: Instance, name: string, icon: string, px: numbe
 	UiKit.corner(key, 5)
 	UiKit.stroke(key, Color.line, 1)
 	f.Parent = parent
-	Input.bindTouchButton(f, verb) -- on touch the slot is the button; with a mouse it can be clicked too
+	if verb == "Sprint" then
+		f.Activated:Connect(function()
+			Input.toggle(verb)
+		end)
+	else
+		Input.bindTouchButton(f, verb)
+	end -- on touch the slot is the button; with a mouse it can be clicked too
 	return {
 		frame = f,
 		icon = inner,
@@ -609,9 +648,20 @@ local function buildAbilities(gui: ScreenGui): (any) -> ()
 		signature = buildSlot(gui, "Signature", "Power", 78, "Signature"),
 		dash = buildSlot(gui, "Dash", "dash", 58, "Dash"),
 	}
+	-- touch only: a switch, because there is no key to hold
+	local sprint = buildSlot(gui, "Sprint", "Agility", 58, "Sprint")
+	sprint.key.Visible = false
+	local running: boolean? = nil
+
+	local function jumpButton(): GuiObject?
+		local touchGui = (gui.Parent :: Instance):FindFirstChild("TouchGui")
+		local button = touchGui and touchGui:FindFirstChild("JumpButton", true)
+		return if button and button:IsA("GuiObject") and button.AbsoluteSize.X > 0 then button else nil
+	end
 
 	local function place()
 		local touch = onTouch()
+		sprint.frame.Visible = touch
 		for _, s in slots do
 			s.key.Text = Input.label(s.verb)
 			s.key.Visible = not touch
@@ -626,32 +676,51 @@ local function buildAbilities(gui: ScreenGui): (any) -> ()
 			end
 			return
 		end
-		-- Roblox's jump button: 70 px on phones, 120 px on tablets, in the lower right corner (screen pixels).
-		-- The three buttons stand round it, so the thumb rolls from one to the next.
-		local auto = gui:FindFirstChildOfClass("UIScale")
-		local k = if auto then math.max(auto.Scale, 0.01) else 1
+		-- The buttons stand round Roblox's jump button, so the thumb rolls from one to the next. Its place differs
+		-- between devices and control schemes: ask it, and guess only while it isn't there (70 px on phones, 120 px
+		-- on tablets, lower right corner; screen pixels).
+		local k = math.max(UiScale.get(), 0.01)
 		local view = gui.AbsoluteSize
 		local small = math.min(view.X, view.Y) <= 500
 		local px = if small then 70 else 120
 		local jumpX = (if small then px * 1.5 - 10 else px * 1.5 - 10) - px / 2
 		local jumpY = (if small then px + 20 else px * 1.75) - px / 2
+		local jump = jumpButton()
+		if jump then
+			local centre = jump.AbsolutePosition + jump.AbsoluteSize / 2 - gui.AbsolutePosition
+			px, jumpX, jumpY = jump.AbsoluteSize.X, view.X - centre.X, view.Y - centre.Y
+		end
 		local radius = px / 2 / k
 		local arc = {
 			{ name = "basic", size = 96, angle = 184 },
 			{ name = "signature", size = 80, angle = 128 },
-			{ name = "dash", size = 66, angle = 76 },
+			{ name = "dash", size = 68, angle = 76 },
+			{ name = "sprint", size = 64, angle = 24 },
 		}
 		for _, a in arc do
 			local d = radius + a.size / 2 + 16
 			local dx, dy = math.cos(math.rad(a.angle)) * d, math.sin(math.rad(a.angle)) * d
-			local s = slots[a.name]
+			local s = slots[a.name] or sprint
 			s.frame.Size = UDim2.fromOffset(a.size, a.size)
 			s.frame.Position = UDim2.new(1, -jumpX / k + dx, 1, -jumpY / k - dy)
 		end
 	end
-	UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(place)
-	gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(place)
-	task.defer(place)
+	placed(gui, place)
+	task.spawn(function() -- Roblox makes its touch buttons late and may move them
+		local touchGui = (gui.Parent :: Instance):WaitForChild("TouchGui", 60)
+		local jump = touchGui and touchGui:FindFirstChild("JumpButton", true)
+		if touchGui and not jump then
+			touchGui.DescendantAdded:Connect(function(d)
+				if d.Name == "JumpButton" then
+					task.defer(place)
+				end
+			end)
+		elseif jump and jump:IsA("GuiObject") then
+			jump:GetPropertyChangedSignal("AbsolutePosition"):Connect(place)
+			jump:GetPropertyChangedSignal("AbsoluteSize"):Connect(place)
+			place()
+		end
+	end)
 
 	local swap: { [string]: string } = {}
 	local function setIcon(name: string, icon: string, tint: Color3)
@@ -665,6 +734,13 @@ local function buildAbilities(gui: ScreenGui): (any) -> ()
 
 	RunService.Heartbeat:Connect(function()
 		local now = os.clock()
+		local on = Input.isHeld("Sprint")
+		if on ~= running then
+			running = on
+			sprint.frame.BackgroundColor3 = if on then Color.moss else Color3.fromRGB(38, 52, 50)
+			sprint.ready.Transparency = if on then 0 else 1
+			sprint.ready.Thickness = if on then 3 else 0
+		end
 		for name, s in slots do
 			local cd = CombatClient.Cooldown[name]
 			local left = if cd then cd.untilT - now else 0
@@ -808,7 +884,11 @@ local function attachCreatureBar(model: Instance)
 	end
 	local gui = Instance.new("BillboardGui")
 	gui.Name = "HpBar"
-	gui.Size = UDim2.fromOffset(186, 40)
+	local small = if UiScale.compact() then 0.78 else 1
+	gui.Size = UDim2.fromOffset(186 * small, 40 * small)
+	if small < 1 then
+		Instance.new("UIScale", gui).Scale = small
+	end
 	gui.StudsOffsetWorldSpace = Vector3.new(0, 5.5, 0)
 	gui.MaxDistance = 90
 	gui.Adornee = root
@@ -898,6 +978,9 @@ local function buildStatusChips(gui: ScreenGui)
 	row.AnchorPoint = Vector2.new(0.5, 1)
 	row.Position = UDim2.new(0.5, 0, 1, -212)
 	row.Size = UDim2.fromOffset(520, 34)
+	placed(gui, function()
+		row.Position = UDim2.new(0.5, 0, 1, if UiScale.compact() then -186 else -212)
+	end)
 	UiKit.list(row, 6, true).HorizontalAlignment = Enum.HorizontalAlignment.Center
 	row.Parent = gui
 	local chips: { [string]: Frame } = {}
@@ -1157,10 +1240,12 @@ local function buildRewards(gui: ScreenGui)
 	rewardColumn.Parent = gui
 	local function place()
 		-- touch: stay above the thumb buttons
-		rewardColumn.Position = if onTouch() then UDim2.new(1, -12, 0.58, 0) else UDim2.new(1, -12, 1, -70)
+		rewardColumn.Position = if UiScale.compact()
+			then UDim2.new(1, -8, 0.47, 0)
+			elseif onTouch() then UDim2.new(1, -12, 0.58, 0)
+			else UDim2.new(1, -12, 1, -70)
 	end
-	UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(place)
-	place()
+	placed(gui, place)
 	Net.listen("GameEvent", onGameEvent)
 end
 

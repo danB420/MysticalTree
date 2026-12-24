@@ -309,7 +309,13 @@ local function renderControls()
 		end
 	end
 	if shown == 0 then
-		UiKit.text(box, "Move with the left thumb. The round buttons on the right fight.", { size = 14 })
+		UiKit.text(
+			box,
+			"Move with the left thumb and look around with the right. The round buttons on the right fight, dash and"
+				.. " switch sprinting on and off. Hold the big one for a heavy hit or a full draw. Tap the prompts"
+				.. " to talk, open and gather.",
+			{ size = 14 }
+		)
 	end
 end
 

@@ -15,11 +15,14 @@ local Fx = require(script.Parent.Fx)
 local GuideArrow = require(script.Parent.GuideArrow)
 local State = require(script.Parent.State)
 local UiKit = require(script.Parent.UiKit)
+local UiScale = require(script.Parent.UiScale)
 
 local player = Players.LocalPlayer :: Player
 
-local WIDTH = 520
-local TOP = 150
+-- phones: in the free row under Roblox's own buttons, beside the player's level
+local COMPACT = UiScale.compact()
+local WIDTH = if COMPACT then 430 else 520
+local TOP = if COMPACT then 8 else 150
 local DONE_SECONDS = 5
 
 local TutorialHud = {}
@@ -91,7 +94,7 @@ local function build()
 	dots = Instance.new("Frame")
 	dots.BackgroundTransparency = 1
 	dots.AnchorPoint = Vector2.new(1, 0)
-	dots.Position = UDim2.new(1, 0, 0, 36)
+	dots.Position = UDim2.new(1, 0, 0, if COMPACT then 52 else 36)
 	dots.Size = UDim2.fromOffset(84, 8)
 	local row = UiKit.list(dots, 3, true)
 	row.HorizontalAlignment = Enum.HorizontalAlignment.Center
@@ -101,7 +104,7 @@ local function build()
 	end, "quiet")
 	skip.AnchorPoint = Vector2.new(1, 0)
 	skip.Position = UDim2.fromScale(1, 0)
-	skip.Size = UDim2.fromOffset(84, 28)
+	skip.Size = UDim2.fromOffset(84, if COMPACT then 46 else 28)
 	skip.TextSize = 16
 	box.Parent = gui
 	gui.Parent = player:WaitForChild("PlayerGui")

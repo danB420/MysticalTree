@@ -10,6 +10,7 @@ local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 
 local UiArt = require(ReplicatedStorage.Shared.Config.UiArt)
+local UiScale = require(script.Parent.UiScale)
 
 local player = Players.LocalPlayer :: Player
 
@@ -174,6 +175,24 @@ function UiKit.clear(parent: Instance)
 	end
 end
 
+-- Phones: small print is set a little larger, as long as it still fits its place.
+local function legible(l: TextLabel, size: number)
+	l.TextSize = size
+	if size > 17 or not UiScale.compact() then
+		return
+	end
+	l.TextSize = math.floor(size * (if size <= 14 then 1.22 else 1.15) + 0.5)
+	if l:GetAttribute("Legible") == nil then
+		l:GetPropertyChangedSignal("TextFits"):Connect(function()
+			local plain = l:GetAttribute("Legible")
+			if not l.TextFits and type(plain) == "number" and l.TextSize > plain then
+				l.TextSize = plain
+			end
+		end)
+	end
+	l:SetAttribute("Legible", size)
+end
+
 function UiKit.text(parent: Instance, content: string, options: TextOptions?): TextLabel
 	local o: TextOptions = options or {}
 	local size = o.size or 15
@@ -186,7 +205,7 @@ function UiKit.text(parent: Instance, content: string, options: TextOptions?): T
 		l.FontFace = Font.fromEnum(UiKit.Font.body)
 		l.FontFace = Font.new(l.FontFace.Family, Enum.FontWeight.Bold)
 	end
-	l.TextSize = size
+	legible(l, size)
 	l.TextColor3 = o.color or (if o.title then UiKit.Color.gold else UiKit.Color.parchment)
 	l.TextXAlignment = o.align or Enum.TextXAlignment.Left
 	l.TextWrapped = o.wrap ~= false
@@ -249,8 +268,11 @@ function UiKit.button(parent: Instance, label: string, onClick: () -> (), kind: 
 	for property in MIRRORED do
 		(caption :: any)[property] = (b :: any)[property]
 	end
+	legible(caption, b.TextSize)
 	b.Changed:Connect(function(property)
-		if MIRRORED[property] then
+		if property == "TextSize" then
+			legible(caption, b.TextSize)
+		elseif MIRRORED[property] then
 			(caption :: any)[property] = (b :: any)[property]
 		end
 	end)
@@ -525,6 +547,7 @@ end
 
 local current: Window? = nil
 local layer: ScreenGui? = nil
+local refits: { [string]: () -> () } = {} -- window name -> takes its size from the screen again
 
 local function onGamepad(): boolean
 	return UserInputService.PreferredInput == Enum.PreferredInput.Gamepad
@@ -564,6 +587,20 @@ local function screen(): ScreenGui
 	g.DisplayOrder = 20
 	g.Parent = playerGui
 	layer = g
+	local function refit()
+		-- phones need the strip beside Roblox's own buttons too; the notch stays free
+		g.ScreenInsets = if UiScale.compact()
+			then Enum.ScreenInsets.DeviceSafeInsets
+			else Enum.ScreenInsets.CoreUISafeInsets
+		local w = current
+		local fn = w and refits[w.name]
+		if fn then
+			fn()
+		end
+	end
+	refit()
+	g:GetPropertyChangedSignal("AbsoluteSize"):Connect(refit)
+	UiScale.Changed:Connect(refit)
 
 	local ring = Instance.new("Frame")
 	ring.BackgroundTransparency = 1
@@ -613,11 +650,14 @@ UiKit.WindowChanged = Instance.new("BindableEvent") -- (name: string, isOpen: bo
 -- How much a window of this size must shrink to fit the screen (phones, narrow views).
 local function fit(size: Vector2): number
 	local g = screen()
-	local auto = g:FindFirstChildOfClass("UIScale")
-	local k = if auto then math.max(auto.Scale, 0.01) else 1
+	local k = math.max(UiScale.get(), 0.01)
 	local room = g.AbsoluteSize / k
 	if room.X < 1 or room.Y < 1 then
 		return 1
+	end
+	if UiScale.compact() then
+		-- as large as the screen allows: 54 is the painted frame round the window
+		return math.clamp(math.min((room.X - 54) / size.X, (room.Y - 54) / size.Y), 0.4, 1.15)
 	end
 	return math.clamp(math.min((room.X - 56) / size.X, (room.Y - 56) / size.Y), 0.4, 1)
 end
@@ -711,6 +751,9 @@ function UiKit.window(name: string, title: string, size: Vector2, onOpen: (() ->
 	body.Parent = root
 
 	local open = false
+	refits[name] = function()
+		scale.Scale = fit(size)
+	end
 	local w: Window
 	w = {
 		name = name,
@@ -784,6 +827,10 @@ function UiKit.window(name: string, title: string, size: Vector2, onOpen: (() ->
 	x.AnchorPoint = Vector2.new(1, 0)
 	x.Position = UDim2.new(1, -16, 0, 14)
 	x.Size = UDim2.fromOffset(38, 36)
+	if UiScale.compact() then -- a finger is wider than a pointer
+		x.Position = UDim2.new(1, 2, 0, -2)
+		x.Size = UDim2.fromOffset(68, 58)
+	end
 	return w
 end
 

@@ -27,6 +27,7 @@ local CombatClient = require(script.Parent.CombatClient)
 local Fx = require(script.Parent.Fx)
 local Inventory = require(script.Parent.Inventory)
 local UiKit = require(script.Parent.UiKit)
+local UiScale = require(script.Parent.UiScale)
 
 local player = Players.LocalPlayer :: Player
 
@@ -1176,6 +1177,16 @@ local function buildHint()
 	hintText.AutomaticSize = Enum.AutomaticSize.X
 	hintText.Size = UDim2.fromOffset(0, 30)
 	hint.Parent = gui
+	local function place()
+		-- phones: the ability slots are at the side, so it comes down to the companions; a finger needs the height
+		local compact = UiScale.compact()
+		hint.Position = UDim2.new(0.5, 0, 1, if compact then -120 else -160)
+		hint.Size = UDim2.fromOffset(0, if compact then 60 else 44)
+		pad.PaddingLeft = UDim.new(0, if UiScale.touch() then 18 else 9)
+		toastStack.Position = UDim2.new(0.5, 0, 1, if compact then -226 else -256)
+	end
+	UiScale.Changed:Connect(place)
+	place()
 	hint.Activated:Connect(function()
 		if hintAction then
 			hintAction()

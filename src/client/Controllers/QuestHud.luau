@@ -18,6 +18,7 @@ local Menus = require(script.Parent.Menus)
 local QuestLog = require(script.Parent.QuestLog)
 local State = require(script.Parent.State)
 local UiKit = require(script.Parent.UiKit)
+local UiScale = require(script.Parent.UiScale)
 
 local player = Players.LocalPlayer :: Player
 
@@ -83,7 +84,10 @@ local function render(q: any)
 	drawn = key
 	UiKit.clear(content)
 	local look = QuestLog.Category[def.category]
-	UiKit.text(content, look.name, { size = 12, color = look.color, order = 1, wrap = false })
+	local compact = UiScale.compact()
+	if not compact then -- a phone has no room to spare
+		UiKit.text(content, look.name, { size = 12, color = look.color, order = 1, wrap = false })
+	end
 	local title = UiKit.text(content, def.title, { size = 20, title = true, order = 2 })
 	title.Size = UDim2.new(1, -4, 0, 24)
 	if ready then
@@ -109,7 +113,7 @@ local function render(q: any)
 		local b = UiKit.button(content, "Show the way", function()
 			GuideArrow.show(guide, GUIDE_SECONDS)
 		end, "quiet")
-		b.Size = UDim2.fromOffset(118, 26)
+		b.Size = if compact then UDim2.fromOffset(170, 44) else UDim2.fromOffset(118, 26)
 		b.TextSize = 15
 		b.LayoutOrder = 20
 	end
@@ -190,7 +194,7 @@ function QuestHud.start()
 	gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 	column = Instance.new("Frame")
 	column.BackgroundTransparency = 1
-	column.Position = UDim2.fromOffset(LEFT, TOP)
+	column.Position = UDim2.fromOffset(LEFT, if UiScale.compact() then TOP - 40 else TOP)
 	column.Size = UDim2.fromOffset(WIDTH, 0)
 	column.AutomaticSize = Enum.AutomaticSize.Y
 	UiKit.list(column, 8)

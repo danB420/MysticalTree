@@ -13,10 +13,11 @@ local Fx = require(script.Parent.Fx)
 local PartyUi = require(script.Parent.PartyUi)
 local State = require(script.Parent.State)
 local UiKit = require(script.Parent.UiKit)
+local UiScale = require(script.Parent.UiScale)
 
 local player = Players.LocalPlayer :: Player
 
-local TOP = 128 -- below the settings button and the dock
+local TOP = if UiScale.compact() then 12 else 128 -- below the settings button and the dock (phones: the dock is higher up)
 local WIDTH = 190
 
 local PartyHud = {}

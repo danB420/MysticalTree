@@ -116,6 +116,16 @@ function Input.isHeld(verb: Verb): boolean
 	return held[verb] ~= nil
 end
 
+-- A verb that is held on a keyboard (sprint) switches on and off with a tap on touch screens.
+function Input.toggle(verb: Verb)
+	if held[verb] then
+		held[verb] = 1
+		release(verb)
+	else
+		press(verb)
+	end
+end
+
 -- Touch: the button itself is the control.
 function Input.bindTouchButton(button: GuiButton, verb: Verb?)
 	local v: Verb = verb or "Attack"

@@ -11,6 +11,7 @@ local Places = require(Shared.Content.Places)
 local Net = require(Shared.Net.Net)
 local Fx = require(script.Parent.Fx)
 local UiKit = require(script.Parent.UiKit)
+local UiScale = require(script.Parent.UiScale)
 
 local player = Players.LocalPlayer :: Player
 
@@ -80,10 +81,11 @@ end
 
 local function present(card: Card)
 	local look = LOOK[card.kind] or LOOK.event
+	local top = if UiScale.compact() then 112 else 176
 	local group = Instance.new("CanvasGroup")
 	group.Name = "TitleCard"
 	group.AnchorPoint = Vector2.new(0.5, 0)
-	group.Position = UDim2.new(0.5, 0, 0, 176)
+	group.Position = UDim2.new(0.5, 0, 0, top)
 	group.Size = UDim2.fromOffset(WIDTH, 176)
 	group.BackgroundColor3 = Color3.fromRGB(16, 12, 24)
 	group.BackgroundTransparency = 0
@@ -120,7 +122,7 @@ local function present(card: Card)
 	task.wait(card.seconds)
 	local out = TweenService:Create(group, TweenInfo.new(0.6), {
 		GroupTransparency = 1,
-		Position = UDim2.new(0.5, 0, 0, 164),
+		Position = UDim2.new(0.5, 0, 0, top - 12),
 	})
 	out:Play()
 	out.Completed:Wait()
