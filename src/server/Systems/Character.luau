@@ -143,6 +143,10 @@ local CCL_REMOVE = {
 	"TriggerHeld",
 	"Crouching", -- Ctrl is our dash (dan 2026-12-20: no crouch)
 	"Sprinting", -- Controllers/Movement owns sprint (dan 2026-12-20: CCL must not touch our movement)
+	-- Leaning past 45 degrees made the body go limp for 3 s, then stand up without control (dan 2026-12-23: a
+	-- dash into terrain dropped the player). Controllers/Movement keeps the body upright.
+	"FallingDown",
+	"GettingUp",
 }
 
 local function stripInteractAbilities(char: Model)

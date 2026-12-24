@@ -5,6 +5,7 @@
 --   Dash:   Ctrl (B). A short burst along the move direction (or facing when standing still), with
 --           afterimages, a dust ring and a whoosh. The server checks the cooldown and gives a short dodge
 --           window (creature hits in it miss); other players see the same effects ("dashfx").
+--   Upright: running and in the air, nothing can tip the body over (dashes into terrain, knockback, landings).
 --   Swim:   the engine's character sinks like a stone and cannot rise in deep water. Holding jump lifts it,
 --           otherwise it sinks slowly.
 -- We own our character (Workspace.AuthorityMode Automatic), so both happen instantly on this client.
@@ -54,6 +55,43 @@ local function moveDirOf(char: Model, hum: Humanoid): Vector3
 	local cm = controllerOf(char)
 	local d = if cm then cm.MovingDirection else hum.MoveDirection
 	return Vector3.new(d.X, 0, d.Z)
+end
+
+-- Holds the body's up axis vertical; turning left and right stays free. The controller's own balance is too weak
+-- against a dash pressing the body into a slope or a root.
+local upright: { root: BasePart?, align: AlignOrientation? } = {}
+
+local function keepUpright(char: Model, hum: Humanoid)
+	local root = char:FindFirstChild("HumanoidRootPart")
+	if not root or not root:IsA("BasePart") then
+		return
+	end
+	local align = upright.align
+	if upright.root ~= root or not align or not align.Parent then
+		local att = Instance.new("Attachment")
+		att.Name = "UprightAttachment"
+		att.Axis = Vector3.yAxis
+		att.Parent = root
+		local a = Instance.new("AlignOrientation")
+		a.Name = "Upright"
+		a.Mode = Enum.OrientationAlignmentMode.OneAttachment
+		a.AlignType = Enum.AlignType.PrimaryAxisParallel
+		a.Attachment0 = att
+		a.PrimaryAxis = Vector3.yAxis
+		a.MaxTorque = 1e7
+		a.Responsiveness = 200
+		a.Parent = root
+		upright.root, upright.align, align = root, a, a
+	end
+	-- not while climbing, swimming, sitting or dead: those pose the body themselves
+	local cm = controllerOf(char)
+	local active = cm and cm.ActiveController
+	local on = hum.Health > 0
+		and active ~= nil
+		and (active:IsA("GroundController") or active:IsA("AirController"))
+	if align and align.Enabled ~= on then
+		align.Enabled = on
+	end
 end
 
 -- Translucent copies of the body that fade where the character was.
@@ -163,6 +201,7 @@ local function update()
 	if not char or not hum then
 		return
 	end
+	keepUpright(char, hum)
 	local base = char:GetAttribute("MoveSpeed")
 	if type(base) ~= "number" then
 		return -- server hasn't set it yet: leave the server's WalkSpeed alone
