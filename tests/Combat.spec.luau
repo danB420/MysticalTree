@@ -2,6 +2,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Damage = require(Shared.Logic.Damage)
+local DashPath = require(Shared.Logic.DashPath)
 local Weapons = require(Shared.Content.Weapons) :: any
 local Species = require(Shared.Content.Species)
 local Classes = require(Shared.Content.Classes)
@@ -159,5 +160,32 @@ return {
 		expect.equal(Damage.ramp(1, 0.5), 1)
 		expect.truthy(Damage.ramp(3, 0.1) > 1)
 		expect.truthy(Damage.ramp(3, -0.2) < 1)
+	end,
+	["a dash slides along steep bark instead of up it"] = function(expect: any)
+		local dt = 1 / 60
+		local ahead = Vector3.new(1, 0, 0)
+		local function tilted(degrees: number): Vector3
+			return Vector3.new(-math.sin(math.rad(degrees)), math.cos(math.rad(degrees)), 0)
+		end
+		-- free ground and slopes one can walk up: full speed
+		expect.near(DashPath.velocity(ahead, 85, nil, dt).X, 85, 0.01)
+		expect.near(DashPath.velocity(ahead, 85, { normal = tilted(35), distance = 0.5 }, dt).X, 85, 0.01)
+		-- steep bark straight ahead: up to it, never into it
+		local far = DashPath.velocity(ahead, 85, { normal = tilted(75), distance = 1 }, dt)
+		expect.truthy(far.X > 0 and far.X * dt < 1, "stops before the bark")
+		expect.near(
+			DashPath.velocity(ahead, 85, { normal = tilted(75), distance = 0 }, dt).Magnitude,
+			0,
+			0.01
+		)
+		-- at an angle it goes on along the wall
+		local slant = Vector3.new(1, 0, 1).Unit
+		local along = DashPath.velocity(slant, 85, { normal = tilted(90), distance = 0 }, dt)
+		expect.near(along.X, 0, 0.01)
+		expect.near(along.Z, 85 * slant.Z, 0.01)
+		-- and it doesn't throw anybody into the air
+		expect.truthy(DashPath.maxRise(85, true, false, 0) < 20)
+		expect.truthy(DashPath.maxRise(85, false, true, 0) <= 50)
+		expect.equal(DashPath.maxRise(85, true, false, 45), 45)
 	end,
 }

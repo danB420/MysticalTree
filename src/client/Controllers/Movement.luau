@@ -20,6 +20,7 @@ local UserInputService = game:GetService("UserInputService")
 local Shared = ReplicatedStorage.Shared
 local Net = require(Shared.Net.Net)
 local PlayerConfig = require(Shared.Config.Player)
+local DashPath = require(Shared.Logic.DashPath)
 local CombatClient = require(script.Parent.CombatClient)
 local Fx = require(script.Parent.Fx)
 local Input = require(script.Parent.Input)
@@ -131,6 +132,50 @@ local function dashFx(char: Model, dir: Vector3)
 	end
 end
 
+local DASH_BODY = Vector3.new(1.4, 3, 0.8) -- without the feet: a dash runs up low roots and steps
+local AFTER_DASH = 0.1 -- seconds in which the leftover upward speed is still held down
+
+-- Every physics step of a dash: slide along walls and steep bark instead of being pushed up them.
+local function steerDash(char: Model, root: BasePart, lv: LinearVelocity, dir: Vector3)
+	local cfg = PlayerConfig.Dash
+	local ignore: { Instance } = { char }
+	for _, other in Players:GetPlayers() do
+		if other.Character then
+			table.insert(ignore, other.Character)
+		end
+	end
+	local params = RaycastParams.new()
+	params.FilterDescendantsInstances = ignore
+	params.RespectCanCollide = true
+	params.IgnoreWater = true
+	local started, startRise = os.clock(), root.AssemblyLinearVelocity.Y
+	local wallUntil = 0
+	local step: RBXScriptConnection
+	step = RunService.PreSimulation:Connect(function(dt)
+		local t = os.clock() - started
+		if t > cfg.duration + AFTER_DASH or not root:IsDescendantOf(workspace) then
+			step:Disconnect()
+			return
+		end
+		local over = t > cfg.duration
+		if not over then
+			local box = CFrame.lookAlong(root.Position, dir)
+			local hit = workspace:Blockcast(box, DASH_BODY, dir * DashPath.Reach, params)
+			local wall = if hit then { normal = hit.Normal, distance = hit.Distance } else nil
+			local v = DashPath.velocity(dir, cfg.speed, wall, dt)
+			lv.PlaneVelocity = Vector2.new(v.X, v.Z)
+			if v ~= dir * cfg.speed then
+				wallUntil = t + AFTER_DASH
+			end
+		end
+		local v = root.AssemblyLinearVelocity
+		local most = DashPath.maxRise(cfg.speed, t < wallUntil, over, startRise)
+		if v.Y > most then
+			root.AssemblyLinearVelocity = Vector3.new(v.X, most, v.Z)
+		end
+	end)
+end
+
 local function dash()
 	local char = player.Character
 	local hum = char and char:FindFirstChildOfClass("Humanoid")
@@ -166,6 +211,7 @@ local function dash()
 	lv.Parent = root
 	Debris:AddItem(lv, cfg.duration)
 	Debris:AddItem(att, cfg.duration)
+	steerDash(char, root, lv, dir)
 	dashFx(char, dir)
 end
 
