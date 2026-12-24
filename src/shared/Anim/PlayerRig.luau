@@ -283,7 +283,7 @@ function PlayerRig.stowed(d: Dims, kind: string?): CFrame
 	if way.angle > 45 then
 		at = v3(0.55, way.up, back)
 	end
-	return CFrame.fromMatrix(at, Vector3.zAxis, along, Vector3.zAxis:Cross(along))
+	return CFrame.fromMatrix(at, Vector3.zAxis, along, Vector3.new(0, 0, 1):Cross(along))
 end
 
 -- Turns a frame so that its fingers (-Y) point along the forearm, as far as a fist can without letting go: freely
