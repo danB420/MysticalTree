@@ -735,6 +735,48 @@ return function(Harness)
 			expect.truthy(hud:FindFirstChild("TitleCard") ~= nil, "the event follows after the fight")
 			noWarnings(expect, rt)
 		end,
+		["notices stay in the upper part of the screen"] = function(expect)
+			for _, phone in { false, true } do
+				local rt = Harness.server()
+				if phone then
+					rt.inputFlags.TouchEnabled, rt.inputFlags.KeyboardEnabled, rt.inputFlags.MouseEnabled =
+						true, false, false
+					rt.I.data(rt.service("Workspace").CurrentCamera).props.ViewportSize =
+						Vector2.new(750, 390)
+				end
+				local p = rt:join("dan")
+				rt:startClient(p)
+				p:act("ChooseClass", "Ranger")
+				rt:advance(12)
+				rt:inClient(p, function()
+					rt:controller(p, "Announcer").show({
+						title = "Event",
+						text = "",
+						kind = "event",
+						seconds = 5,
+						footer = "+1 XP",
+					})
+					for i = 1, 4 do
+						rt:controller(p, "Menus").toast(`Toast {i}`)
+					end
+					rt:controller(p, "Fx").feed("xp", "XP", Color3.new(1, 1, 1), 5)
+				end)
+				rt:advance(1)
+				local gui = p.player.PlayerGui
+				local card = gui.AnnouncerHud:FindFirstChild("TitleCard")
+				local toasts = gui.Menus:FindFirstChild("Toasts")
+				local feed = gui.PickupFeed:FindFirstChildOfClass("Frame")
+				expect.truthy(card and toasts and feed, "all three show")
+				local bottom = card.Position.Y.Offset + card.Size.Y.Offset
+				expect.truthy(toasts.Position.Y.Offset >= bottom, "toasts stand under the card")
+				expect.truthy(feed.Position.Y.Offset > toasts.Position.Y.Offset, "pickups under the toasts")
+				for _, o in { card, toasts, feed } do
+					expect.equal(o.Position.Y.Scale, 0, "measured from the top")
+				end
+				expect.truthy(bottom <= (if phone then 110 else 260), `the card ends at {bottom}`)
+				noWarnings(expect, rt)
+			end
+		end,
 		["on a phone every button in a window suits a thumb"] = function(expect)
 			local rt = Harness.server()
 			rt.inputFlags.TouchEnabled, rt.inputFlags.KeyboardEnabled, rt.inputFlags.MouseEnabled =

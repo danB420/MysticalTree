@@ -22,6 +22,7 @@ local CombatConfig = require(Shared.Config.Combat)
 local HubConfig = require(Shared.Config.Hub)
 local PlayerConfig = require(Shared.Config.Player)
 local UiArt = require(Shared.Config.UiArt)
+local NoticeLane = require(script.Parent.NoticeLane)
 local Quiet = require(script.Parent.Quiet)
 local Input = require(script.Parent.Input)
 local SeedPointer = require(script.Parent.SeedPointer)
@@ -66,7 +67,7 @@ type Toast = { frame: Frame, text: string, token: number }
 local toastStack: Frame
 local toasts: { Toast } = {}
 local toastOrder = 0
-local MAX_TOASTS = 3
+local MAX_TOASTS = if UiScale.compact() then 2 else 3
 
 local function dropToast(t: Toast)
 	local i = table.find(toasts, t)
@@ -112,7 +113,7 @@ function Menus.toast(text: string, color: Color3?, seconds: number?)
 		l.Size = UDim2.new()
 		l.AutomaticSize = Enum.AutomaticSize.XY
 		local most = Instance.new("UISizeConstraint")
-		most.MaxSize = Vector2.new(540, 200)
+		most.MaxSize = Vector2.new(if UiScale.compact() then 390 else 520, 200)
 		most.Parent = l
 		local pop = Instance.new("UIScale")
 		pop.Scale = 0.85
@@ -1190,7 +1191,6 @@ local function buildHint()
 		hint.Position = UDim2.new(0.5, 0, 1, if compact then -120 else -160)
 		hint.Size = UDim2.fromOffset(0, if compact then 60 else 44)
 		pad.PaddingLeft = UDim.new(0, if UiScale.touch() then 18 else 9)
-		toastStack.Position = UDim2.new(0.5, 0, 1, if compact then -226 else -256)
 	end
 	UiScale.Changed:Connect(place)
 	place()
@@ -1292,14 +1292,15 @@ function Menus.start()
 	gui.DisplayOrder = 25 -- toasts stay readable above an open window
 	toastStack = Instance.new("Frame")
 	toastStack.Name = "Toasts"
-	toastStack.AnchorPoint = Vector2.new(0.5, 1)
-	toastStack.Position = UDim2.new(0.5, 0, 1, -256) -- above the interact hint and the status chips
 	toastStack.Size = UDim2.fromOffset(560, 120)
 	toastStack.BackgroundTransparency = 1
 	local stack = UiKit.list(toastStack, 6)
 	stack.HorizontalAlignment = Enum.HorizontalAlignment.Center
-	stack.VerticalAlignment = Enum.VerticalAlignment.Bottom
 	toastStack.Parent = gui
+	NoticeLane.covered = UiKit.anyOpen
+	NoticeLane.add(toastStack, NoticeLane.Toast, function()
+		return math.max(stack.AbsoluteContentSize.Y / math.max(UiScale.get(), 0.01), #toasts * 34)
+	end)
 	buildHint()
 	gui.Parent = player:WaitForChild("PlayerGui")
 

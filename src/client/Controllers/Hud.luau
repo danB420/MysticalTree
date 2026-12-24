@@ -33,6 +33,7 @@ local Fx = require(script.Parent.Fx)
 local Input = require(script.Parent.Input)
 local Inventory = require(script.Parent.Inventory)
 local Menus = require(script.Parent.Menus)
+local NoticeLane = require(script.Parent.NoticeLane)
 local Quiet = require(script.Parent.Quiet)
 local Settings = require(script.Parent.Settings)
 local State = require(script.Parent.State)
@@ -1005,7 +1006,7 @@ local function attachCreatureBar(model: Instance)
 	gui.Parent = model
 end
 
--- Status chips (Slowed, Poisoned...) above the ability slots ----------------------------------------------------------
+-- Status chips (Slowed, Poisoned...) in the notice lane ------------------------------------------------------------
 
 local STATUS_INFO: { [string]: { text: string, color: Color3 } } = {
 	Stun = { text = "Stunned", color = Color3.fromRGB(255, 217, 104) },
@@ -1020,15 +1021,13 @@ local function buildStatusChips(gui: ScreenGui)
 	local row = Instance.new("Frame")
 	row.Name = "Statuses"
 	row.BackgroundTransparency = 1
-	row.AnchorPoint = Vector2.new(0.5, 1)
-	row.Position = UDim2.new(0.5, 0, 1, -212)
 	row.Size = UDim2.fromOffset(520, 34)
-	placed(gui, function()
-		row.Position = UDim2.new(0.5, 0, 1, if UiScale.compact() then -186 else -212)
-	end)
 	UiKit.list(row, 6, true).HorizontalAlignment = Enum.HorizontalAlignment.Center
 	row.Parent = gui
 	local chips: { [string]: Frame } = {}
+	NoticeLane.add(row, NoticeLane.Status, function()
+		return if next(chips) then 34 else 0
+	end)
 	local function show(kind: string, duration: number)
 		local info = STATUS_INFO[kind]
 		if not info or duration <= 0 then
@@ -1086,7 +1085,7 @@ end
 
 -- Reward cards -------------------------------------------------------------------------------------------------------
 -- A small card at the right edge for everything worth a look. Gold from kills and picked apples only join the
--- pickup lines next to the character (Fx.feed), so a fight never fills the screen with cards.
+-- pickup lines (Fx.feed), so a fight never fills the screen with cards.
 
 type Entry = { icon: string, text: string, color: Color3? }
 
@@ -1334,8 +1333,7 @@ local function buildTripSummary(gui: ScreenGui)
 	end
 	local function showSummary()
 		close()
-		local lines: { Entry } =
-			{ { icon = "Attack", text = `{UiKit.number(tally.kills)} creatures defeated` } }
+		local lines: { Entry } = { { icon = "Attack", text = `{UiKit.number(tally.kills)} defeated` } }
 		table.insert(lines, { icon = "xp", text = `{UiKit.number(tally.xp)} XP`, color = Color.xp })
 		if tripGold > 0 then
 			table.insert(lines, { icon = "gold", text = `{UiKit.number(tripGold)} gold` })
@@ -1343,49 +1341,46 @@ local function buildTripSummary(gui: ScreenGui)
 		if tally.seeds > 0 then
 			table.insert(lines, {
 				icon = "seed",
-				text = if tally.seeds == 1
-					then "1 Soul Seed carried home"
-					else `{tally.seeds} Soul Seeds carried home`,
+				text = if tally.seeds == 1 then "1 Soul Seed" else `{tally.seeds} Soul Seeds`,
 				color = Color.gold,
 			})
 		end
 		if tally.lost > 0 then
 			table.insert(lines, {
 				icon = "seed",
-				text = if tally.lost == 1
-					then "1 seed lost on the way"
-					else `{tally.lost} seeds lost on the way`,
+				text = if tally.lost == 1 then "1 seed lost" else `{tally.lost} seeds lost`,
 				color = HURT,
 			})
 		end
-		local f = UiKit.panel(gui, UDim2.fromOffset(360, 128 + #lines * 36), Color.gold)
+		-- a slim card in the notice lane: it tells, it doesn't ask
+		local phone = UiScale.compact()
+		local wide = if phone then 430 else 500
+		local rows = math.ceil(#lines / 3)
+		local height = 42 + rows * 28 + (if tally.seeds > 0 then 24 else 0)
+		local f = UiKit.panel(gui, UDim2.fromOffset(wide, height), Color.gold)
 		f.Name = "TripSummary"
-		f.AnchorPoint = Vector2.new(0.5, 0.5)
-		f.Position = UDim2.fromScale(0.5, 0.42)
 		f.BackgroundTransparency = 0.05
-		local title = UiKit.text(f, "Home again", { size = 26, title = true, align = CENTRE, wrap = false })
-		title.Position = UDim2.fromOffset(0, 12)
-		local sub = UiKit.text(
-			f,
-			if tally.seeds > 0 then "Bank your seeds at the Seed Vault." else "What this trip brought you",
-			{ size = 14, color = Color.dim, align = CENTRE, wrap = false }
-		)
-		sub.Position = UDim2.fromOffset(0, 44)
+		local title = UiKit.text(f, "Home again", { size = 20, title = true, align = CENTRE, wrap = false })
+		title.Position = UDim2.fromOffset(0, 8)
 		for i, e in lines do
-			local y = 36 + i * 36
-			UiKit.icon(f, e.icon, 30).Position = UDim2.fromOffset(48, y)
-			local l = UiKit.text(f, e.text, { size = 16, bold = true, color = e.color, wrap = false })
-			l.Position = UDim2.fromOffset(90, y + 4)
-			l.Size = UDim2.new(1, -100, 0, 22)
+			local cell = (wide - 24) / math.min(3, #lines)
+			local x, y = 14 + ((i - 1) % 3) * cell, 36 + (i - 1) // 3 * 28
+			UiKit.icon(f, e.icon, 24).Position = UDim2.fromOffset(x, y)
+			local l = UiKit.text(f, e.text, { size = 15, bold = true, color = e.color, wrap = false })
+			l.Position = UDim2.fromOffset(x + 28, y + 2)
+			l.Size = UDim2.fromOffset(cell - 30, 20)
 		end
-		local ok = UiKit.button(f, "Accept", close, "confirm")
-		ok.AnchorPoint = Vector2.new(0.5, 1)
-		ok.Position = UDim2.new(0.5, 0, 1, -12)
-		ok.Size = UDim2.fromOffset(150, 38)
-		local scale = Instance.new("UIScale")
-		scale.Scale = 0.85
-		scale.Parent = f
-		TweenService:Create(scale, TweenInfo.new(0.2, Enum.EasingStyle.Back), { Scale = 1 }):Play()
+		if tally.seeds > 0 then
+			local sub = UiKit.text(
+				f,
+				"Bank your seeds at the Seed Vault.",
+				{ size = 14, color = Color.dim, align = CENTRE, wrap = false }
+			)
+			sub.Position = UDim2.fromOffset(0, height - 26)
+		end
+		NoticeLane.add(f, NoticeLane.Trip, function()
+			return height
+		end)
 		panel = f
 		task.delay(8, function()
 			if panel == f then

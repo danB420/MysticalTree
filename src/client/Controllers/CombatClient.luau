@@ -2181,7 +2181,9 @@ local function onEvent(ev: any)
 		-- a zone refreshes its slow every second: only say it once in a while
 		if info and (onPlayer or statusTextDue(target, info.text)) then
 			flash(target, info.color, 0.25)
-			floatText(target, info.text, info.color, math.min(number(ev.duration, 0.8), 1.2))
+			if not mine then -- the player's own stands in the HUD, not over their character
+				floatText(target, info.text, info.color, math.min(number(ev.duration, 0.8), 1.2))
+			end
 		end
 		if t == "status" then
 			if mine then
@@ -2195,7 +2197,11 @@ local function onEvent(ev: any)
 		showMark(target)
 	elseif t == "levelup" then
 		local gold = Color3.fromRGB(255, 220, 120)
-		floatText(target, `Level {ev.level}!`, gold, 2)
+		if mine then
+			Fx.feed("level", `Level {ev.level}!`, gold)
+		else
+			floatText(target, `Level {ev.level}!`, gold, 2)
+		end
 		local r = rootOf(target)
 		if r then
 			Fx.motes(r.Position, gold, 40)
