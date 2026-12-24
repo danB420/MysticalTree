@@ -229,6 +229,13 @@ local MIRRORED: { [string]: boolean } = {
 	Font = true,
 }
 
+-- The height of something a finger presses, or of the row that holds it: on phones at least TAP, or `phone`. In a
+-- window that fills a phone, 54 design pixels are about 40 points, the size a thumb hits without aiming.
+local TAP = 54
+function UiKit.tap(height: number, phone: number?): number
+	return if UiScale.compact() then phone or math.max(height, TAP) else height
+end
+
 -- kind: "primary" (violet) | "confirm" (moss) | "danger" | "quiet"
 function UiKit.button(parent: Instance, label: string, onClick: () -> (), kind: string?): TextButton
 	local colors: { [string]: Color3 } = {
@@ -241,7 +248,7 @@ function UiKit.button(parent: Instance, label: string, onClick: () -> (), kind: 
 	local b = Instance.new("TextButton")
 	b.AutoButtonColor = false
 	b.BackgroundColor3 = base
-	b.Size = UDim2.fromOffset(130, 38)
+	b.Size = UDim2.fromOffset(130, UiKit.tap(38))
 	b.Font = UiKit.Font.title
 	b.TextSize = 18
 	b.TextColor3 = UiKit.Color.parchment
@@ -420,7 +427,7 @@ function UiKit.scroll(parent: Instance, size: UDim2, position: UDim2?): Scrollin
 	s.Position = position or UDim2.new()
 	s.AutomaticCanvasSize = Enum.AutomaticSize.Y
 	s.CanvasSize = UDim2.new()
-	s.ScrollBarThickness = 5
+	s.ScrollBarThickness = UiKit.tap(5, 9)
 	s.ScrollBarImageColor3 = UiKit.Color.gold
 	s.ScrollBarImageTransparency = 0.2
 	s.ScrollingDirection = Enum.ScrollingDirection.Y
@@ -662,7 +669,11 @@ local function fit(size: Vector2): number
 	return math.clamp(math.min((room.X - 56) / size.X, (room.Y - 56) / size.Y), 0.4, 1)
 end
 
-function UiKit.window(name: string, title: string, size: Vector2, onOpen: (() -> ())?): Window
+-- Phones: a window is no larger than the screen, so nothing in it is shrunk; its contents scroll instead.
+local PHONE_WINDOW = Vector2.new(940, 464)
+
+function UiKit.window(name: string, title: string, wanted: Vector2, onOpen: (() -> ())?): Window
+	local size = if UiScale.compact() then wanted:Min(PHONE_WINDOW) else wanted
 	local root = Instance.new("Frame")
 	root.Name = name
 	root.AnchorPoint = Vector2.new(0.5, 0.5)
@@ -748,6 +759,10 @@ function UiKit.window(name: string, title: string, size: Vector2, onOpen: (() ->
 	body.BackgroundTransparency = 1
 	body.Position = UDim2.fromOffset(20, 60)
 	body.Size = UDim2.new(1, -40, 1, -76)
+	if UiScale.compact() then
+		body.Position = UDim2.fromOffset(16, 56)
+		body.Size = UDim2.new(1, -32, 1, -68)
+	end
 	body.Parent = root
 
 	local open = false

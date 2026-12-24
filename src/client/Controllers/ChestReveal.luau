@@ -237,7 +237,7 @@ end
 local function showResult(stage: Frame, ev: any, def: any, color: Color3)
 	local info = Instance.new("Frame")
 	info.BackgroundTransparency = 1
-	info.Position = UDim2.new(0, 0, 1, -196)
+	info.Position = UDim2.new(0, 0, 1, -UiKit.tap(196, 206))
 	info.Size = UDim2.new(1, 0, 0, 140)
 	info.ZIndex = 5
 	info.Parent = window.body
@@ -299,7 +299,7 @@ local function showResult(stage: Frame, ev: any, def: any, color: Color3)
 	row.BackgroundTransparency = 1
 	row.AnchorPoint = Vector2.new(0.5, 1)
 	row.Position = UDim2.fromScale(0.5, 1)
-	row.Size = UDim2.new(1, 0, 0, 42)
+	row.Size = UDim2.new(1, 0, 0, UiKit.tap(42))
 	row.Parent = window.body
 	local layout = UiKit.list(row, 12, true)
 	layout.HorizontalAlignment = Enum.HorizontalAlignment.Center
@@ -309,9 +309,9 @@ local function showResult(stage: Frame, ev: any, def: any, color: Color3)
 		UiKit.button(row, `Open another ({more})`, function()
 			Net.fire("EconomyAction", "openChest", chestId)
 		end, "primary").Size =
-			UDim2.fromOffset(200, 40)
+			UDim2.fromOffset(200, UiKit.tap(40))
 	end
-	UiKit.button(row, "Done", finish, "confirm").Size = UDim2.fromOffset(140, 40)
+	UiKit.button(row, "Done", finish, "confirm").Size = UDim2.fromOffset(140, UiKit.tap(40))
 	stage.ZIndex = 2
 end
 
@@ -331,7 +331,7 @@ local function play(ev: any)
 	UiKit.clear(window.body)
 	local stage = Instance.new("Frame")
 	stage.BackgroundTransparency = 1
-	stage.Size = UDim2.new(1, 0, 1, -190)
+	stage.Size = UDim2.new(1, 0, 1, -UiKit.tap(190, 200))
 	stage.Parent = window.body
 	local hint = UiKit.text(
 		window.body,

@@ -91,7 +91,7 @@ end
 
 local function showInvite(from: number, name: string, seconds: number)
 	closeCard()
-	local f = UiKit.panel(gui, UDim2.fromOffset(290, 104), UiKit.Color.gold)
+	local f = UiKit.panel(gui, UDim2.fromOffset(290, UiKit.tap(104, 124)), UiKit.Color.gold)
 	f.BackgroundTransparency = 0.05
 	f.AnchorPoint = Vector2.new(1, 0)
 	f.Position = UDim2.new(1, 300, 0, TOP)
@@ -105,13 +105,13 @@ local function showInvite(from: number, name: string, seconds: number)
 		closeCard()
 	end, "confirm")
 	yes.Position = UDim2.fromOffset(14, 58)
-	yes.Size = UDim2.fromOffset(126, 34)
+	yes.Size = UDim2.fromOffset(126, UiKit.tap(34))
 	local no = UiKit.button(f, "Not now", function()
 		Net.fire("PartyAction", "decline", from)
 		closeCard()
 	end, "quiet")
 	no.Position = UDim2.fromOffset(150, 58)
-	no.Size = UDim2.fromOffset(126, 34)
+	no.Size = UDim2.fromOffset(126, UiKit.tap(34))
 	local timer = Instance.new("Frame")
 	timer.BackgroundColor3 = UiKit.Color.gold
 	timer.BorderSizePixel = 0

@@ -33,6 +33,7 @@ local Fx = require(script.Parent.Fx)
 local Input = require(script.Parent.Input)
 local Inventory = require(script.Parent.Inventory)
 local Menus = require(script.Parent.Menus)
+local Quiet = require(script.Parent.Quiet)
 local Settings = require(script.Parent.Settings)
 local State = require(script.Parent.State)
 local UiScale = require(script.Parent.UiScale)
@@ -1221,8 +1222,16 @@ local function creatureName(id: any): string
 	return "Your creature"
 end
 
-local function onGameEvent(ev: any)
+local onGameEvent: (any) -> ()
+function onGameEvent(ev: any)
 	if type(ev) ~= "table" then
+		return
+	elseif
+		(ev.t == "toast" or ev.t == "income")
+		and Quiet.hold(tostring(ev.text or ev.t), 60, function()
+			onGameEvent(ev)
+		end)
+	then
 		return
 	elseif ev.t == "toast" then
 		Menus.toast(tostring(ev.text), if typeof(ev.color) == "Color3" then ev.color else nil)
