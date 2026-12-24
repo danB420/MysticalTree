@@ -100,10 +100,14 @@ local function present(card: Card)
 	group.GroupTransparency = 1
 	-- a soft dark band that fades out to both sides, so the words read on bright grass
 	local band = Instance.new("UIGradient")
+	local edge, dim = 0.3, 0.45
+	if slim then -- its text runs nearly the full width, often over name plates
+		edge, dim = 0.1, 0.15
+	end
 	band.Transparency = NumberSequence.new({
 		NumberSequenceKeypoint.new(0, 1),
-		NumberSequenceKeypoint.new(0.3, 0.45),
-		NumberSequenceKeypoint.new(0.7, 0.45),
+		NumberSequenceKeypoint.new(edge, dim),
+		NumberSequenceKeypoint.new(1 - edge, dim),
 		NumberSequenceKeypoint.new(1, 1),
 	})
 	local back = Instance.new("Frame")
