@@ -679,7 +679,7 @@ return function(Harness)
 			rt:startClient(p)
 			p:act("ChooseClass", "Ranger")
 			rt:advance(5)
-			local function visible(o, root)
+			local function onScreen(o, root)
 				while o ~= root do
 					if o:IsA("GuiObject") and not o.Visible then
 						return false
@@ -707,7 +707,7 @@ return function(Harness)
 				rt:advance(0.5)
 				local windows = p.player.PlayerGui:FindFirstChild("Windows")
 				for _, b in windows:GetDescendants() do
-					if b:IsA("TextButton") and b:FindFirstChild("Caption") and visible(b, windows) then
+					if b:IsA("TextButton") and b:FindFirstChild("Caption") and onScreen(b, windows) then
 						seen += 1
 						local h = b.Size.Y.Offset
 						expect.truthy(h >= 50, `{name}: "{b.Text}" is only {h} high`)
