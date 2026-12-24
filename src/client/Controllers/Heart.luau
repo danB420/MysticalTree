@@ -114,8 +114,8 @@ function Heart.start()
 		local lit = math.max(0, 1 - (os.clock() - touchedAt) / 3)
 		local stroke = beat(os.clock())
 		-- dimmer while it rests, never dark; restrained by day
-		local level = (if ready then 0.62 else 0.42) + 0.12 * math.clamp(ForestSky.Glow, 0, 1)
-		level += (if ready then 0.2 else 0.08) * stroke + 0.5 * lit
+		local level = (if ready then 0.48 else 0.36) + 0.08 * math.clamp(ForestSky.Glow, 0, 1)
+		level += (if ready then 0.16 else 0.06) * stroke + 0.5 * lit
 		for _, heart in CollectionService:GetTagged("TreeHeart") do
 			for _, p in heart:GetChildren() do
 				local c = p:GetAttribute("CoreColor")

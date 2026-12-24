@@ -17,6 +17,7 @@ local function polar(r: number, deg: number): Vector3
 	local a = math.rad(deg)
 	return Vector3.new(math.cos(a) * r, 0, math.sin(a) * r)
 end
+local CaveConfig = require(game:GetService("ReplicatedStorage").Shared.Config.Cave)
 local LAKE, LAKE_R = polar(655, 1), 112
 -- ponds: centre, radius; most feed a brook
 local PONDS = {
@@ -237,6 +238,15 @@ local function lakeDist(x: number, z: number): number
 	return math.min(bigLake(x, z), pondDist(x, z))
 end
 EF.lakeDist = lakeDist
+-- how much of the lake's deep a place has, 0..1: a shelf along the shore, then the bed falls away (dan 2026-12-24: deep
+-- enough to keep the way to the hidden cave a secret). Flat round the way in.
+local DEEP = 13
+local function deepness(x: number, z: number): number
+	local d = bigLake(x, z)
+	local hole = CaveConfig.EntranceAt
+	local off = math.sqrt((x - hole.X) ^ 2 + (z - hole.Z) ^ 2)
+	return math.max(smooth(-10, -38, d), (1 - smooth(19, 38, off)) * smooth(-4, -14, d))
+end
 local function edgeIn(x: number, z: number): number -- studs inside the wedge border (negative = outside)
 	local r = math.sqrt(x * x + z * z)
 	local side = (math.rad(HALF) - math.abs(math.atan2(z, x))) * r
@@ -294,6 +304,7 @@ local function height(x: number, z: number): number
 	h += (2.2 - h) * shore
 	if ld < 3 then
 		h = math.min(h, 2.2 - smooth(3, -26, ld) * (if bigLake(x, z) < 3 then 13 else 9))
+			- DEEP * deepness(x, z)
 	end
 	local bd = brookDist(x, z)
 	if cliffLift(x, z) < 1 then -- brooks: a shallow bed between low banks
@@ -344,6 +355,54 @@ local function quiet(x: number, z: number): number -- 0 = only moss and ferns he
 	return smooth(-0.42, -0.12, math.noise(x / 88, z / 88, 31.4) + open(x, z) * 0.15)
 end
 EF.open, EF.density, EF.moisture = open, density, moisture
+
+-- The lake lies deeper than the rest of the ground reaches: its bed, with earth under it, and water up to 0.
+function EF.lakeBed(): string
+	local M = Enum.Material
+	local cx, cz = math.floor(LAKE.X / 4) * 4, math.floor(LAKE.Z / 4) * 4
+	local low = -56
+	local n = 0
+	for x0 = cx - 176, cx + 144, 32 do
+		local region = Region3.new(Vector3.new(x0, low, cz - 176), Vector3.new(x0 + 32, 0, cz + 176))
+		local ch = Terrain:ReadVoxelChannels(
+			region,
+			4,
+			{ "SolidMaterial", "SolidOccupancy", "LiquidOccupancy" }
+		) :: any
+		local size = ch.Size
+		ch.Size = nil
+		for i = 1, size.X do
+			for k = 1, size.Z do
+				local x, z = x0 + (i - 0.5) * 4, cz - 176 + (k - 0.5) * 4
+				local d = bigLake(x, z)
+				if d > 16 then
+					continue
+				end
+				local h = height(x, z)
+				for j = 1, size.Y do
+					local y = low + (j - 0.5) * 4
+					if d < -8 then
+						local o = math.clamp((h - (y - 2)) / 4, 0, 1)
+						ch.SolidMaterial[i][j][k] = if o <= 0
+							then M.Air
+							elseif h - y > 7 then M.Rock
+							else M.Mud
+						ch.SolidOccupancy[i][j][k] = o
+						ch.LiquidOccupancy[i][j][k] = if o < 1 then 1 else 0
+					elseif y < -22 then -- a skirt of earth round the deep
+						ch.SolidMaterial[i][j][k] = M.Rock
+						ch.SolidOccupancy[i][j][k] = 1
+						ch.LiquidOccupancy[i][j][k] = 0
+					end
+				end
+				n += 1
+			end
+		end
+		Terrain:WriteVoxelChannels(region, 4, ch)
+		task.wait()
+	end
+	return `lake bed: {n} columns`
+end
 
 local Y0, Y1 = -24, 104
 function EF.terrain(progress: ((string) -> ())?)
@@ -1686,26 +1745,69 @@ function EF.falls()
 	end
 end
 
--- Glowing lake bed, lotus, pads, shore rocks
-function EF.lake()
-	local f = into("LakeGlow")
-	for gx = -200, 200, 20 do
-		for gz = -200, 200, 20 do
+-- The glow of the lake bed lies on it, tilted with the ground (a diver would see a sheet that floats). None at the way
+-- into the cave: the place where the lake is dark gives nothing away.
+function EF.bedGlow(f: Instance): number
+	for _, d in f:GetChildren() do
+		if d.Name == "BedGlow" and d:IsA("BasePart") and d.Size.X >= 1 then -- the ponds have round ones
+			d:Destroy()
+		end
+	end
+	local step, n = 10, 0
+	for gx = -160, 160, step do
+		for gz = -160, 160, step do
 			local x, z = LAKE.X + gx, LAKE.Z + gz
-			if bigLake(x, z) < -16 then
+			local hole = CaveConfig.EntranceAt
+			local off = math.sqrt((x - hole.X) ^ 2 + (z - hole.Z) ^ 2)
+			if bigLake(x, z) < -16 and off > 21 then
+				local at, normal = ground(x, z)
+				local right = normal:Cross(Vector3.zAxis).Unit
 				local p = Instance.new("Part")
 				p.Name = "BedGlow"
-				p.Size = Vector3.new(20, 0.4, 20)
-				p.Position = Vector3.new(x, -8.55, z) -- on the bed: a diver would see a sheet that floats above it
+				p.Size = Vector3.new(step + 0.6, 0.05, step + 0.6)
+				p.CFrame = CFrame.fromMatrix(at + normal * 0.12, right, normal)
 				p.Color = Color3.fromRGB(20, 66, 170)
 				p.Material = Enum.Material.Neon
 				p.Transparency = 0.45
 				p.Anchored = true
 				p.CanCollide, p.CanQuery, p.CanTouch, p.CastShadow = false, false, false, false
 				p.Parent = f
+				n += 1
 			end
 		end
 	end
+	return n
+end
+
+-- Mushrooms as tall as a tree are solid with their true shape: the stem stops you, under the cap there is room.
+function EF.giants(mushrooms: Instance): string
+	local shapes: { [string]: MeshPart } = {}
+	local n = 0
+	for _, root in { ServerStorage:FindFirstChild("ForestKit") :: Instance, mushrooms } do
+		for _, m in root:GetChildren() do
+			local p = m.Name:match("^MushGiant") and m:FindFirstChildWhichIsA("MeshPart", true)
+			if p then
+				local shape = shapes[p.MeshId]
+				if not shape then
+					shape = game:GetService("AssetService"):CreateMeshPartAsync(
+						p.MeshContent,
+						{ CollisionFidelity = Enum.CollisionFidelity.PreciseConvexDecomposition } :: any
+					)
+					shapes[p.MeshId] = shape
+				end
+				p:ApplyMesh(shape)
+				p.CanCollide, p.CanQuery = true, true
+				n += 1
+			end
+		end
+	end
+	return `giant mushrooms: {n}`
+end
+
+-- Glowing lake bed, lotus, pads, shore rocks
+function EF.lake()
+	local f = into("LakeGlow")
+	EF.bedGlow(f)
 	for k = 0, 17 do
 		local a = k / 18 * 6.283
 		for _, t in { 0.3, 0.68 } do
@@ -2495,6 +2597,7 @@ function EF.build(progress: ((string) -> ())?)
 	table.clear(trees)
 	say("terrain")
 	EF.terrain(progress)
+	EF.lakeBed()
 	EF.falls()
 	say(EF.compose())
 	say(`trees {EF.trees()}`)
@@ -2502,6 +2605,7 @@ function EF.build(progress: ((string) -> ())?)
 	EF.lake()
 	say("floor")
 	local c = EF.floor()
+	say(EF.giants(into("Mushrooms")))
 	EF.ambience()
 	say(EF.shoreWillows())
 	local s = ""

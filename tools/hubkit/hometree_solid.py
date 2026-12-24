@@ -13,7 +13,7 @@ bark = [o for o in bpy.data.objects if o.name.startswith(('Bark_Root', 'Bark_Tru
 bm = bmesh.new()
 for o in bark: me = o.data.copy(); me.transform(o.matrix_world); bm.from_mesh(me)
 for o in list(bpy.data.objects):
-    if not o.name.startswith('Ref'): bpy.data.objects.remove(o)
+    bpy.data.objects.remove(o)
 bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=.02)
 bmesh.ops.delete(bm, geom=[f for f in bm.faces if f.calc_center_median().z > TOP or f.calc_center_median().z < -4], context='FACES')
 me = bpy.data.meshes.new('b'); bm.to_mesh(me); bm.free(); o = bpy.data.objects.new('b', me); bpy.context.collection.objects.link(o)
@@ -44,6 +44,8 @@ for k in range(ids.max() + 1):
         faces = [tuple(f) for f in G] + [tuple(f[::-1] + h) for f in G] + [t for a, b in rim for t in ((b, a, a + h), (b, a + h, b + h))]
         name = f'S{len(count):03d}'; me = bpy.data.meshes.new(name); me.from_pydata(np.vstack([P, Q]).tolist(), [], [tuple(map(int, f)) for f in faces]); me.uv_layers.new(name='UVMap')
         ob = bpy.data.objects.new(name, me); bpy.context.collection.objects.link(ob); obs.append(ob); count.append(len(faces))
+for n_, a_ in (('RefO', (0, 0, 0)), ('RefX', (40, 0, 0)), ('RefY', (0, 40, 0))):      # the axes, for Studio
+    me = bpy.data.meshes.new(n_); me.from_pydata([(np.array(a_) + np.array(q) * .2).tolist() for q in ((1, 1, 1), (1, -1, -1), (-1, 1, -1), (-1, -1, 1))], [], [(0, 1, 2), (0, 3, 1), (0, 2, 3), (1, 3, 2)]); me.uv_layers.new(name='UVMap'); ob = bpy.data.objects.new(n_, me); bpy.context.collection.objects.link(ob); obs.append(ob)
 print('pieces', len(count), 'triangles', sum(count), 'largest', max(count))
 bpy.ops.object.select_all(action='DESELECT'); [o.select_set(True) for o in obs]; bpy.context.view_layer.objects.active = obs[0]
 bpy.ops.export_scene.fbx(filepath=OUT + '/HomeTreeSolid.fbx', use_selection=True, path_mode='STRIP', mesh_smooth_type='FACE', add_leaf_bones=False, axis_forward='-Z', axis_up='Y')

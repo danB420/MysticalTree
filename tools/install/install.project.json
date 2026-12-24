@@ -34,6 +34,9 @@
 			"CaveData": {
 				"$path": "../worldgen/CaveData.luau"
 			},
+			"EnchantedForest": {
+				"$path": "../worldgen/EnchantedForest.luau"
+			},
 			"HeartData": {
 				"$path": "../worldgen/HeartData.luau"
 			},

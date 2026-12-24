@@ -13,12 +13,18 @@ from mathutils.bvhtree import BVHTree
 SRC = '/mnt/project-files/MysticalTreeReworked/HubKit/'
 FLOOR, MID = 2., A(38, 0, 0)                 # height of the ground, middle of the hollow
 r = np.random.default_rng(24)
+LINES = []                                   # (name, middle of every ring) of the tree's conduits
 
 def tree():
     bpy.ops.wm.read_factory_settings(use_empty=True); bpy.ops.import_scene.fbx(filepath=SRC + 'HomeTree.fbx'); V = []; F = []; n = 0
     for o in list(bpy.data.objects):
         if o.name.startswith('Bark_'):
             o.data.calc_loop_triangles(); v = np.array([o.matrix_world @ p.co for p in o.data.vertices]); f = np.array([t.vertices for t in o.data.loop_triangles]); V.append(v); F.append(f + n); n += len(v)
+    for o in sorted(bpy.data.objects, key=lambda o: o.name):       # the tree's conduits: rings of four, one line after the other
+        if o.name[:5] != 'Vein0': continue
+        v = np.array([o.matrix_world @ p.co for p in o.data.vertices]); l = np.arange(len(v))
+        for a, b in sorted(sorted(e.vertices) for e in o.data.edges): l[l == l[b]] = l[a]
+        LINES.extend((o.name, v[l == k].reshape(-1, 4, 3).mean(1)) for k in np.unique(l))
     return BVHTree.FromPolygons(np.vstack(V).tolist(), np.vstack(F).tolist())
 def ray(p, d, far=120):
     h = TREE.ray_cast(Vector(p), Vector(unit(A(*d))), far); return (None, None) if h[0] is None else (A(*h[0]), A(*h[1]))
@@ -28,10 +34,10 @@ def hair(P, seed):
     """a thin root, light enough to hang by the hundred"""
     add('Twigs%d' % (1 + seed % 2), *tube(cave.spline(P, 3), 5, .1, .05, seed))
 def cage():
-    """six roots rise from the ground, close round the heart, and climb together into the wood above"""
-    for i in range(6):
-        cave.ROOTS[0] = 'E_Roots%d' % (1 + i % 2); a0 = i * math.pi / 3 + r.uniform(-.12, .12); big = 1.15 if i % 2 else .9; P = []
-        for d, z, turn, f in ((15, .4, -.55, .2), (11.5, 2.6, -.36, .75), (8., 4.0, -.16, 1.), (5., 5.2, 0, 1.), (3.6, 7.4, .2, .95), (5.3, 12, .5, .8), (5.5, 15.5, .72, .74), (3.7, 20.5, 1.0, .8), (2.2, 25, 1.35, .9), (2.6, 31, 1.8, 1.)):
+    """five roots rise from the ground, close round the heart, and climb together into the wood above"""
+    for i in range(5):
+        cave.ROOTS[0] = 'E_Roots%d' % (1 + i % 2); a0 = -.6 + (i + .5) * math.pi / 2.5 + r.uniform(-.08, .08); big = 1.1 if i % 2 else .88; P = []
+        for d, z, turn, f in ((15, .4, -.55, .2), (11.5, 2.6, -.36, .75), (8., 4.0, -.16, 1.), (5., 5.2, 0, 1.), (3.6, 7.4, .2, .95), (6.3, 11.5, .5, .74), (6.6, 15.5, .72, .7), (4.4, 21.5, 1.0, .8), (2.2, 25, 1.35, .9), (2.6, 31, 1.8, 1.)):
             P.append((*polar(a0 + turn, d, z), big * f))
         for d, turn in ((5, 2.05), (9, 2.2)):
             q = polar(a0 + turn, d, 14); h, _ = ray(q, (0, 0, 1)); z = h[2] if h is not None else 40; P.append((q[0], q[1], (z - 3 if d == 5 else z + 1.2), big * 1.1))
@@ -45,13 +51,13 @@ def heart():
     bm = bmesh.new(); bmesh.ops.create_icosphere(bm, subdivisions=3, radius=1); V = np.array([v.co for v in bm.verts]); F = np.array([[v.index for v in f.verts] for f in bm.faces]); bm.free()
     z = V[:, 2]; w = 1.02 - .30 * smooth(.2, -1, z) + .10 * smooth(0, .8, z); P = V * A(1, .82, 1) * w[:, None]; P[:, 2] = np.where(z < 0, z * 1.42, z * 1.0)
     P[:, 2] += .26 * np.exp(-((np.abs(P[:, 0]) - .5) / .3) ** 2) * smooth(.2, .9, z) - .20 * np.exp(-(P[:, 0] / .22) ** 2) * smooth(.3, 1, z); P[:, 0] += .16 * smooth(0, -1.4, P[:, 2])
-    P = P * (1 + .07 * noise(P, 1.1, 1))[:, None] * 3.7; me = bpy.data.meshes.new('h'); me.from_pydata(P.tolist(), [], F.tolist()); o = bpy.data.objects.new('h', me); bpy.context.collection.objects.link(o); m = o.modifiers.new('d', 'DECIMATE'); m.ratio = .4
+    P = P * (1 + .07 * noise(P, 1.1, 1))[:, None] * 4.7; me = bpy.data.meshes.new('h'); me.from_pydata(P.tolist(), [], F.tolist()); o = bpy.data.objects.new('h', me); bpy.context.collection.objects.link(o); m = o.modifiers.new('d', 'DECIMATE'); m.ratio = .4
     e = o.evaluated_get(bpy.context.evaluated_depsgraph_get()).to_mesh(); P = np.array([v.co for v in e.vertices]); F = np.array([t.vertices for t in e.polygons]); bpy.data.objects.remove(o)
-    t = math.radians(18); P = P @ np.array([[math.cos(t), 0, math.sin(t)], [0, 1, 0], [-math.sin(t), 0, math.cos(t)]]) + MID + A(0, 0, 13.2); c = P[F].mean(1); g = np.digitize(c[:, 2] + 2.2 * noise(c, 7, 2), [10.6, 14.6])
+    t = math.radians(18); P = P @ np.array([[math.cos(t), 0, math.sin(t)], [0, 1, 0], [-math.sin(t), 0, math.cos(t)]]) + MID + A(0, 0, 13.2); c = P[F].mean(1); g = np.digitize(c[:, 2] + 2.2 * noise(c, 7, 2), [10.2, 15.2])
     for k in range(3): T = P[F[g == k]]; add('Worm_Heart%d' % (k + 1), T.reshape(-1, 3), np.arange(len(T) * 3).reshape(-1, 3))
     for i in range(7):                          # vessels: thin roots that hold on to it
         a = i * .9 + r.uniform(-.2, .2); s = A(*MID) + A(0, 0, 13.2); Q = []; bv = BVHTree.FromPolygons(P.tolist(), F.tolist())
-        for h, tw in ((-4.6, 0), (-3, .12), (-1, .3), (1.2, .42), (3, .7)):
+        for h, tw in ((-5.8, 0), (-3.8, .12), (-1.3, .3), (1.5, .42), (3.8, .7)):
             d = A(math.cos(a + tw), math.sin(a + tw), 0); q = bv.ray_cast(Vector(s + A(0, 0, h) + d * 12), Vector(-d))[0]
             if q is not None: Q.append((*(A(*q) + d * .08), .34 - .045 * len(Q)))
         if len(Q) > 2: Q[0] = (Q[0][0], Q[0][1], Q[0][2] - 1.6, .42); hair(Q, 860 + i)
@@ -73,6 +79,22 @@ def walls():
         for d, b, f in ((3, 2.2, .5), (6, 5.4, .2)): q = l - aim * d + s * b; P.append((q[0], q[1], FLOOR + .1 - .5 * (f < .3), ro * f))
         cave.ROOTS[0] = 'E_WallRoots'; root(P, 1200 + i * 7, 3, i % 3 != 1, True); n += 1
     print('wall roots', n)
+def sheaths():
+    """the tree's own conduits cross the hollow as bare lines: give each a root that carries it, with a lip on both sides"""
+    n = 0
+    for name, rings in LINES:
+        w = [np.hypot(q[0] - 38, q[1]) < 46 and q[2] < 48 and open_(*q) for q in rings]
+        if sum(w) < 2: continue
+        i, j = max(0, w.index(True) - 1), min(len(w), len(w) - w[::-1].index(True) + 1); B, L1, L2 = [], [], []; R = rings[i:j]
+        t = np.linspace(0, len(R) - 1, (len(R) - 1) * 4 + 1); S = np.array([[np.interp(k, range(len(R)), R[:, a]) for a in range(3)] for k in t]); T = unit(np.gradient(S, axis=0)); back = []
+        for q, u in zip(S, T): h = TREE.find_nearest(Vector(q))[0]; d = A(*h) - q; d = d - u * d.dot(u); back.append(d / max(np.linalg.norm(d), .3))
+        back = np.array(back)
+        for _ in range(6): back[1:-1] = .5 * back[1:-1] + .25 * (back[:-2] + back[2:])
+        for k, (q, u, d) in enumerate(zip(S, T, back)):
+            d = unit(d); s = np.cross(u, d); f = (1 + .16 * math.sin(k * .7 + n * 2)) * (.3 + .7 * float(smooth(0, 5, len(S) - 1 - k))) * (.3 + .7 * float(smooth(0, 5, k)) if S[0][2] > 4 else 1); B.append((*(q + d * 1.2), 1.35 * f)); L1.append((*(q + d * .3 + s * .95), .66 * f)); L2.append((*(q + d * .3 - s * .95), .7 * (2 - f)))
+        for k, (P, sides) in enumerate(((B, 8), (L1, 5), (L2, 5))): add('E_WallRoots2', *tube(P, sides, .12, .05, 1500 + n * 3 + k))
+        n += 1
+    print('sheaths', n)
 def hanging():
     """hair roots and vines under every ceiling, never lower than 13 over the ground"""
     n = 0; vines = []
@@ -81,10 +103,10 @@ def hanging():
         x, y = r.uniform(-100, 112), r.uniform(-105, 105); d = math.hypot(x - 38, y)
         if d < 7 or (r.random() > .35 and d > 34) or not open_(x, y): continue
         h, nn = ray((x, y, 8), (0, 0, 1))
-        if h is None or not 17 < h[2] < 62: continue
+        if h is None or not 17 < h[2] < 62 or nn[2] > -.8: continue       # on a steep wall the start looks cut off
         n += 1; room = h[2] - FLOOR - 13; L = min(room, r.uniform(3, 15))
         if n % 5 == 0 and room > 7 and all(math.hypot(x - v[0], y + v[2]) > 7 for v in vines): vines.append([round(x, 1), round(float(h[2]) + .5, 1), round(-y, 1), int(r.integers(1, 4)), int(r.integers(0, 360)), round(float(min(room / 50, r.uniform(.2, .42))), 2)]); continue
-        w = min(.42, .1 + L * .03); hair([(x, y, h[2] + .8, w * 1.4), (x + r.normal(0, .8), y + r.normal(0, .8), h[2] - L * .35, w), (x + r.normal(0, 1.4), y + r.normal(0, 1.4), h[2] - L * .75, w * .6), (x + r.normal(0, 1.8), y + r.normal(0, 1.8), h[2] - L, .04)], 2000 + n)
+        w = min(.42, .1 + L * .03); hair([(x - nn[0] * 2, y - nn[1] * 2, h[2] + 2.5, w * 2.6), (x, y, h[2] + .1, w * 2.2), (x + nn[0] * .3, y + nn[1] * .3, h[2] - 1.1, w * 1.5), (x + r.normal(0, .8), y + r.normal(0, .8), h[2] - L * .35, w), (x + r.normal(0, 1.4), y + r.normal(0, 1.4), h[2] - L * .75, w * .6), (x + r.normal(0, 1.8), y + r.normal(0, 1.8), h[2] - L, .04)], 2000 + n)
     return vines
 def edge(x, y, z=4.):                           # how far the nearest wood is, on the level
     return min((np.hypot(*(h - A(x, y, z))[:2]) if h is not None else 99) for h in (ray((x, y, z), (math.cos(k), math.sin(k), 0), 40)[0] for k in np.arange(12) * math.pi / 6))
@@ -100,12 +122,12 @@ def plants():
     KIT = {'Fern': (3.4, .6, 1.15), 'FernBig': (5.5, .5, .85), 'Clover': (3.6, .5, .9), 'MossPatch': (5, .5, 1.), 'GrassTuft': (2.6, .6, 1), 'Pebbles': (3, .5, .8), 'FlowersBells': (2, .6, 1), 'FlowersWhite': (3, .5, .8), 'MossRockB': (3.2, .4, .8), 'MossRockA': (4.6, .35, .6), 'MossMound': (7, .3, .5), 'Mush': (2.2, .5, 1.3), 'MushSprout': (1.2, .6, 1.), 'Sapling': (2.6, .5, .8)}
     THEME = [('Fern', 'FernBig', 'Fern', 'Clover'), ('Mush', 'MushSprout', 'MossPatch', 'Fern'), ('MossRockB', 'MossPatch', 'Pebbles', 'Fern'), ('FlowersBells', 'Fern', 'GrassTuft', 'FlowersWhite'), ('MossMound', 'Mush', 'MushSprout', 'Fern'), ('MossRockA', 'FernBig', 'FlowersBells', 'MossPatch')]
     groups = 0
-    for _ in range(9000):
-        if groups >= 92: break
+    for _ in range(14000):
+        if groups >= 135: break
         x, y = r.uniform(-112, 112), r.uniform(-112, 112)
         if math.hypot(x, y) > 116 or (math.hypot(x - 38, y) > 40 and r.random() > .45) or not open_(x, y): continue
         e = edge(x, y)
-        if not 1.6 < e < 6.5 or not ok(x, y, 4.2): continue
+        if not 1.6 < e < (12 if math.hypot(x - 38, y) < 34 and r.random() < .5 else 6.5) or not ok(x, y, 4.2): continue
         up, _ = ray((x, y, 5), (0, 0, 1)); dark = up is not None
         th = THEME[int(r.integers(0, 6))] if dark else THEME[int(r.choice([0, 3, 5]))]; hue = r.choice(['Cyan', 'Teal', 'Cyan', 'Teal', 'Amber', 'Violet'], p=[.3, .3, .1, .1, .12, .08]); shape = r.choice(['MushBell', 'MushParasol', 'MushTrumpet', 'MushPuff']); groups += 1; put = []
         for j in range(int(r.integers(4, 8))):
@@ -129,7 +151,7 @@ def write(d):
     open(HERE + '/../worldgen/HeartData.luau', 'w').write(s)
 def build():
     global TREE
-    TREE = tree(); vines = hanging(); cage(); heart(); walls(); green, shelf = plants(); write(dict(vines=vines, plants=green, shelves=shelf))
+    TREE = tree(); vines = hanging(); cage(); heart(); walls(); sheaths(); green, shelf = plants(); write(dict(vines=vines, plants=green, shelves=shelf))
     for o in list(bpy.data.objects): bpy.data.objects.remove(o)
     cave.LIT = A(110, 0, 34); obs = cave.objects(cave.bake())
     for n, o in (('RefO', (0, 0, 0)), ('RefX', (40, 0, 0)), ('RefY', (0, 40, 0))): me = bpy.data.meshes.new(n); me.from_pydata([(A(*o) + A(*v) * .2).tolist() for v in ((1, 1, 1), (1, -1, -1), (-1, 1, -1), (-1, -1, 1))], [], [(0, 1, 2), (0, 3, 1), (0, 2, 3), (1, 3, 2)]); me.uv_layers.new(name='UVMap'); m = bpy.data.objects.new(n, me); bpy.context.collection.objects.link(m); obs.append(m)

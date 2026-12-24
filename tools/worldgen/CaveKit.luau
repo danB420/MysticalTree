@@ -350,7 +350,7 @@ function CaveKit.cave(): string
 	return `cave: {n} rock parts, {#Data.dress} plants, {#lit} mushroom lights`
 end
 
--- The hole itself: earth out, water in, and the glow that lies on the lake bed (EnchantedForest, LakeGlow) kept off it.
+-- The hole itself: earth out, water in.
 local function hollow(at: Vector3)
 	local Terrain = Workspace.Terrain
 	Terrain:FillCylinder(CFrame.new(at - Vector3.new(0, 8, 0)), 18, BED, Enum.Material.Air)
@@ -372,29 +372,6 @@ local function hollow(at: Vector3)
 		end
 	end
 	Terrain:WriteVoxelChannels(region, 4, channels)
-
-	local world = Workspace:FindFirstChild("World")
-	for _, d in if world then world:GetDescendants() else {} do
-		if not d:IsA("BasePart") or d.Name ~= "BedGlow" or d.Size.X < 1 then -- ponds have round ones
-			continue
-		end
-		d.Position = Vector3.new(d.Position.X, at.Y + 0.1, d.Position.Z)
-		local off = (d.Position - at) * Vector3.new(1, 0, 1)
-		if d.Size.X > 10 and off.Magnitude < d.Size.X * 0.75 + 9 then
-			for i = -1.5, 1.5 do
-				for k = -1.5, 1.5 do
-					local move = Vector3.new(i, 0, k) * d.Size.X / 4
-					if (off + move).Magnitude > 9.5 then
-						local small = d:Clone()
-						small.Size = Vector3.new(d.Size.X / 4, d.Size.Y, d.Size.Z / 4)
-						small.Position += move
-						small.Parent = d.Parent
-					end
-				end
-			end
-			d:Destroy()
-		end
-	end
 end
 
 function CaveKit.entrance(): string
@@ -413,6 +390,14 @@ function CaveKit.entrance(): string
 	end
 	local at = Vector3.new(Config.EntranceAt.X, bed, Config.EntranceAt.Z)
 	hollow(at)
+	for i = 1, 16 do -- the cut leaves a slope of coarse voxels: earth again up to the outside of the stone ring
+		local a = i / 16 * math.pi * 2
+		Workspace.Terrain:FillBall(
+			at + Vector3.new(math.cos(a) * 12.6, -3.3, math.sin(a) * 12.6),
+			3.7,
+			Enum.Material.Mud
+		)
+	end
 
 	local pack = load(MESHES)
 	local m = model("CaveEntrance")
@@ -431,7 +416,6 @@ function CaveKit.entrance(): string
 	glow.Material = Enum.Material.Neon
 	glow.Color = Color3.fromRGB(96, 210, 206)
 	light(m, Vector3.new(0, -9, 0), VEIN[2], 24, 1.3)
-	light(m, Vector3.new(0, 4, 0), VEIN[3], 28, 1.6) -- the glow that is seen from above the lake
 	local spark = Instance.new("ParticleEmitter") -- bubbles and motes that rise out of the well
 	spark.Color = ColorSequence.new(VEIN[2], VEIN[5])
 	spark.LightEmission, spark.LightInfluence = 0.8, 0
@@ -446,12 +430,7 @@ function CaveKit.entrance(): string
 	spark.Speed = NumberRange.new(2.4, 3.6)
 	spark.EmissionDirection = Enum.NormalId.Top
 	spark.Parent = ghost(m, "Motes", Vector3.new(9, 1, 9), CFrame.new(0, -11.5, 0))
-	local shimmer = spark:Clone() -- on the water above, for whoever looks for it
-	shimmer.Size = NumberSequence.new(0.2, 0)
-	shimmer.Lifetime = NumberRange.new(1.5, 2.5)
-	shimmer.Rate = 7
-	shimmer.Speed = NumberRange.new(0.6, 1.4)
-	shimmer.Parent = ghost(m, "Shimmer", Vector3.new(13, 0.2, 13), CFrame.new(0, 0.2 - at.Y, 0))
+	-- nothing shows from the shore or from a boat's height: Controllers/CaveFx wakes the glow when a diver comes near
 	local way = ghost(m, "CaveEntrance", Vector3.new(12, 10, 12), CFrame.new(0, -4, 0))
 	replace("CaveEntrance", m, CFrame.new(at))
 	CollectionService:AddTag(way, "CaveEntrance")

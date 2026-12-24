@@ -11,6 +11,7 @@ local ServerStorage = game:GetService("ServerStorage")
 local Terrain = workspace.Terrain
 
 local Data = require(script.Parent.HomeTreeData)
+local HeartKit = require(script.Parent.HeartKit)
 local HubProps = require(script.Parent.HubPropsData)
 local Config = require(game:GetService("ReplicatedStorage").Shared.Config.Hub)
 
@@ -347,21 +348,8 @@ local function buildTree(log: (string) -> ())
 	end
 	tree.Parent = hub
 	task.wait()
-	local solid = Instance.new("Model")
-	solid.Name = "HomeTreeSolid"
-	solid.ModelStreamingMode = Enum.ModelStreamingMode.Persistent
-	for _, c in Data.collision do
-		local at, size = vec(c.at), vec(c.size)
-		if c.kind == "Cylinder" then
-			local p =
-				ghost(solid, c.name, size, base * CFrame.new(at) * CFrame.Angles(0, 0, math.pi / 2), true)
-			p.Shape = Enum.PartType.Cylinder
-		else
-			local right, up = vec(c.right), vec(c.up)
-			ghost(solid, c.name, size, base * CFrame.fromMatrix(at, right, up), true)
-		end
-	end
-	solid.Parent = hub
+	log(HeartKit.solid())
+	local solid = hub:FindFirstChild("HomeTreeSolid") :: Instance
 	solidOverlap.FilterDescendantsInstances = { solid }
 	for _, a in Data.anchors do
 		local p = ghost(tree, `StrandAnchor{a.slot}`, Vector3.one * 0.4, base * CFrame.new(vec(a.at)))
@@ -873,6 +861,7 @@ function Hub.build(progress: ((string) -> ())?): string
 	woods(log)
 	undergrowth(log)
 	motes()
+	log(HeartKit.heart())
 	log(`done: {#hub:GetDescendants()} instances`)
 	return table.concat(lines, "\n")
 end

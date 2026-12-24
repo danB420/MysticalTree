@@ -412,7 +412,7 @@ local BIOME: { QuestDef } = {
 		order = 7,
 		title = "Light From Below",
 		story = "On clear nights Lotus Lake shines brighter than the moon above it. So the light must come from "
-			.. "underneath. Swim toward the eastern end, find where the glow is strongest, and dive.",
+			.. "underneath. Swim toward the eastern end, where the bed is dark, and dive deep. It only shows to those who come close.",
 		objectives = {
 			{
 				kind = "discover",

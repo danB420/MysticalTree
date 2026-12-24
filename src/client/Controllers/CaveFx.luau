@@ -198,6 +198,57 @@ local function twinkle(cave: Instance)
 	end
 end
 
+-- The way in keeps its light to itself until a diver comes near (dan 2026-12-24: "a bit secret").
+local wokeTo = -1
+local function wake(at: Vector3)
+	local model: Instance? = nil
+	local d = math.huge
+	for _, way in CollectionService:GetTagged("CaveEntrance") do
+		local p = placeOf(way)
+		if p and way.Parent and way:IsDescendantOf(Workspace) then
+			model, d = way.Parent, (p - at).Magnitude
+		end
+	end
+	if not model then
+		wokeTo = -1
+		return
+	end
+	local k = math.clamp((Config.GlowFrom - d) / (Config.GlowFrom - Config.GlowFull), 0, 1)
+	k = math.floor(k * 20 + 0.5) / 20
+	if k == wokeTo and k == 1 then -- below that it is set again: parts stream in, and VeinPulse shows its veins
+		return
+	end
+	wokeTo = k
+	for _, p in model:GetDescendants() do
+		if p:IsA("BasePart") and (p.Name == "Below" or p.Name:match("^Vein%d")) then
+			p.LocalTransparencyModifier = 1 - k
+		elseif p:IsA("Light") then
+			p.Enabled = k > 0.3
+		elseif p:IsA("ParticleEmitter") then
+			p.Enabled = k > 0
+		end
+	end
+end
+
+-- From above the lake bed glows; to a diver the same glow would be flat blue tiles, so it goes out under water.
+local bedLow = false
+local function bed(swimming: boolean)
+	local cam = Workspace.CurrentCamera.CFrame.Position
+	local low = swimming and cam.Y < -0.5 and cam.Y > -60
+	if not low and not bedLow then
+		return
+	end
+	bedLow = low
+	local world = Workspace:FindFirstChild("World")
+	local forest = world and world:FindFirstChild("EnchantedForest")
+	local glow = forest and forest:FindFirstChild("LakeGlow")
+	for _, p in if glow then glow:GetChildren() else {} do
+		if p.Name == "BedGlow" and p:IsA("BasePart") then
+			p.LocalTransparencyModifier = if low then 1 else 0
+		end
+	end
+end
+
 function CaveFx.start()
 	Menus.addInteractSource(interact)
 	Net.listen("GameEvent", function(ev: any)
@@ -225,6 +276,10 @@ function CaveFx.start()
 		elseif root and root:IsA("BasePart") and Config.contains(root.Position) then
 			realm = "Cave"
 		end
+		if realm == "World" and root and root:IsA("BasePart") then
+			wake(root.Position)
+		end
+		bed(realm == "World")
 		if player:GetAttribute("Realm") ~= realm then
 			player:SetAttribute("Realm", realm)
 		end
