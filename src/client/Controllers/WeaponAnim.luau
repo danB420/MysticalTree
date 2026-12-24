@@ -50,7 +50,9 @@ type Rig = {
 	active: boolean,
 	bow: BowString.Bow?,
 	weld: Weld?, -- hand to weapon, made by the server
-	grip: CFrame, -- how the weapon is turned in the fist at the moment
+	grip: CFrame, -- how the weapon should be turned in the fist
+	held: CFrame, -- how it is turned: the same, except in water
+	wetUntil: number,
 }
 
 local WeaponAnim = {}
@@ -140,6 +142,8 @@ local function rigOf(char: Model): Rig
 			bow = nil,
 			weld = nil,
 			grip = CFrame.identity,
+			held = CFrame.identity,
+			wetUntil = 0,
 		} :: Rig
 		rigs[char] = rig
 	end
@@ -234,8 +238,25 @@ local function readBase(j: Joint): CFrame
 	return current
 end
 
+local WET_SECONDS = 0.3 -- so that bobbing on the surface is no way out of the water
+
+local function inWater(rig: Rig): boolean
+	local now = os.clock()
+	local sensor = rig.root and rig.root:FindFirstChildWhichIsA("BuoyancySensor")
+	local hum = rig.char:FindFirstChildOfClass("Humanoid")
+	if
+		(sensor and (sensor.TouchingSurface or sensor.FullySubmerged))
+		or (hum and hum:GetState() == Enum.HumanoidStateType.Swimming)
+	then
+		rig.wetUntil = now + WET_SECONDS
+	end
+	return now < rig.wetUntil
+end
+
 -- Wrists bend only so far, so the weapon also turns in the fist. Only here: the server's weld stays as it is.
 -- Not to be called in a simulation step: the engine refuses to change a weld there.
+-- In water the weapon lies still: every change of a weld makes the body's BuoyancySensor read "dry" in the next
+-- simulation step, and the character stops swimming and sinks (measured 2026-12-24).
 local function regrip(rig: Rig)
 	local weld = rig.weld
 	if not weld or not weld.Parent or not weld.Part1 or not weld.Part1.Parent then
@@ -244,13 +265,17 @@ local function regrip(rig: Rig)
 		rig.weld = weld
 	end
 	if weld then
-		weld.C0 = PALM * rig.grip * ALONG
+		rig.held = if inWater(rig) then CFrame.identity else rig.grip
+		local c0 = PALM * rig.held * ALONG
+		if weld.C0 ~= c0 then
+			weld.C0 = c0
+		end
 	end
 end
 
 -- The weapon as it lies in the hand: +Y along the blade, shaft or barrel's grip.
 local function inHand(rig: Rig, hand: BasePart): CFrame
-	return hand.CFrame * PALM * rig.grip * ALONG
+	return hand.CFrame * PALM * rig.held * ALONG
 end
 
 local function animate(rig: Rig, now: number, dt: number)
