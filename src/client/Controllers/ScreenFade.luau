@@ -17,7 +17,7 @@ local function build(): Frame
 	local gui = Instance.new("ScreenGui")
 	gui.Name = "ScreenFade"
 	gui.ResetOnSpawn = false
-	gui.IgnoreGuiInset = true
+	gui.ScreenInsets = Enum.ScreenInsets.None -- also beside a phone's camera notch
 	gui.DisplayOrder = 90
 	gui.Parent = (Players.LocalPlayer :: Player):WaitForChild("PlayerGui")
 	local f = Instance.new("Frame")

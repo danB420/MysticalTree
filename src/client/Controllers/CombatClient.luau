@@ -1430,7 +1430,7 @@ local function hurtFlash(strength: number)
 	if not hurtGui or not hurtGui.Parent then
 		local g = Instance.new("ScreenGui")
 		g.Name = "HurtFlash"
-		g.IgnoreGuiInset = true
+		g.ScreenInsets = Enum.ScreenInsets.None -- the real edges, also beside a phone's camera notch
 		g.ResetOnSpawn = false
 		g.DisplayOrder = -1
 		g.Parent = player:WaitForChild("PlayerGui")

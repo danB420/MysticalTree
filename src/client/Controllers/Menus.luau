@@ -735,7 +735,11 @@ local function buildPicker(canCancel: boolean)
 	local current = State.current.player and State.current.player.class
 
 	local back = Instance.new("Frame")
-	back.Size = UDim2.fromScale(1, 1)
+	-- wider than the safe area, so the strips beside a phone's notch go dark too
+	g.ClipToDeviceSafeArea = false
+	back.AnchorPoint = Vector2.new(0.5, 0.5)
+	back.Position = UDim2.fromScale(0.5, 0.5)
+	back.Size = UDim2.new(1, 400, 1, 100)
 	back.BackgroundColor3 = Color3.fromRGB(16, 12, 18)
 	back.BackgroundTransparency = 1
 	back.BorderSizePixel = 0

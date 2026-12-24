@@ -471,12 +471,20 @@ local function reveal(ev: any)
 	local root = Instance.new("Frame")
 	root.Name = "Reveal"
 	root.Size = UDim2.fromScale(1, 1)
-	root.BackgroundColor3 = Color3.fromRGB(12, 8, 12)
 	root.BackgroundTransparency = 1
 	root.ZIndex = 50
 	root.Active = true
 	root.Parent = gui
-	TweenService:Create(root, TweenInfo.new(0.35), { BackgroundTransparency = 0.22 }):Play()
+	local night = Instance.new("Frame") -- wider than the safe area: the strips beside a phone's notch go dark too
+	night.AnchorPoint = Vector2.new(0.5, 0.5)
+	night.Position = UDim2.fromScale(0.5, 0.5)
+	night.Size = UDim2.new(1, 400, 1, 100)
+	night.BackgroundColor3 = Color3.fromRGB(12, 8, 12)
+	night.BackgroundTransparency = 1
+	night.BorderSizePixel = 0
+	night.ZIndex = 0
+	night.Parent = root
+	TweenService:Create(night, TweenInfo.new(0.35), { BackgroundTransparency = 0.22 }):Play()
 
 	-- spinning rarity rays behind the creature
 	local rays = Instance.new("Frame")
@@ -783,6 +791,7 @@ function Hatchery.start()
 	gui.Name = "Hatchery"
 	gui.ResetOnSpawn = false
 	gui.IgnoreGuiInset = true
+	gui.ClipToDeviceSafeArea = false
 	gui.DisplayOrder = 20
 	gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 	gui.Parent = player:WaitForChild("PlayerGui")
