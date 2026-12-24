@@ -291,7 +291,7 @@ def pods_hit(t):
     return P(root=K(t, (0, -.5, .1), (0, .2, -2.0), (0, .2, -2.2), (0, 0, -.25)), rr=K(t, (9, 0, 0), (-9, 0, 0), (-10, 0, 0), (0, 0, 0)), chest=K(t, (13, 0, 0), (-13, 0, 0), (-15, 0, 0), (0, 0, 0)), head=K(t, (16, 0, 0), (4, 0, 0), (8, 0, 0), (0, 0, 0)), R=K(t, SKY, {**D, 'swing': 60}, D, REST), L=K(t, SKY, {**D, 'swing': 60}, D, REST), t=1.2 + t)
 
 
-KNEEL = dict(root=(0, -.4, -5.4), rr=(-6, 0, 0), hips=(4, 0, 0), fl=(3.0, 0, 0, .5), fr=(-4.6, .15, -38, .2))
+KNEEL = dict(root=(0, -.4, -5.4), rr=(-6, 0, 0), hips=(4, 0, 0), fl=(3.0, 0, 0, .5), fr=(-4.6, 1.2, -38, .2))
 OPEN = A_(swing=22, out=50, elbow=36, twist=-30, curl=-8)
 
 
@@ -302,7 +302,7 @@ def call_wind(t):
     b, s = sin(TAU * t / 1.3), sin(TAU * 7 * t) * ease((t - 3.5) / 2.5)
     e = K(t, 0, 0, 0, 0, 1)
     g = K(t, REST, A_(swing=26, out=24, elbow=30, curl=30), OPEN, {**OPEN, 'out': 60, 'swing': 30}, HUG)
-    return P(root=(.05 * s, -.4 * k, -.25 - 5.15 * k + .12 * b * k - .5 * e), rr=((-6 - 8 * e) * k, 0, 0), hips=(4 * k, 0, 0), chest=((6 + 1.6 * b) * k - 26 * e + .4 * s, 0, 0), head=(K(t, 0, 8, -2, 10, -14), 0, .8 * s), R=g, L=g, fl=(3.0 * k, 0, 0, .5 * k), fr=(-4.6 * k, .15 * k, -38 * k, .2 * k), t=t, orbit=1080 * (max(0, t - .9) / 5.6)**1.8, fling=K(t, 0, .05, .1, .25, -.25), wood=2 * b)
+    return P(root=(.05 * s, -.4 * k, -.25 - 5.15 * k + .12 * b * k - .5 * e), rr=((-6 - 8 * e) * k, 0, 0), hips=(4 * k, 0, 0), chest=((6 + 1.6 * b) * k - 26 * e + .4 * s, 0, 0), head=(K(t, 0, 8, -2, 10, -14), 0, .8 * s), R=g, L=g, fl=(3.0 * k, 0, 0, .5 * k), fr=(-4.6 * k, 1.2 * k, -38 * k, .2 * k), t=t, orbit=1080 * (max(0, t - .9) / 5.6)**1.8, fling=K(t, 0, .05, .1, .25, -.25), wood=2 * b)
 
 
 def call_hit(t):
@@ -314,7 +314,7 @@ def call_hit(t):
     return P(root=(.12 * s, K(t, -.4, 0, 0, 0, 0), K(t, -5.9, -.8, .3, -.2, -.25)), rr=K(t, (-14, 0, 0), (8, 0, 0), (9, 0, 0), (3, 0, 0), (0, 0, 0)), hips=(4 * k, 0, 0), chest=K(t, (-20, 0, 0), (17, 0, 0), (20, 0, 0), (6, 0, 0), (0, 0, 0)), head=K(t, (-14, 0, 0), (14, 0, 0), (20, 0, 0), (4, 0, 0), (0, 0, 0)), R=K(t, HUG, W, W, A_(swing=22, out=40), REST), L=K(t, HUG, W, W, A_(swing=22, out=40), REST), fl=(3.0 * k, 0, 0, .5 * k + .3 * (1 - k) * K(t, 0, 1, 1, .5, 0)), fr=(-4.6 * k, .15 * k, -38 * k, .2 * k + .3 * (1 - k) * K(t, 0, 1, 1, .5, 0)), t=6.5 + t, fling=K(t, -.25, .5, .9, .5, 0))
 
 
-KN = A_(swing=40, out=10, elbow=4, curl=30, wrist=20)
+KN = A_(swing=40, out=10, elbow=26, curl=30, wrist=20)
 
 
 def kneel(t):
@@ -322,13 +322,13 @@ def kneel(t):
     K = tr([0, .14, .42, .55, .8])
     k = K(t, 0, .1, 1, 1, 1)
     return P(root=(K(t, 0, .4, .3, .3, .3), K(t, 0, -.8, .2, .2, .1), K(t, -.25, -.3, -5.9, -5.5, -5.6)), rr=K(t, (0, 0, 0), (9, 0, 3), (-22, 0, 3), (-19, 0, 3), (-20, 0, 3)), hips=(8 * k, 0, 0), chest=K(t, (0, 0, 0), (10, 4, 0), (-20, -6, 4), (-15, -6, 4), (-16, -6, 4)), head=K(t, (0, 0, 0), (14, 0, 0), (-20, 0, 0), (-14, 0, 0), (-15, 0, 0)), R=K(t, REST, A_(swing=-10, out=30, elbow=20, curl=-10), {**KN, 'swing': 44}, KN, KN), L=K(t, REST, A_(swing=-14, out=36, elbow=20, curl=-10), A_(swing=24, out=10, elbow=52, curl=20), A_(swing=22, out=10, elbow=52, curl=20), A_(swing=22, out=10, elbow=52, curl=20)),
-             fl=(3.0 * k, .8 * bump(t, .1, .32), 0, .5 * k), fr=(-4.6 * k, .15 * k, -38 * k, .2 * k), drop=.75 * ease((t - .15) / .5), t=t)
+             fl=(3.0 * k, .8 * bump(t, .1, .32), 0, .5 * k), fr=(-4.6 * k, 1.2 * k, -38 * k, .2 * k), drop=.75 * ease((t - .15) / .5), t=t)
 
 
 def winded(t):
     """2 s loop: on its knee, heaving; its stones lie low"""
     b, c = sin(TAU * t * 1), sin(TAU * t)
-    return P(root=(.3, .1, -5.6 + .22 * b), rr=(-20 + 1.2 * b, 0, 3), hips=(8, 0, 0), chest=(-16 + 3 * b, -6, 4), head=(-15 - 3 * b, 3 * c, 0), R={**KN, 'elbow': 4 + 2 * b}, L=A_(swing=22 + 2 * b, out=10, elbow=52, curl=20), fl=(3.0, 0, 0, .5), fr=(-4.6, .15, -38, .2), drop=.75, t=.8 + 6 * t)
+    return P(root=(.3, .1, -5.6 + .22 * b), rr=(-20 + 1.2 * b, 0, 3), hips=(8, 0, 0), chest=(-16 + 3 * b, -6, 4), head=(-15 - 3 * b, 3 * c, 0), R={**KN, 'elbow': 26 + 2 * b}, L=A_(swing=22 + 2 * b, out=10, elbow=52, curl=20), fl=(3.0, 0, 0, .5), fr=(-4.6, 1.2, -38, .2), drop=.75, t=.8 + 6 * t)
 
 
 def roar(t):
