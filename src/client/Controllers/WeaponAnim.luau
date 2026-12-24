@@ -44,7 +44,7 @@ type Rig = {
 	facing: number,
 	frozenUntil: number,
 	variant: number, -- quick shots take turns between their versions
-	own: number, -- 0..1: how much of the body is ours; 0 while climbing, swimming or in an emote
+	own: number, -- 0..1: how much of the body is ours; 0 while climbing, sitting or in an emote
 	nextTracks: number,
 	yields: boolean,
 	active: boolean,
@@ -53,6 +53,9 @@ type Rig = {
 	grip: CFrame, -- how the weapon should be turned in the fist
 	held: CFrame, -- how it is turned: the same, except in water
 	wetUntil: number,
+	swimUntil: number,
+	swimFrom: number?, -- since when it swims without a break
+	back: Weld?, -- holds the weapon on the back while swimming
 }
 
 local WeaponAnim = {}
@@ -144,6 +147,9 @@ local function rigOf(char: Model): Rig
 			grip = CFrame.identity,
 			held = CFrame.identity,
 			wetUntil = 0,
+			swimUntil = 0,
+			swimFrom = nil,
+			back = nil,
 		} :: Rig
 		rigs[char] = rig
 	end
@@ -171,7 +177,7 @@ end
 
 -- What the character is doing ---------------------------------------------------------------------------
 
--- Climbing, swimming, sitting and emotes keep the animation the engine plays for them.
+-- Climbing, sitting and emotes keep the animation the engine plays for them.
 local function yields(char: Model): boolean
 	local hum = char:FindFirstChildOfClass("Humanoid")
 	local animator = hum and hum:FindFirstChildOfClass("Animator")
@@ -188,11 +194,7 @@ local function yields(char: Model): boolean
 			if source then
 				name ..= string.lower(source.Name)
 			end
-			if
-				string.find(name, "climb", 1, true)
-				or string.find(name, "swim", 1, true)
-				or string.find(name, "emote", 1, true)
-			then
+			if string.find(name, "climb", 1, true) or string.find(name, "emote", 1, true) then
 				return true
 			end
 		end
@@ -213,6 +215,23 @@ local function grounded(root: BasePart, dims: PlayerRig.Dims, up: number): boole
 	return hit ~= nil
 end
 
+-- Bridges the moments in which the engine's state blinks at the surface.
+local function swims(rig: Rig): boolean
+	local now = os.clock()
+	local hum = rig.char:FindFirstChildOfClass("Humanoid")
+	local state = hum and hum:GetState()
+	local manager = rig.char:FindFirstChildOfClass("ControllerManager")
+	local active = manager and manager.ActiveController
+	if state == Enum.HumanoidStateType.Swimming or (active and active:IsA("SwimController")) then
+		rig.swimUntil = now + 0.12
+	elseif state == Enum.HumanoidStateType.Jumping then
+		rig.swimUntil = 0
+	end
+	local on = now < rig.swimUntil
+	rig.swimFrom = if on then rig.swimFrom or now else nil
+	return on
+end
+
 local function readInput(rig: Rig, root: BasePart, dims: PlayerRig.Dims, dt: number)
 	local input = rig.input
 	local v = root.CFrame:VectorToObjectSpace(root.AssemblyLinearVelocity)
@@ -222,7 +241,17 @@ local function readInput(rig: Rig, root: BasePart, dims: PlayerRig.Dims, dt: num
 	local turned = (facing - rig.facing + math.pi) % (math.pi * 2) - math.pi
 	rig.facing = facing
 	input.yawRate = if math.abs(turned) > 0.6 then 0 else turned / dt -- a snap towards a target is not a turn
-	input.grounded = grounded(root, dims, input.up)
+	input.swim = swims(rig)
+	if input.swim then
+		local sensor = root:FindFirstChildWhichIsA("BuoyancySensor")
+		input.speed = v.Magnitude
+		input.flat = 1 - math.abs(root.CFrame.UpVector.Y)
+		input.under = sensor ~= nil and sensor.FullySubmerged
+		input.yawRate = 0 -- lying flat, the body has no facing to turn
+		input.grounded = false
+	else
+		input.grounded = grounded(root, dims, input.up)
+	end
 end
 
 -- Joints -------------------------------------------------------------------------------------------------
@@ -253,6 +282,41 @@ local function inWater(rig: Rig): boolean
 	return now < rig.wetUntil
 end
 
+local STOW_AFTER = 0.25 -- seconds of swimming
+
+-- In the water the weapon goes onto the back, so that both arms can swim, and into the hand to be used. One change of
+-- welds each time, never one per frame (see regrip).
+local function stow(rig: Rig, hand: Weld): boolean
+	local back = rig.back
+	if back and (not back.Parent or back.Part1 ~= hand.Part1) then -- another weapon was equipped
+		back:Destroy()
+		back = nil
+	end
+	local from = rig.swimFrom
+	local want = from ~= nil
+		and os.clock() - from > STOW_AFTER
+		and PlayerAnimator.stowed(rig.animator)
+		and rig.dims ~= nil
+	local torso = rig.char:FindFirstChild("UpperTorso")
+	if want and not back and torso and torso:IsA("BasePart") then
+		local w = Instance.new("Weld")
+		w.Name = "BackGrip"
+		w.Part0 = torso
+		w.Part1 = hand.Part1
+		w.C0 = PlayerRig.stowed(rig.dims :: PlayerRig.Dims, rig.kind)
+		w.C1 = hand.C1
+		hand.Enabled = false
+		w.Parent = hand.Parent
+		back = w
+	elseif back and not want then
+		back:Destroy()
+		back = nil
+		hand.Enabled = true
+	end
+	rig.back = back
+	return back ~= nil
+end
+
 -- Wrists bend only so far, so the weapon also turns in the fist. Only here: the server's weld stays as it is.
 -- Not to be called in a simulation step: the engine refuses to change a weld there.
 -- In water the weapon lies still: every change of a weld makes the body's BuoyancySensor read "dry" in the next
@@ -264,7 +328,9 @@ local function regrip(rig: Rig)
 		weld = (model and model:FindFirstChild("HandGrip", true)) :: Weld?
 		rig.weld = weld
 	end
-	if weld then
+	if weld and stow(rig, weld) then
+		rig.held = CFrame.identity
+	elseif weld then
 		rig.held = if inWater(rig) then CFrame.identity else rig.grip
 		local c0 = PALM * rig.held * ALONG
 		if weld.C0 ~= c0 then
@@ -502,7 +568,9 @@ local function draw(dt: number)
 		local left, right = char:FindFirstChild("LeftHand"), char:FindFirstChild("RightHand")
 		if bow and left and left:IsA("BasePart") and right and right:IsA("BasePart") then
 			local held = if rig.own > 0.9 then rig.animator.pose.Sg or 0 else 0
-			BowString.update(bow, inHand(rig, left), held, right.CFrame * Vector3.new(0, -0.2, 0), dt)
+			local back = rig.back
+			local grip = if back and back.Part1 then back.Part1.CFrame * back.C1 else inHand(rig, left)
+			BowString.update(bow, grip, held, right.CFrame * Vector3.new(0, -0.2, 0), dt)
 		end
 	end
 end

@@ -1,4 +1,4 @@
-// node sheet.cjs <frames.json> <out.png> [view] [cell]   view: front | side | back | left
+// node sheet.cjs <frames.json> <out.png> [view] [cell]   view: front | side | back | left | top | under (scenes in the water lie flat)
 // Draws every frame of every scene as a contact sheet. Needs three (npm) in $VIEW and the FBX files next to it.
 const fs = require('fs'), path = require('path'), http = require('http');
 const { chromium } = require('playwright');
@@ -19,7 +19,7 @@ async function weapon(kind){ if(!weapons){weapons=await fbx('Weapons.fbx');weapo
  let m;weapons.traverse(o=>{if(o.isMesh&&o.name===FACE[kind])m=o}); const g=m.geometry.clone().applyMatrix4(m.matrixWorld); const ref={};weapons.traverse(o=>{if(/^Ref/.test(o.name))ref[o.name]=new T.Vector3().setFromMatrixPosition(o.matrixWorld)}); window.ref=ref;
  g.scale(.01,.01,.01); g.computeBoundingBox(); window.bb=(window.bb||{});window.bb[kind]=g.boundingBox; const off=ref; return new T.Mesh(g,new T.MeshLambertMaterial({map:atlas,side:2}))}
 const COL={Head:'#e8b98f',UpperTorso:'#3f6fb0',LowerTorso:'#35507a',RightUpperArm:'#d0693f',RightLowerArm:'#e08a5c',RightHand:'#ffcf9f',LeftUpperArm:'#3e9d6d',LeftLowerArm:'#60bd8c',LeftHand:'#ffcf9f',RightUpperLeg:'#8a4030',RightLowerLeg:'#a85a46',RightFoot:'#4a2a22',LeftUpperLeg:'#2c6b4c',LeftLowerLeg:'#43895f',LeftFoot:'#1d4030'};
-const eye={front:[-7,2.5,-10],side:[-13,1.5,0],back:[6,4,10],left:[13,1.5,0],top:[0.01,14,-0.5]}[view];
+const eye={front:[-7,2.5,-10],side:[-13,1.5,0],back:[6,4,10],left:[13,1.5,0],top:[0.01,14,-0.5],under:[4,-12,-6]}[view];
 const eyeR={front:[7,2.5,-10],side:[13,1.5,0]}[view]||eye;
 for(let i=0;i<rows;i++){const sc=data.scenes[i]; const scene=new T.Scene(); scene.background=new T.Color(i%2?'#98a0ad':'#8b93a0'); scene.add(new T.HemisphereLight('#fff','#667',2.2)); const L=new T.DirectionalLight('#fff',2);L.position.set(-3,8,-6);scene.add(L);
  const floor=new T.Mesh(new T.PlaneGeometry(9,9),new T.MeshLambertMaterial({color:'#707a6a'}));floor.rotation.x=-Math.PI/2;floor.position.y=-3.01;scene.add(floor); const grid=new T.GridHelper(80,80,'#4a5245','#5d6757');grid.position.y=-3;scene.add(grid);
@@ -30,6 +30,7 @@ for(let i=0;i<rows;i++){const sc=data.scenes[i]; const scene=new T.Scene(); scen
  const cam=new T.PerspectiveCamera(30,1,.1,100); const E=view==='front'||view==='side'?(sc.rest?eye:eyeR):eye; cam.position.set(E[0]*1.15,E[1]*1.15,E[2]*1.15);cam.lookAt(0,-.4,0);
  for(let c=0;c<sc.frames.length;c++){const f=sc.frames[c]; for(const p in f.parts)nodes[p].matrix.copy(M(f.parts[p])); w.matrix.copy(M(f.weapon)); grid.position.z=((-f.x)%1+1)%1*-1; floor.position.y=-3.01-f.y;grid.position.y=-3-f.y;
   arrow.visible=false; if(sc.rest!=null&&f.pose.Sg>.5){const wm=M(f.weapon);const n=new T.Vector3(0,0,f.pose.Sd).applyMatrix4(wm), h=new T.Vector3(0,0,f.pose.Sd-3.5).applyMatrix4(wm);arrow.visible=true;arrow.position.copy(n).add(h).multiplyScalar(.5);arrow.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),h.clone().sub(n).normalize());}
+  if(f.flat){const tilt=new T.Matrix4().makeRotationX(-Math.PI/2);for(const p in f.parts)nodes[p].matrix.premultiply(tilt);w.matrix.premultiply(tilt);floor.visible=grid.visible=false}
   r.setViewport(c*S,(rows-1-i)*S,S,S);r.setScissor(c*S,(rows-1-i)*S,S,S);scene.updateMatrixWorld(true);r.render(scene,cam);
   const d=document.createElement('div');d.style.cssText='position:absolute;font:11px sans-serif;color:#fff;left:'+(c*S+4)+'px;top:'+(i*S+2)+'px';d.textContent=(c?'':sc.name+'  ')+f.t.toFixed(2);document.body.append(d)}}
 window.done=true;
