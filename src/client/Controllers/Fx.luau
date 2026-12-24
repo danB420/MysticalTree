@@ -13,6 +13,7 @@ local TweenService = game:GetService("TweenService")
 local FxConfig = require(ReplicatedStorage.Shared.Config.Fx)
 local SoundPack = require(ReplicatedStorage.Shared.Config.SoundPack)
 local VfxArt = require(ReplicatedStorage.Shared.Config.VfxArt)
+local NoticeLane = require(script.Parent.NoticeLane)
 
 local player = Players.LocalPlayer :: Player
 local rng = Random.new()
@@ -1002,7 +1003,7 @@ function Fx.alert(model: Instance)
 end
 
 -- Pickup feed --------------------------------------------------------------------------------------------
--- Stacked lines right of centre: "XP ×5", "Star Deer Seed". Repeats within a few seconds merge.
+-- Stacked lines in the notice lane at the top: "XP ×5", "Star Deer Seed". Repeats within a few seconds merge.
 
 type FeedLine = { frame: Frame, label: TextLabel, count: number, amount: number, text: string, last: number }
 
@@ -1021,16 +1022,16 @@ local function feedGui(): Frame
 	gui.Parent = playerGui()
 	local f = Instance.new("Frame")
 	f.BackgroundTransparency = 1
-	f.AnchorPoint = Vector2.new(0, 0.5)
-	f.Position = UDim2.new(0.5, 90, 0.55, 0)
-	f.Size = UDim2.fromOffset(260, 200)
+	f.Size = UDim2.fromOffset(420, 100)
 	f.Parent = gui
 	local layout = Instance.new("UIListLayout")
-	layout.VerticalAlignment = Enum.VerticalAlignment.Bottom
 	layout.SortOrder = Enum.SortOrder.LayoutOrder
 	layout.Padding = UDim.new(0, 2)
 	layout.Parent = f
 	feedFrame = f
+	NoticeLane.add(f, NoticeLane.Feed, function()
+		return (#f:GetChildren() - 1) * 26
+	end)
 	return f
 end
 
@@ -1055,7 +1056,7 @@ function Fx.feed(key: string, text: string, color: Color3, amount: number?)
 		l.Size = UDim2.fromScale(1, 1)
 		l.FontFace = NUMBER_FONT
 		l.TextSize = 20
-		l.TextXAlignment = Enum.TextXAlignment.Left
+		l.TextXAlignment = Enum.TextXAlignment.Center
 		l.TextColor3 = color
 		local stroke = Instance.new("UIStroke")
 		stroke.Thickness = 2
@@ -1065,10 +1066,6 @@ function Fx.feed(key: string, text: string, color: Color3, amount: number?)
 		f.Parent = feedGui()
 		line = { frame = f, label = l, count = 1, amount = amount or 0, text = text, last = now }
 		feedLines[key] = line
-		l.Position = UDim2.fromOffset(-30, 0)
-		TweenService
-			:Create(l, TweenInfo.new(0.2, Enum.EasingStyle.Back), { Position = UDim2.fromOffset(0, 0) })
-			:Play()
 	end
 	local ln = line :: FeedLine
 	ln.label.Text = if amount

@@ -31,9 +31,6 @@ local SCALED = {
 	BossHud = true,
 	TeamHud = true,
 	TutorialHud = true,
-}
-
-local SCALED_ON_PHONES = {
 	AnnouncerHud = true,
 }
 
@@ -79,7 +76,7 @@ local function apply(gui: Instance)
 	if not gui:IsA("ScreenGui") then
 		return
 	end
-	if not SCALED[gui.Name] and not (SCALED_ON_PHONES[gui.Name] and UiScale.compact()) then
+	if not SCALED[gui.Name] then
 		return
 	end
 	local s = gui:FindFirstChild("AutoScale") :: UIScale?

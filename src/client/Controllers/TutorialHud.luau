@@ -13,6 +13,7 @@ local Dialogue = require(Shared.Content.Dialogue)
 local Net = require(Shared.Net.Net)
 local Fx = require(script.Parent.Fx)
 local GuideArrow = require(script.Parent.GuideArrow)
+local NoticeLane = require(script.Parent.NoticeLane)
 local State = require(script.Parent.State)
 local UiKit = require(script.Parent.UiKit)
 local UiScale = require(script.Parent.UiScale)
@@ -22,7 +23,6 @@ local player = Players.LocalPlayer :: Player
 -- phones: in the free row under Roblox's own buttons, beside the player's level
 local COMPACT = UiScale.compact()
 local WIDTH = if COMPACT then 430 else 520
-local TOP = if COMPACT then 8 else 150
 local DONE_SECONDS = 5
 
 local TutorialHud = {}
@@ -73,8 +73,6 @@ local function build()
 	gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 	box = Instance.new("Frame")
 	box.Name = "Guidance"
-	box.AnchorPoint = Vector2.new(0.5, 0)
-	box.Position = UDim2.new(0.5, 0, 0, TOP)
 	box.Size = UDim2.fromOffset(WIDTH, 0)
 	box.AutomaticSize = Enum.AutomaticSize.Y
 	box.BackgroundColor3 = UiKit.Color.ink
@@ -168,18 +166,14 @@ end
 
 function TutorialHud.start()
 	build()
-	if COMPACT then
-		-- on a phone the boss's health takes the same row
-		task.spawn(function()
-			local bossGui = player:WaitForChild("PlayerGui"):WaitForChild("BossHud")
-			local function yield()
-				gui.Enabled = not bossGui:FindFirstChild("Boss")
-			end
-			bossGui.ChildAdded:Connect(yield)
-			bossGui.ChildRemoved:Connect(yield)
-			yield()
-		end)
-	end
+	-- the boss's health and announcements take the same place
+	local playerGui = player:WaitForChild("PlayerGui")
+	NoticeLane.add(box, NoticeLane.Guide, function()
+		return box.AbsoluteSize.Y / math.max(UiScale.get(), 0.01)
+	end, function(aside)
+		local bossGui = playerGui:FindFirstChild("BossHud")
+		gui.Enabled = not aside and not (bossGui and bossGui:FindFirstChild("Boss"))
+	end)
 	local function fromState(snap: any)
 		local quests = snap and snap.quests
 		if quests then

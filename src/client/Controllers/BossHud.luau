@@ -17,6 +17,7 @@ local Net = require(Shared.Net.Net)
 local Announcer = require(script.Parent.Announcer)
 local Fx = require(script.Parent.Fx)
 local Menus = require(script.Parent.Menus)
+local NoticeLane = require(script.Parent.NoticeLane)
 local Quiet = require(script.Parent.Quiet)
 local ScreenFade = require(script.Parent.ScreenFade)
 local State = require(script.Parent.State)
@@ -114,11 +115,14 @@ local function show(ev: any)
 	local holder = Instance.new("Frame")
 	holder.Name = "Boss"
 	holder.BackgroundTransparency = 1
-	holder.AnchorPoint = Vector2.new(0.5, 0)
-	holder.Position = UDim2.new(0.5, 0, 0, if COMPACT then 4 else 62)
 	holder.Size = UDim2.fromOffset(WIDTH, 92)
 	holder.Parent = gui
 	panel = holder
+	NoticeLane.add(holder, NoticeLane.Guide, function()
+		return 110 -- with the guardian's words under the bar
+	end, function(aside)
+		holder.Visible = not aside
+	end)
 
 	local name = UiKit.text(
 		holder,
@@ -330,9 +334,10 @@ local function won(ev: any)
 	end
 	-- a quiet moment in the light, then home; whoever is ready can go at once
 	local card = UiKit.panel(gui, UDim2.fromOffset(300, UiKit.tap(86, 106)), C.gold)
-	card.AnchorPoint = Vector2.new(0.5, 0)
-	card.Position = UDim2.new(0.5, 0, 0, 70)
 	panel = card
+	NoticeLane.add(card, NoticeLane.Farewell, function()
+		return card.Size.Y.Offset
+	end)
 	local text = UiKit.text(card, "", { size = 15, align = CENTER, wrap = false })
 	text.Position = UDim2.fromOffset(0, 10)
 	local go = UiKit.button(card, "Return to the gate", function()
