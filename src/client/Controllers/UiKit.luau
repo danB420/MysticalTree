@@ -285,12 +285,29 @@ function UiKit.button(parent: Instance, label: string, onClick: () -> (), kind: 
 	end)
 	caption.Parent = b
 
-	-- callers may recolour the face at any time (tabs): the hover tint always starts from and returns to that
-	local rest, lifted, since = base, base, 0
+	-- Callers may recolour the face at any time (tabs), also in the middle of a touch: a colour that isn't on the way
+	-- between resting and lifted came from a caller, and the hover tint starts from and returns to that.
+	local WHITE = Color3.new(1, 1, 1)
+	local rest, lifted = base, base:Lerp(WHITE, 0.16)
 	local hovering = false
-	local function near(a: Color3, c: Color3): boolean
-		return math.abs(a.R - c.R) + math.abs(a.G - c.G) + math.abs(a.B - c.B) < 0.05
+	local fade: Tween? = nil
+	local function ours(c: Color3): boolean
+		local a, d = Vector3.new(rest.R, rest.G, rest.B), Vector3.new(lifted.R, lifted.G, lifted.B)
+		local at, way = Vector3.new(c.R, c.G, c.B), d - a
+		local t = math.clamp((at - a):Dot(way) / math.max(way:Dot(way), 1e-6), 0, 1)
+		return (at - (a + way * t)).Magnitude < 0.03
 	end
+	b:GetPropertyChangedSignal("BackgroundColor3"):Connect(function()
+		local now = b.BackgroundColor3
+		if ours(now) then
+			return
+		end
+		if fade then
+			fade:Cancel()
+			fade = nil
+		end
+		rest, lifted = now, now:Lerp(WHITE, 0.16)
+	end)
 	local function hover(on: boolean)
 		if b:GetAttribute("Disabled") == true then
 			on = false
@@ -299,16 +316,13 @@ function UiKit.button(parent: Instance, label: string, onClick: () -> (), kind: 
 			return
 		end
 		hovering = on
-		if on then
-			if os.clock() - since > 0.15 then
-				rest = b.BackgroundColor3
-			end
-			lifted = rest:Lerp(Color3.new(1, 1, 1), 0.16)
-		elseif os.clock() - since > 0.15 and not near(b.BackgroundColor3, lifted) then
-			rest = b.BackgroundColor3 -- recoloured while the pointer was on it
+		if not ours(b.BackgroundColor3) then
+			rest, lifted = b.BackgroundColor3, b.BackgroundColor3:Lerp(WHITE, 0.16)
 		end
-		since = os.clock()
-		TweenService:Create(b, TweenInfo.new(0.12), { BackgroundColor3 = if on then lifted else rest }):Play()
+		local t =
+			TweenService:Create(b, TweenInfo.new(0.12), { BackgroundColor3 = if on then lifted else rest })
+		fade = t
+		t:Play()
 		if art then
 			TweenService:Create(s, TweenInfo.new(0.12), { Transparency = if on then 0.35 else 1 }):Play()
 		end

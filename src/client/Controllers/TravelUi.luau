@@ -102,7 +102,7 @@ local function render()
 			)
 			b.AnchorPoint = Vector2.new(1, 0.5)
 			b.Position = UDim2.new(1, -14, 0.5, 0)
-			b.Size = UDim2.fromOffset(144, 38)
+			b.Size = UDim2.fromOffset(144, UiKit.tap(38))
 			UiKit.setEnabled(b, gold() >= place.cost)
 		end
 	end

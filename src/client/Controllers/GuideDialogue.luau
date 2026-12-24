@@ -331,7 +331,7 @@ local function build()
 		align = Enum.TextXAlignment.Center,
 		wrap = false,
 	})
-	under.Position = UDim2.fromOffset(0, -8)
+	under.Position = UDim2.fromOffset(0, if UiScale.compact() then 2 else -8)
 	under.Size = UDim2.new(1, 0, 0, 20)
 	local page = Instance.new("TextButton") -- the whole speech area turns the page
 	page.Name = "Speech"
@@ -341,7 +341,7 @@ local function build()
 	page:SetAttribute("Sfx", "none")
 	page.BackgroundColor3 = UiKit.Color.bark
 	page.BackgroundTransparency = 0.35
-	page.Position = UDim2.fromOffset(0, 16)
+	page.Position = UDim2.fromOffset(0, UiKit.tap(16, 26))
 	page.Size = UDim2.new(1, 0, 0, UiKit.tap(150, 136))
 	UiKit.corner(page, 8)
 	page.Activated:Connect(advance)
@@ -359,7 +359,7 @@ local function build()
 	turn.Size = UDim2.fromOffset(20, 20)
 	turn.Visible = false
 	choices =
-		UiKit.scroll(body, UDim2.new(1, 0, 1, -UiKit.tap(178, 160)), UDim2.fromOffset(0, UiKit.tap(178, 160)))
+		UiKit.scroll(body, UDim2.new(1, 0, 1, -UiKit.tap(178, 168)), UDim2.fromOffset(0, UiKit.tap(178, 168)))
 	UiKit.list(choices, 7)
 	UiKit.pad(choices, 3)
 end
