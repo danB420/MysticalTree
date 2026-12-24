@@ -691,39 +691,56 @@ local function buildAbilities(gui: ScreenGui): (any) -> ()
 			px, jumpX, jumpY = jump.AbsoluteSize.X, view.X - centre.X, view.Y - centre.Y
 		end
 		local radius = px / 2 / k
-		-- from the right edge counterclockwise round the jump button; angle = where it stands when there is room
-		local arc = {
-			{ name = "sprint", size = 70, angle = 24 },
-			{ name = "dash", size = 68, angle = 76 },
-			{ name = "signature", size = 80, angle = 128 },
-			{ name = "basic", size = 96, angle = 184 },
-		}
-		-- Phones differ in how close the jump button is to the edge, and what crosses the edge is cut off (dan
-		-- 2026-12-24: half of the sprint button). So the first one turns up until it fits, and pushes the rest on.
+		-- Phones differ in how close the jump button is to the edge, and what crosses the edge is cut off (dan's
+		-- iPhone 14, 2026-12-24: half of the sprint button). x to the right, y up, from the jump button's centre.
 		local EDGE, GAP = 10, 6
-		local roomRight, roomBelow = jumpX / k - EDGE, jumpY / k - EDGE
-		local before: { size: number, angle: number, d: number }? = nil
+		local right, bottom = jumpX / k - EDGE, EDGE - jumpY / k
+		local function put(s: Slot, size: number, x: number, y: number)
+			s.frame.Size = UDim2.fromOffset(size, size)
+			s.frame.Position = UDim2.new(1, -jumpX / k + x, 1, -jumpY / k - y)
+		end
+		-- counterclockwise; each stands at its angle, or as far on as the edge and the one before it ask for
+		local arc = {
+			{ slot = slots.dash, size = 68, angle = 76 },
+			{ slot = slots.signature, size = 80, angle = 128 },
+			{ slot = slots.basic, size = 96, angle = 184 },
+		}
+		local before: { size: number, angle: number, d: number, x: number, y: number }? = nil
+		local dashX, dashY = 0, 0
 		for _, a in arc do
 			local d = radius + a.size / 2 + 16
-			local angle = a.angle
-			local fits = math.clamp((roomRight - a.size / 2) / d, -1, 1)
-			angle = math.max(angle, math.deg(math.acos(fits)))
+			local angle = math.max(a.angle, math.deg(math.acos(math.clamp((right - a.size / 2) / d, -1, 1))))
+			local apart = 0
 			if before then
-				local apart = (before.size + a.size) / 2 + GAP
+				apart = (before.size + a.size) / 2 + GAP
 				local cos = (before.d ^ 2 + d ^ 2 - apart ^ 2) / (2 * before.d * d)
 				angle = math.max(angle, before.angle + math.deg(math.acos(math.clamp(cos, -1, 1))))
 			end
-			before = { size = a.size, angle = angle, d = d }
-			local dx, dy = math.cos(math.rad(angle)) * d, math.sin(math.rad(angle)) * d
-			dy = math.max(dy, a.size / 2 - roomBelow)
-			local s = slots[a.name] or sprint
-			s.frame.Size = UDim2.fromOffset(a.size, a.size)
-			s.frame.Position = UDim2.new(1, -jumpX / k + dx, 1, -jumpY / k - dy)
-			if s == sprint then
-				s.key.Size = UDim2.fromOffset(54, 26)
-				s.key.TextSize = 18
+			local x, y = math.cos(math.rad(angle)) * d, math.sin(math.rad(angle)) * d
+			if y < bottom + a.size / 2 then -- no room below: along the bottom edge instead
+				y = bottom + a.size / 2
+				x = -math.sqrt(math.max(d ^ 2 - y ^ 2, 0))
+				if before then
+					x = math.min(x, before.x - math.sqrt(math.max(apart ^ 2 - (y - before.y) ^ 2, 0)))
+				end
 			end
+			before = { size = a.size, angle = angle, d = d, x = x, y = y }
+			if a.slot == slots.dash then
+				dashX, dashY = x, y
+			end
+			put(a.slot, a.size, x, y)
 		end
+		-- sprint: right of the jump button, or above dash where there is no room
+		local size = 70
+		local d = radius + size / 2 + 16
+		local x, y = math.cos(math.rad(24)) * d, math.sin(math.rad(24)) * d
+		if x > right - size / 2 then
+			x = math.min(right - size / 2, dashX + 14)
+			y = dashY + math.sqrt(((size + 68) / 2 + GAP) ^ 2 - (x - dashX) ^ 2)
+		end
+		put(sprint, size, x, y)
+		sprint.key.Size = UDim2.fromOffset(54, 26)
+		sprint.key.TextSize = 18
 	end
 	placed(gui, place)
 	task.spawn(function() -- Roblox makes its touch buttons late, and anew when the way of moving changes

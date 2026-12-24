@@ -5,6 +5,7 @@
 
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
+local StarterPlayer = game:GetService("StarterPlayer")
 local UserInputService = game:GetService("UserInputService")
 
 local CombatClient = require(script.Parent.CombatClient)
@@ -18,7 +19,6 @@ local gameSettings = UserSettings():GetService("UserGameSettings")
 
 -- radians per pixel for a finger on an attack button: a bit slower than Roblox's own camera drag, to aim with
 local DRAG_TURN = Vector2.new(0.013, 0.0085)
-local STEEPEST = math.rad(75)
 local LINGER = 1.5 -- seconds the touch crosshair stays after an attack
 
 local SHOULDER = Vector3.new(1.75, 0.35, 0)
@@ -116,25 +116,38 @@ local function revealOpen(): boolean
 	return hatch ~= nil and hatch:FindFirstChild("Reveal") ~= nil
 end
 
--- Before Roblox's camera script, which keeps the direction it finds.
-local function turn()
+local turning = false
+local rotation: InputAction? = nil
+
+local function rotationAction(): InputAction?
+	if not (rotation and rotation.Parent) then
+		rotation = nil
+		for _, root in { StarterPlayer, player } :: { Instance } do
+			local found = root:FindFirstChild("CameraRotationAction", true)
+			if found and found:IsA("InputAction") then
+				rotation = found
+				break
+			end
+		end
+	end
+	return rotation
+end
+
+-- Through Roblox's own camera, as if the finger dragged on the open screen. Writing the camera's CFrame doesn't
+-- do: on phones it follows the character and undoes a sideways turn that it hasn't made itself.
+local function turn(dt: number)
 	local by = dragged
 	dragged = Vector2.zero
-	local cam = workspace.CurrentCamera
-	if
-		by.Magnitude == 0
-		or cam.CameraType ~= Enum.CameraType.Custom
-		or Menus.needsCursor()
-		or revealOpen()
-	then
+	local wanted = by.Magnitude > 0 and dt > 0 and not Menus.needsCursor() and not revealOpen()
+	if not wanted and not turning then
 		return
 	end
-	local pitch, yaw = cam.CFrame:ToOrientation()
-	pitch = math.clamp(pitch - by.Y * DRAG_TURN.Y, -STEEPEST, STEEPEST)
-	yaw -= by.X * DRAG_TURN.X
-	local look = CFrame.fromOrientation(pitch, yaw, 0)
-	local reach = (cam.CFrame.Position - cam.Focus.Position).Magnitude
-	cam.CFrame = look + (cam.Focus.Position - look.LookVector * reach)
+	turning = wanted
+	local action = rotationAction()
+	if action then
+		-- the camera reads radians per second; it has the limits for looking up and down
+		action:Fire(if wanted then by * DRAG_TURN / dt else Vector2.zero)
+	end
 end
 
 local function step()
