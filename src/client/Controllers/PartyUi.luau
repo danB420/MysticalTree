@@ -41,7 +41,8 @@ local function subtitle(other: Player?): string
 end
 
 local function row(order: number, name: string, other: Player?, crowned: boolean): (Frame, Frame)
-	local f = UiKit.panel(list, UDim2.new(1, -10, 0, 58), if crowned then UiKit.Color.gold else nil)
+	local f =
+		UiKit.panel(list, UDim2.new(1, -10, 0, UiKit.tap(58, 66)), if crowned then UiKit.Color.gold else nil)
 	f.LayoutOrder = order
 	local face = Instance.new("ImageLabel")
 	face.BackgroundColor3 = UiKit.Color.ink
@@ -65,7 +66,7 @@ local function row(order: number, name: string, other: Player?, crowned: boolean
 	buttons.BackgroundTransparency = 1
 	buttons.AnchorPoint = Vector2.new(1, 0.5)
 	buttons.Position = UDim2.new(1, -10, 0.5, 0)
-	buttons.Size = UDim2.fromOffset(220, 36)
+	buttons.Size = UDim2.fromOffset(220, UiKit.tap(36))
 	local layout = UiKit.list(buttons, 8, true)
 	layout.HorizontalAlignment = Enum.HorizontalAlignment.Right
 	buttons.Parent = f
@@ -96,11 +97,11 @@ local function render()
 				UiKit.button(buttons, "Make leader", function()
 					Net.fire("PartyAction", "lead", m.id)
 				end, "quiet").Size =
-					UDim2.fromOffset(116, 34)
+					UDim2.fromOffset(116, UiKit.tap(34))
 				UiKit.button(buttons, "Remove", function()
 					Net.fire("PartyAction", "kick", m.id)
 				end, "danger").Size =
-					UDim2.fromOffset(88, 34)
+					UDim2.fromOffset(88, UiKit.tap(34))
 			end
 		end
 	else
@@ -121,7 +122,7 @@ local function render()
 					render()
 					task.delay(PartyConfig.InviteGapSeconds + 0.1, render)
 				end, "confirm")
-				b.Size = UDim2.fromOffset(100, 34)
+				b.Size = UDim2.fromOffset(100, UiKit.tap(34))
 				UiKit.setEnabled(b, not waiting)
 			end
 		end
@@ -166,13 +167,13 @@ end
 
 local function build(): UiKit.Window
 	local w = UiKit.window("Party", "Party", Vector2.new(580, 520), refresh)
-	list = UiKit.scroll(w.body, UDim2.new(1, 0, 1, -50))
+	list = UiKit.scroll(w.body, UDim2.new(1, 0, 1, -UiKit.tap(50, 64)))
 	UiKit.list(list, 8)
 	footer = Instance.new("Frame")
 	footer.BackgroundTransparency = 1
 	footer.AnchorPoint = Vector2.new(0, 1)
 	footer.Position = UDim2.fromScale(0, 1)
-	footer.Size = UDim2.new(1, 0, 0, 40)
+	footer.Size = UDim2.new(1, 0, 0, UiKit.tap(40))
 	footer.Parent = w.body
 	return w
 end

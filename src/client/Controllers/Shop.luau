@@ -79,7 +79,7 @@ end
 
 local function buyButton(parent: Instance, price: number, label: string?, onBuy: () -> ()): TextButton
 	local b = UiKit.button(parent, `{label or "Buy"} · {price} gold`, onBuy, "confirm")
-	b.Size = UDim2.fromOffset(170, 38)
+	b.Size = UDim2.fromOffset(170, UiKit.tap(38))
 	UiKit.setEnabled(b, gold() >= price)
 	return b
 end
@@ -172,7 +172,7 @@ local function renderChests()
 			render()
 		end)
 		card.LayoutOrder = i
-		card.Size = UDim2.new(1, -12, 0, 128)
+		card.Size = UDim2.new(1, -12, 0, UiKit.tap(128, 144))
 		local icon = UiKit.icon(card, chest.icon, 54, chest.glow)
 		icon.Position = UDim2.fromOffset(12, 12)
 		local name = UiKit.text(card, chest.name, { size = 22, title = true, wrap = false })
@@ -205,7 +205,7 @@ local function renderChests()
 				Net.fire("EconomyAction", "openChest", id)
 			end, "primary")
 			b.Position = UDim2.fromOffset(x, 80)
-			b.Size = UDim2.fromOffset(130, 38)
+			b.Size = UDim2.fromOffset(130, UiKit.tap(38))
 		end
 	end
 	renderOdds(frame(content, UDim2.new(1, -384, 1, 0), UDim2.fromOffset(384, 0)))
@@ -278,8 +278,12 @@ local function renderWeapons()
 			local color = UiKit.Rarity[def.rarity] or C.line
 			local card = UiKit.panel(row, UDim2.new(1 / 3, -10, 1, -4), color)
 			card.LayoutOrder = item.order
-			ForgeUi.weaponArt(frame(card, UDim2.new(1, -24, 0, 150), UDim2.fromOffset(12, 10)), id, true)
-			local info = frame(card, UDim2.new(1, -24, 0, 150), UDim2.fromOffset(12, 164))
+			ForgeUi.weaponArt(
+				frame(card, UDim2.new(1, -24, 0, UiKit.tap(150, 76)), UDim2.fromOffset(12, UiKit.tap(10, 6))),
+				id,
+				true
+			)
+			local info = frame(card, UDim2.new(1, -24, 0, 150), UDim2.fromOffset(12, UiKit.tap(164, 84)))
 			UiKit.list(info, 3)
 			UiKit.text(info, def.displayName, { size = 21, title = true, align = CENTER, order = 1 })
 			UiKit.text(info, def.rarity, { size = 14, bold = true, color = color, align = CENTER, order = 2 })
@@ -314,7 +318,7 @@ local function renderWeapons()
 			end
 			b.AnchorPoint = Vector2.new(0.5, 1)
 			b.Position = UDim2.new(0.5, 0, 1, -12)
-			b.Size = UDim2.new(1, -24, 0, 40)
+			b.Size = UDim2.new(1, -24, 0, UiKit.tap(40))
 		end
 	end
 end
@@ -365,7 +369,7 @@ function Shop.init()
 		drawn = ""
 		render()
 	end)
-	local bar = frame(window.body, UDim2.new(1, 0, 0, 38))
+	local bar = frame(window.body, UDim2.new(1, 0, 0, UiKit.tap(38)))
 	UiKit.list(bar, 8, true)
 	for i, name in TABS do
 		local b = UiKit.button(bar, name, function()
@@ -373,7 +377,7 @@ function Shop.init()
 			render()
 		end, "quiet")
 		b.LayoutOrder = i
-		b.Size = UDim2.fromOffset(130, 36)
+		b.Size = UDim2.fromOffset(130, UiKit.tap(36))
 		b:SetAttribute("Sfx", "tab")
 		tabButtons[name] = b
 	end
@@ -381,8 +385,9 @@ function Shop.init()
 		UiKit.text(window.body, "", { size = 18, bold = true, color = C.gold, align = RIGHT, wrap = false })
 	purse.AnchorPoint = Vector2.new(1, 0)
 	purse.Position = UDim2.fromScale(1, 0)
-	purse.Size = UDim2.fromOffset(260, 36)
-	content = frame(window.body, UDim2.new(1, 0, 1, -50), UDim2.fromOffset(0, 50))
+	purse.Size = UDim2.fromOffset(260, UiKit.tap(36))
+	content =
+		frame(window.body, UDim2.new(1, 0, 1, -UiKit.tap(50, 62)), UDim2.fromOffset(0, UiKit.tap(50, 62)))
 end
 
 function Shop.start()

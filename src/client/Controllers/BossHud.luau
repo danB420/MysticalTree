@@ -17,6 +17,7 @@ local Net = require(Shared.Net.Net)
 local Announcer = require(script.Parent.Announcer)
 local Fx = require(script.Parent.Fx)
 local Menus = require(script.Parent.Menus)
+local Quiet = require(script.Parent.Quiet)
 local ScreenFade = require(script.Parent.ScreenFade)
 local State = require(script.Parent.State)
 local UiKit = require(script.Parent.UiKit)
@@ -38,6 +39,7 @@ local panel: Frame? = nil
 local cleanup: { RBXScriptConnection } = {}
 local looking = false -- the opening look at the boss
 local current = 0 -- fight id
+local quietTurn = 0 -- which fight the quiet belongs to
 local leaveArmed = 0
 local askedAt = 0
 
@@ -327,7 +329,7 @@ local function won(ev: any)
 		return
 	end
 	-- a quiet moment in the light, then home; whoever is ready can go at once
-	local card = UiKit.panel(gui, UDim2.fromOffset(300, 86), C.gold)
+	local card = UiKit.panel(gui, UDim2.fromOffset(300, UiKit.tap(86, 106)), C.gold)
 	card.AnchorPoint = Vector2.new(0.5, 0)
 	card.Position = UDim2.new(0.5, 0, 0, 70)
 	panel = card
@@ -338,7 +340,7 @@ local function won(ev: any)
 	end, "confirm")
 	go.AnchorPoint = Vector2.new(0.5, 1)
 	go.Position = UDim2.new(0.5, 0, 1, -10)
-	go.Size = UDim2.fromOffset(200, 34)
+	go.Size = UDim2.fromOffset(200, UiKit.tap(34))
 	task.spawn(function()
 		for left = math.floor(tonumber(ev.stay) or Config.VictoryStaySeconds), 0, -1 do
 			if panel ~= card then
@@ -362,6 +364,8 @@ local function onEvent(ev: any)
 		ScreenFade.set(ev.fade == true)
 	elseif phase == "start" then
 		current = tonumber(ev.fight) or 0
+		quietTurn += 1
+		Quiet.set(true)
 		show(ev)
 		court = if typeof(ev.centre) == "Vector3" then ev.centre else nil
 		Announcer.show({
@@ -381,6 +385,7 @@ local function onEvent(ev: any)
 		looking = false
 		court = nil
 		hide()
+		Quiet.set(false)
 		if ev.fallen and ev.alone ~= true then
 			Menus.toast(
 				"You fell. Your party fights on, and shares the reward if you did your part.",
@@ -394,8 +399,16 @@ local function onEvent(ev: any)
 		hide()
 		if ev.won then
 			won(ev)
+			-- the victory and its rewards have the screen to themselves first
+			local mine = quietTurn
+			task.delay(tonumber(ev.stay) or Config.VictoryStaySeconds, function()
+				if mine == quietTurn then
+					Quiet.set(false)
+				end
+			end)
 		else
 			court = nil
+			Quiet.set(false)
 			Menus.toast(
 				`The Guardian sinks back to rest. The gate opens again in {Config.RetrySeconds} seconds.`,
 				C.parchment,

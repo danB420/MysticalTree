@@ -90,7 +90,7 @@ local function offerChoices(list: { Choice })
 	local first: TextButton? = nil
 	for i, c in list do
 		local b = UiKit.button(choices, c.text, c.act, c.kind)
-		b.Size = UDim2.new(1, -14, 0, 36)
+		b.Size = UDim2.new(1, -14, 0, UiKit.tap(36))
 		b.LayoutOrder = i
 		first = first or b
 	end
@@ -321,7 +321,7 @@ local function begin()
 end
 
 local function build()
-	window = UiKit.window("GuideDialogue", Dialogue.GuideName, Vector2.new(720, 420), begin)
+	window = UiKit.window("GuideDialogue", Dialogue.GuideName, Vector2.new(720, UiKit.tap(420, 464)), begin)
 	-- Low, so the elder stays in view; a phone has no room for that.
 	window.root.Position = UDim2.fromScale(0.5, if UiScale.compact() then 0.5 else 0.64)
 	local body = window.body
@@ -342,7 +342,7 @@ local function build()
 	page.BackgroundColor3 = UiKit.Color.bark
 	page.BackgroundTransparency = 0.35
 	page.Position = UDim2.fromOffset(0, 16)
-	page.Size = UDim2.new(1, 0, 0, 150)
+	page.Size = UDim2.new(1, 0, 0, UiKit.tap(150, 136))
 	UiKit.corner(page, 8)
 	page.Activated:Connect(advance)
 	page.Parent = body
@@ -358,7 +358,8 @@ local function build()
 	turn.Position = UDim2.new(1, -10, 1, -6)
 	turn.Size = UDim2.fromOffset(20, 20)
 	turn.Visible = false
-	choices = UiKit.scroll(body, UDim2.new(1, 0, 1, -178), UDim2.fromOffset(0, 178))
+	choices =
+		UiKit.scroll(body, UDim2.new(1, 0, 1, -UiKit.tap(178, 160)), UDim2.fromOffset(0, UiKit.tap(178, 160)))
 	UiKit.list(choices, 7)
 	UiKit.pad(choices, 3)
 end

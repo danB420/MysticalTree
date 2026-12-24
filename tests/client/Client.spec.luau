@@ -644,6 +644,79 @@ return function(Harness)
 				end
 			end
 		end,
+		["a boss fight keeps other news back"] = function(expect)
+			local rt, p = connected()
+			rt:advance(12)
+			local quiet, announcer = rt:controller(p, "Quiet"), rt:controller(p, "Announcer")
+			local hud = p.player.PlayerGui:FindFirstChild("AnnouncerHud")
+			local function show(title, kind)
+				rt:inClient(p, function()
+					announcer.show({ title = title, text = "", kind = kind, seconds = 2 })
+				end)
+				rt:advance(0.5)
+				return hud:FindFirstChild("TitleCard") ~= nil
+			end
+			rt:advance(10)
+			expect.truthy(show("Before", "event"), "events show outside a fight")
+			rt:advance(6)
+			quiet.set(true)
+			expect.equal(show("During", "event"), false, "an event waits")
+			expect.truthy(show("The Guardian", "boss"), "the boss itself speaks")
+			rt:advance(6)
+			rt:inClient(p, function()
+				quiet.set(false)
+			end)
+			rt:advance(0.5)
+			expect.truthy(hud:FindFirstChild("TitleCard") ~= nil, "the event follows after the fight")
+			noWarnings(expect, rt)
+		end,
+		["on a phone every button in a window suits a thumb"] = function(expect)
+			local rt = Harness.server()
+			rt.inputFlags.TouchEnabled, rt.inputFlags.KeyboardEnabled, rt.inputFlags.MouseEnabled =
+				true, false, false
+			rt.I.data(rt.service("Workspace").CurrentCamera).props.ViewportSize = Vector2.new(750, 390)
+			local p = rt:join("dan")
+			rt:startClient(p)
+			p:act("ChooseClass", "Ranger")
+			rt:advance(5)
+			local function visible(o, root)
+				while o ~= root do
+					if o:IsA("GuiObject") and not o.Visible then
+						return false
+					end
+					o = o.Parent
+				end
+				return true
+			end
+			local seen = 0
+			for name, open in
+				{
+					Inventory = "toggle",
+					Settings = "toggle",
+					PartyUi = "toggle",
+					MapUi = "toggle",
+					QuestLog = "toggle",
+					Shop = "open",
+					ForgeUi = "open",
+					PlotUi = "open",
+				}
+			do
+				rt:inClient(p, function()
+					rt:controller(p, name)[open]()
+				end)
+				rt:advance(0.5)
+				local windows = p.player.PlayerGui:FindFirstChild("Windows")
+				for _, b in windows:GetDescendants() do
+					if b:IsA("TextButton") and b:FindFirstChild("Caption") and visible(b, windows) then
+						seen += 1
+						local h = b.Size.Y.Offset
+						expect.truthy(h >= 50, `{name}: "{b.Text}" is only {h} high`)
+					end
+				end
+			end
+			expect.truthy(seen > 25, `only {seen} buttons seen`)
+			noWarnings(expect, rt)
+		end,
 		["two clients at once"] = function(expect)
 			local rt, p = connected()
 			local q = rt:join("eve")

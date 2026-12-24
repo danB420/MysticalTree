@@ -276,7 +276,7 @@ local function renderSide(discovered: { [string]: any })
 					window.close()
 				end
 			end)
-			c.Size = UDim2.new(1, -12, 0, 50)
+			c.Size = UDim2.new(1, -12, 0, UiKit.tap(50))
 			c.LayoutOrder = order
 			local name = UiKit.text(c, if known then place.name else "???", {
 				size = 15,
@@ -418,8 +418,12 @@ function MapUi.init()
 	sheet.ClipsDescendants = true
 	UiKit.corner(sheet, 6)
 	UiKit.stroke(sheet, EARTH, 3)
+	local shrink = Instance.new("UIScale")
+	shrink.Scale = UiKit.tap(1, 0.7) -- phones: the sheet is taller than the window
+	shrink.Parent = sheet
 	sheet.Parent = window.body
-	side = UiKit.scroll(window.body, UDim2.new(1, -SHEET.X - 16, 1, 0), UDim2.fromOffset(SHEET.X + 16, 0))
+	local beside = SHEET.X * shrink.Scale + 16
+	side = UiKit.scroll(window.body, UDim2.new(1, -beside, 1, 0), UDim2.fromOffset(beside, 0))
 	UiKit.list(side, 8)
 	UiKit.pad(side, 3)
 	drawLand()

@@ -19,6 +19,7 @@ local CreatureView = require(script.Parent.CreatureView)
 local Menus = require(script.Parent.Menus)
 local State = require(script.Parent.State)
 local UiKit = require(script.Parent.UiKit)
+local UiScale = require(script.Parent.UiScale)
 
 local PlotUi = {}
 
@@ -264,7 +265,7 @@ local function renderDressings()
 		)
 		b.AnchorPoint = Vector2.new(1, 0.5)
 		b.Position = UDim2.new(1, -12, 0.5, 0)
-		b.Size = UDim2.fromOffset(158, 38)
+		b.Size = UDim2.fromOffset(158, UiKit.tap(38))
 		UiKit.setEnabled(b, not using and (have or gold >= theme.price))
 	end
 end
@@ -335,7 +336,7 @@ local function openInspect(model: Model, ownerName: string)
 	local def = SpeciesDefs[species]
 	inspect.setTitle(tostring(model:GetAttribute("DisplayName")))
 	UiKit.clear(inspect.body)
-	local view = UiKit.panel(inspect.body, UDim2.new(1, 0, 0, 210), color)
+	local view = UiKit.panel(inspect.body, UDim2.new(1, 0, 0, UiKit.tap(210, 150)), color)
 	view.LayoutOrder = 1
 	CreatureView.build(view, def and def.modelName, if mutation ~= "" then mutation else nil)
 	UiKit.text(
@@ -433,14 +434,25 @@ function PlotUi.init()
 		drawn = ""
 		render()
 	end)
-	side = frame(window.body, UDim2.new(0, 230, 1, 0))
-	UiKit.list(side, 10)
-	local bowl = UiKit.panel(side, UDim2.new(1, 0, 0, 226), C.gold)
+	if UiScale.compact() then -- all the buttons fit; the note below them is a short scroll away
+		local scroll = UiKit.scroll(window.body, UDim2.new(0, 240, 1, 0))
+		scroll.VerticalScrollBarInset = Enum.ScrollBarInset.ScrollBar
+		side = scroll
+	else
+		side = frame(window.body, UDim2.new(0, 230, 1, 0))
+	end
+	UiKit.list(side, UiKit.tap(10, 7))
+	local bowl = UiKit.panel(side, UDim2.new(1, 0, 0, UiKit.tap(226, 206)), C.gold)
 	bowl.LayoutOrder = 1
-	local inner = frame(bowl, UDim2.new(1, -24, 1, -20), UDim2.fromOffset(12, 10))
-	UiKit.list(inner, 6)
+	local inner =
+		frame(bowl, UDim2.new(1, -24, 1, -UiKit.tap(20, 12)), UDim2.fromOffset(12, UiKit.tap(10, 6)))
+	UiKit.list(inner, UiKit.tap(6, 4))
 	UiKit.text(inner, "Gold in the bowl", { size = 15, color = C.dim, align = CENTER, order = 1 })
-	goldText = UiKit.text(inner, "0", { size = 42, title = true, align = CENTER, order = 2, wrap = false })
+	goldText = UiKit.text(
+		inner,
+		"0",
+		{ size = UiKit.tap(42, 32), title = true, align = CENTER, order = 2, wrap = false }
+	)
 	rateText = UiKit.text(inner, "", { size = 14, color = C.xp, align = CENTER, order = 3 })
 	local bar, set = UiKit.bar(inner, UDim2.new(1, 0, 0, 20), C.gold)
 	bar.LayoutOrder = 4
@@ -449,11 +461,11 @@ function PlotUi.init()
 		Net.fire("PlotAction", "collect")
 	end, "confirm")
 	collectButton.LayoutOrder = 5
-	collectButton.Size = UDim2.new(1, 0, 0, 40)
+	collectButton.Size = UDim2.new(1, 0, 0, UiKit.tap(40))
 	UiKit.text(
 		side,
 		`While you are away the grove earns half as much, for up to {EconomyConfig.OfflineIncomeCapSeconds // 3600} hours.`,
-		{ size = 13, color = C.dim, order = 2 }
+		{ size = 13, color = C.dim, order = UiKit.tap(2, 9) }
 	)
 	for i, name in { "Creatures", "Dressings" } do
 		local b = UiKit.button(side, name, function()
@@ -461,7 +473,7 @@ function PlotUi.init()
 			render()
 		end, "quiet")
 		b.LayoutOrder = 2 + i
-		b.Size = UDim2.new(1, 0, 0, 40)
+		b.Size = UDim2.new(1, 0, 0, UiKit.tap(40))
 		b:SetAttribute("Sfx", "tab")
 		tabButtons[name] = b
 	end
@@ -469,7 +481,7 @@ function PlotUi.init()
 		Net.fire("PlotAction", "visitors", if plotState().visitors == "closed" then "open" else "closed")
 	end, "quiet")
 	visitorsButton.LayoutOrder = 6
-	visitorsButton.Size = UDim2.new(1, 0, 0, 40)
+	visitorsButton.Size = UDim2.new(1, 0, 0, UiKit.tap(40))
 	visitorsButton.TextSize = 16
 	main = frame(window.body, UDim2.new(1, -250, 1, 0), UDim2.fromOffset(250, 0))
 
